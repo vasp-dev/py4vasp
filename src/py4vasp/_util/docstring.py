@@ -180,18 +180,24 @@ def format_type(annotation) -> str:
     origin, arguments = typing.get_origin(annotation), typing.get_args(annotation)
     if origin is typing.Annotated:
         return format_type(arguments[0])
-    if (
-        origin in (typing.Union, types.UnionType)
-        and set(arguments) == ARRAY_LIKE_MEMBERS
-    ):
-        return "ArrayLike"
     if origin in (typing.Union, types.UnionType):
-        return " | ".join(format_type(argument) for argument in arguments)
+        return " | ".join(_union_members(arguments))
     if origin is typing.Literal:
         return f"Literal[{', '.join(map(_format_literal, arguments))}]"
     if origin is not None:
         return f"{origin.__name__}[{', '.join(map(format_type, arguments))}]"
     return getattr(annotation, "__name__", str(annotation))
+
+
+def _union_members(arguments):
+    if not ARRAY_LIKE_MEMBERS <= set(arguments):
+        return [format_type(argument) for argument in arguments]
+    # older numpy versions merge the members of ArrayLike into the union around it
+    names = [
+        "ArrayLike" if argument in ARRAY_LIKE_MEMBERS else format_type(argument)
+        for argument in arguments
+    ]
+    return list(dict.fromkeys(names))
 
 
 def _format_literal(value):

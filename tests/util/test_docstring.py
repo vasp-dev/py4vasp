@@ -211,6 +211,8 @@ class _Outer:
 # ArrayLike as older numpy versions write it: a plain union of its members
 _ARRAY_LIKE_UNION = getattr(numpy.typing.ArrayLike, "__value__", numpy.typing.ArrayLike)
 
+_ARRAY_LIKE_MEMBERS = typing.get_args(_ARRAY_LIKE_UNION)
+
 
 @pytest.mark.parametrize(
     "annotation, expected",
@@ -235,6 +237,12 @@ _ARRAY_LIKE_UNION = getattr(numpy.typing.ArrayLike, "__value__", numpy.typing.Ar
         (
             int | typing.Annotated[_ARRAY_LIKE_UNION, "metadata"] | None,
             "int | ArrayLike | None",
+        ),
+        # older numpy versions merge the members of ArrayLike into the union around it
+        (typing.Union[(*_ARRAY_LIKE_MEMBERS, None)], "ArrayLike | None"),
+        (
+            typing.Union[(types.EllipsisType, *_ARRAY_LIKE_MEMBERS, None)],
+            "ellipsis | ArrayLike | None",
         ),
         # a nested class is named as the attribute that exposes it, not by its path
         (_Outer.Inner, "Inner"),
