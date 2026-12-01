@@ -132,7 +132,7 @@ def show_plain_types(app, what, name, obj, options, signature, return_annotation
     except (NameError, TypeError):
         return None
     short = app.config.autodoc_typehints_format == "short"
-    mode = "smart" if short else "fully-qualified-except-typing"
+    mode = "smart" if short else "fully-qualified"  # as Sphinx writes the signature
     plain_signature = signature
     for name, hint in hints.items():
         annotated = stringify_annotation(hint, mode)

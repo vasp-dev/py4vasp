@@ -1,6 +1,8 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import sys
+import types
+import typing
 
 import pytest
 
@@ -1527,3 +1529,32 @@ SIGNATURE → `None`
 """
     expected = expected.replace("FUNCTION", function)
     assert expected.replace("SIGNATURE", signature) in content
+
+
+def _routine(a: int | typing.Annotated[list[int], "for a tool"] | None = None):
+    pass
+
+
+@pytest.mark.parametrize("typehints", ("short", "fully-qualified"))
+def test_signature_leaves_out_the_metadata_in_either_format(typehints):
+    from sphinx.util.inspect import signature, stringify_signature
+
+    from py4vasp._sphinx import show_plain_types
+
+    short = typehints == "short"
+    text = stringify_signature(signature(_routine), unqualified_typehints=short)
+    config = types.SimpleNamespace(autodoc_typehints_format=typehints)
+    app = types.SimpleNamespace(config=config)
+    plain, _ = show_plain_types(app, "function", "_routine", _routine, {}, text, "")
+    assert "Annotated" not in plain
+    assert "list[int]" in plain
+
+
+def test_signature_with_annotations_that_cannot_be_resolved_is_left_alone():
+    from py4vasp._sphinx import show_plain_types
+
+    def routine(a: "NotDefinedAnywhere" = None):
+        pass
+
+    app = types.SimpleNamespace(config=types.SimpleNamespace())
+    assert show_plain_types(app, "function", "routine", routine, {}, "(a)", "") is None
