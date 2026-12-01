@@ -296,3 +296,17 @@ def annotated_parameter(
     b : Literal["x", "y"]
         A choice.
     """
+
+
+def annotated_member_of_a_union(
+    a: (
+        int | Annotated[list[int], ToolHint("for a tool, not for the reader")] | None
+    ) = None,
+) -> None:
+    """Function whose parameter carries metadata for tools on one type of a union.
+
+    Parameters
+    ----------
+    a : int | list[int] | None
+        A number or a list with metadata.
+    """

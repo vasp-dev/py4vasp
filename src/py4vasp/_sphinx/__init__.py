@@ -128,16 +128,16 @@ def show_plain_types(app, what, name, obj, options, signature, return_annotation
         return None
     try:
         hints = typing.get_type_hints(obj, include_extras=True)
+        plain_hints = typing.get_type_hints(obj)  # without Annotated at any depth
     except (NameError, TypeError):
         return None
     short = app.config.autodoc_typehints_format == "short"
     mode = "smart" if short else "fully-qualified-except-typing"
     plain_signature = signature
-    for hint in hints.values():
-        if typing.get_origin(hint) is typing.Annotated:
-            annotated = stringify_annotation(hint, mode)
-            plain = stringify_annotation(hint.__origin__, mode)
-            plain_signature = plain_signature.replace(annotated, plain)
+    for name, hint in hints.items():
+        annotated = stringify_annotation(hint, mode)
+        plain = stringify_annotation(plain_hints[name], mode)
+        plain_signature = plain_signature.replace(annotated, plain)
     if plain_signature == signature:
         return None  # leave the signature to other extensions
     return plain_signature, return_annotation

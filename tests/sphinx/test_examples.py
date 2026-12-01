@@ -1507,16 +1507,23 @@ Function with special formatting in Returns field.
     assert expected_content_03 in content
 
 
-def test_annotated_parameter_shows_its_plain_type(sphinx_app):
+@pytest.mark.parametrize(
+    "function, signature",
+    (
+        (
+            "annotated_parameter",
+            "(\n- *a*: `float | None` = None,\n- *b*: `Literal['x', 'y']` = 'x'\n\n)",
+        ),
+        ("annotated_member_of_a_union", "(*a*: `int | list[int] | None` = None)"),
+    ),
+)
+def test_annotated_parameter_shows_its_plain_type(sphinx_app, function, signature):
     content = read_file_content(sphinx_app.outdir, "example_complicated_signatures.md")
-    expected_signature = """\
-{{< function name="annotated_parameter" module="example_complicated_signatures" breadcrumbs="" >}}
+    expected = """\
+{{< function name="FUNCTION" module="example_complicated_signatures" breadcrumbs="" >}}
 {{< signature >}}
-(
-- *a*: `float | None` = None,
-- *b*: `Literal['x', 'y']` = 'x'
-
-) → `None`
+SIGNATURE → `None`
 {{< /signature >}}
 """
-    assert expected_signature in content
+    expected = expected.replace("FUNCTION", function)
+    assert expected.replace("SIGNATURE", signature) in content
