@@ -330,3 +330,46 @@ def test_default_steps_of_the_electronic_minimization(raw_data):
     kind = _step_selection(ElectronicMinimization)
     default = _parse_steps(_default_steps(ElectronicMinimization, kind))
     np.testing.assert_equal(quantity[default].read(), quantity.read())
+
+
+def test_every_routine_uses_only_the_kinds_form_declares(calculation):
+    undeclared = set()
+    for quantity, _ in _public_quantities():
+        instance = _quantity_object(calculation, quantity)
+        for method in _public_methods(instance):
+            for field in describe(calculation, quantity, method)["fields"]:
+                undeclared |= _undeclared_in_type(field["type"])
+    assert undeclared == set()
+
+
+def _public_methods(instance):
+    for name in dir(type(instance)):
+        member = inspect.getattr_static(type(instance), name)
+        if not name.startswith("_") and inspect.isfunction(member):
+            yield name
+
+
+def _undeclared_in_type(spec):
+    kind = spec["kind"]
+    if kind not in form.KINDS:
+        return {kind}
+    undeclared = {f"{kind}.{key}" for key in set(spec) - {"kind", *form.KINDS[kind]}}
+    nested = [spec[key] for key in ("items", "keys", "values") if key in spec]
+    nested += spec.get("options", [])
+    nested += [field["type"] for field in spec.get("fields", [])]
+    for axis in spec.get("axes", []):
+        undeclared |= _undeclared_in_axis(axis)
+    return undeclared.union(*map(_undeclared_in_type, nested))
+
+
+def _undeclared_in_axis(axis):
+    kind = axis["kind"]
+    if kind not in form.AXIS_KINDS:
+        return {kind}
+    declared = {"kind", "name", *form.AXIS_KINDS[kind]}
+    undeclared = {f"{kind}.{key}" for key in set(axis) - declared}
+    for token in axis.get("tokens", []):
+        undeclared |= {f"token.{key}" for key in set(token) - set(form.TOKEN_KEYS)}
+    nested = [axis["members"]] if "members" in axis else []
+    nested += axis.get("keys", {}).values()
+    return undeclared.union(*map(_undeclared_in_axis, nested))

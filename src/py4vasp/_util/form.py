@@ -71,6 +71,35 @@ OPERATORS = {
 }
 "How the parser of :mod:`py4vasp._util.select` combines the tokens of a selection."
 
+KINDS = {
+    "boolean": (),
+    "integer": ("minimum", "maximum"),
+    "number": ("minimum", "maximum"),
+    "text": (),
+    "single_choice": ("choices",),
+    "list": ("items", "length"),
+    "mapping": ("keys", "values"),
+    "union": ("options",),
+    "ellipsis": (),
+    "object": ("name", "fields"),
+    "any": (),
+    "unsupported": ("name",),
+    "selection": ("axes", "operators"),
+}
+"Every kind of the type of a field, with the keys the type may carry besides its kind."
+
+AXIS_KINDS = {
+    "atom": ("elements", "indices"),
+    "choice": ("tokens",),
+    "pair": ("members", "distinct"),
+    "index": ("indices",),
+    "assignment": ("keys",),
+}
+"Every kind of axis of a selection, with its keys besides its kind and name."
+
+TOKEN_KEYS = ("name", "aliases", "description")
+"The keys of a token of a ``choice`` axis."
+
 
 def token(name, aliases=(), description=""):
     "One token of a ``choice`` axis, with the other names it may be given by."
