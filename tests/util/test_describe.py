@@ -10,7 +10,13 @@ import pytest
 
 from py4vasp import demo, exception
 from py4vasp._calculation import _public_quantities, _quantity_object
-from py4vasp._calculation._describe import (
+from py4vasp._calculation.current_density import CurrentDensity
+from py4vasp._calculation.electron_phonon_bandgap import ElectronPhononBandgap
+from py4vasp._calculation.electron_phonon_self_energy import ElectronPhononSelfEnergy
+from py4vasp._calculation.electron_phonon_transport import ElectronPhononTransport
+from py4vasp._calculation.electronic_minimization import ElectronicMinimization
+from py4vasp._util import form, slicing
+from py4vasp._util.describe import (
     _default_steps,
     _groups,
     _hints,
@@ -18,12 +24,6 @@ from py4vasp._calculation._describe import (
     _step_selection,
     describe,
 )
-from py4vasp._calculation.current_density import CurrentDensity
-from py4vasp._calculation.electron_phonon_bandgap import ElectronPhononBandgap
-from py4vasp._calculation.electron_phonon_self_energy import ElectronPhononSelfEnergy
-from py4vasp._calculation.electron_phonon_transport import ElectronPhononTransport
-from py4vasp._calculation.electronic_minimization import ElectronicMinimization
-from py4vasp._util import form, slicing
 from py4vasp.raw import VaspData
 
 

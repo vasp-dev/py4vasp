@@ -28,13 +28,14 @@ import copy
 from typing import Dict, List, Optional, Tuple
 
 from py4vasp import exception
-from py4vasp._calculation import _describe, dispatch
-from py4vasp._calculation._describe import Field, Group, Return, Routine, Source
+from py4vasp._calculation import dispatch
 from py4vasp._raw import models
 from py4vasp._raw.data import CalculationMetaData
 from py4vasp._raw.data import _DatabaseData as DatabaseData
 from py4vasp._util import database as _database
+from py4vasp._util import describe as _describe
 from py4vasp._util import tree as _tree
+from py4vasp._util.describe import Field, Group, Return, Routine, Source
 
 __version__ = "1.0.0b2"
 

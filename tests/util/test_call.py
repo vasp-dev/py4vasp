@@ -5,9 +5,9 @@ import pytest
 
 from py4vasp import broadening, demo, exception
 from py4vasp._calculation import _public_quantities, _quantity_object
-from py4vasp._calculation._describe import call, describe
 from py4vasp._calculation.electronic_minimization import ElectronicMinimization
 from py4vasp._calculation.partial_density import PartialDensity
+from py4vasp._util.describe import call, describe
 
 
 @pytest.fixture(scope="module")
