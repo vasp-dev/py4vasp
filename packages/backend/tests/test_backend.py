@@ -92,6 +92,11 @@ def test_schema_version_round_trips():
     assert counter >= 0
 
 
+def test_routine_schema_version_belongs_to_the_installed_series():
+    series = ".".join(py4vasp.__version__.split(".")[:2])
+    assert backend.routine_schema_version().split("+")[0] == series
+
+
 @pytest.mark.parametrize("version", ("0.11", "0.11+db.5"))
 def test_parse_schema_version(version):
     assert backend.parse_schema_version(version)[0] == "0.11"

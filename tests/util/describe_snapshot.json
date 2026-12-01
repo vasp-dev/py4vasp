@@ -101,6 +101,10 @@
         "list[Return]"
       ],
       [
+        "schema_version",
+        "str"
+      ],
+      [
         "sources",
         "list[Source]"
       ],

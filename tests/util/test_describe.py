@@ -23,6 +23,7 @@ from py4vasp._util.describe import (
     _parse_steps,
     _step_selection,
     describe,
+    routine_schema_version,
 )
 from py4vasp.raw import VaspData
 
@@ -45,6 +46,11 @@ def test_describes_the_routine_from_its_docstring(calculation):
     assert ">>>" not in routine["description"]
     assert routine["available"] is True
     assert json.loads(json.dumps(routine)) == routine
+
+
+def test_routine_carries_the_version_of_its_layout(calculation):
+    routine = describe(calculation, "dos", "to_graph")
+    assert routine["schema_version"] == routine_schema_version()
 
 
 def test_sources_with_aliases_availability_and_steps(calculation):

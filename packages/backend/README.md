@@ -16,6 +16,9 @@ data = backend.to_database(Calculation.from_path("."))
 Tools that offer py4vasp's routines in a form describe a routine with `backend.inspect`
 (its sources, steps, fields, and selection tokens, in JSON types) and call it with the
 values a user entered through `backend.call`, which checks them against that description.
+Each description carries the version of its layout as `schema_version`;
+`backend.routine_schema_version()` returns the one the installed py4vasp produces, so a
+tool can check in its CI that it reads the layout it was written for.
 The data a routine reads comes back as dictionaries of numpy arrays and scalars, so a tool
 can send the arrays on as raw bytes; `backend.to_tree` brings other data, such as the
 records of `backend.to_database`, into the same form.

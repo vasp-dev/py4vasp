@@ -91,6 +91,12 @@ def test_keys_follow_the_typed_dictionaries(calculations):
         assert backend.Field.__required_keys__ <= set(field)
 
 
+@pytest.mark.parametrize("data", ("with data", "without data"))
+def test_routine_carries_the_schema_version(calculations, data):
+    routine = backend.inspect(calculations[data], "dos", "to_graph")
+    assert routine["schema_version"] == backend.routine_schema_version()
+
+
 def test_unknown_routine_is_an_incorrect_usage(calculations):
     with pytest.raises(exception.IncorrectUsage):
         backend.inspect(calculations["with data"], "dos", "to_view")

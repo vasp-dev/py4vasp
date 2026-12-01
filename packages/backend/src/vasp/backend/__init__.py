@@ -52,6 +52,7 @@ __all__ = [
     "combine_database_dicts",
     "inspect",
     "parse_schema_version",
+    "routine_schema_version",
     "schema_version",
     "to_database",
     "to_tree",
@@ -204,6 +205,30 @@ def schema_version() -> str:
     True
     """
     return models.schema_version()
+
+
+def routine_schema_version() -> str:
+    """The version of the layout of the descriptions :func:`inspect` returns.
+
+    Every description carries it as ``schema_version``. The ``<major>.<minor>`` part is
+    the py4vasp series. A ``+routine.<counter>`` suffix marks a change of the layout
+    between two py4vasp releases; the layout of a release carries no suffix. A tool
+    compares it with the version it was written for, e.g. in its CI, so that it learns
+    of a change before a user meets it.
+
+    Returns
+    -------
+    str
+        The version, e.g. ``"1.0"`` or ``"1.0+routine.2"``.
+
+    Examples
+    --------
+    >>> from vasp import backend
+    >>> series = backend.parse_schema_version(backend.schema_version())[0]
+    >>> backend.routine_schema_version().startswith(series)
+    True
+    """
+    return _describe.routine_schema_version()
 
 
 def parse_schema_version(version: str) -> Tuple[str, int]:

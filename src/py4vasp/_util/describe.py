@@ -174,6 +174,10 @@ class Routine(TypedDict):
 
     Attributes
     ----------
+    schema_version : str
+        The version of the layout of this description, see
+        :func:`routine_schema_version`. A tool compares it with the version it was
+        written for.
     quantity : str
         The name of the quantity, e.g. "dos" or "phonon.band".
     method : str
@@ -206,6 +210,7 @@ class Routine(TypedDict):
         The exclusive groups of parameters by name.
     """
 
+    schema_version: str
     quantity: str
     method: str
     available: bool
@@ -320,6 +325,7 @@ def describe(calculation, quantity: str, method: str) -> Routine:
         for parameter in parameters
     ]
     return {
+        "schema_version": routine_schema_version(),
         "quantity": quantity,
         "method": method,
         "available": available,
