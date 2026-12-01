@@ -1505,3 +1505,18 @@ Function with special formatting in Returns field.
     assert expected_content_02 in content
     expected_content_03 = expected_content.replace("PLACEHOLDER", "03")
     assert expected_content_03 in content
+
+
+def test_annotated_parameter_shows_its_plain_type(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "example_complicated_signatures.md")
+    expected_signature = """\
+{{< function name="annotated_parameter" module="example_complicated_signatures" breadcrumbs="" >}}
+{{< signature >}}
+(
+- *a*: `float | None` = None,
+- *b*: `Literal['x', 'y']` = 'x'
+
+) → `None`
+{{< /signature >}}
+"""
+    assert expected_signature in content

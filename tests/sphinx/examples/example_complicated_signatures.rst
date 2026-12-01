@@ -36,3 +36,5 @@ Examples for complicated signatures
 .. autofunction:: example_complicated_signatures.return_with_multiline_type_description_conflicting_type_02
 
 .. autofunction:: example_complicated_signatures.return_with_multiline_type_description_conflicting_type_03
+
+.. autofunction:: example_complicated_signatures.annotated_parameter

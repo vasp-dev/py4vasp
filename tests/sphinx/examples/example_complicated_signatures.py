@@ -1,3 +1,7 @@
+import dataclasses
+from typing import Annotated, Literal
+
+
 def no_return_info(a: int, b: str) -> None:
     """Function without return type information in the docstring.
 
@@ -270,3 +274,25 @@ def return_with_formatted_return_03(a: int, b: str):
         and length of '''b'''.
     """
     return a + len(b)
+
+
+@dataclasses.dataclass(frozen=True)
+class ToolHint:
+    "Metadata for tools; Sphinx would print its text without quotes."
+
+    text: str
+
+
+def annotated_parameter(
+    a: Annotated[float | None, ToolHint("for a tool, not for the reader")] = None,
+    b: Literal["x", "y"] = "x",
+) -> None:
+    """Function whose parameter carries metadata for tools.
+
+    Parameters
+    ----------
+    a : float | None
+        A number with metadata.
+    b : Literal["x", "y"]
+        A choice.
+    """
