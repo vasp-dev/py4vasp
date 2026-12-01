@@ -61,13 +61,14 @@ def schema_version() -> str:
     return f"{series}+db.{__DB_SCHEMA__}"
 
 
-def parse_schema_version(version: str) -> Tuple[str, int]:
+def parse_schema_version(version: str, tag: str = "db") -> Tuple[str, int]:
     """Split a schema version into ``("<major>.<minor>", counter)``.
 
     Accepts both the bare released form ``"0.11"`` (counter 0) and the intermediate
-    form ``"0.11+db.5"`` (counter 5).
+    form ``"0.11+db.5"`` (counter 5). Another schema marks its counter with another
+    *tag*, e.g. ``"0.11+routine.5"``.
     """
-    match = re.fullmatch(r"(\d+\.\d+)(?:\+db\.(\d+))?", version)
+    match = re.fullmatch(rf"(\d+\.\d+)(?:\+{re.escape(tag)}\.(\d+))?", version)
     if match is None:
         raise ValueError(f"'{version}' is not a valid schema version.")
     series, counter = match.groups()

@@ -31,6 +31,12 @@ def test_parse_schema_version():
     assert models.parse_schema_version("0.11+db.3") == ("0.11", 3)
 
 
+def test_parse_schema_version_of_another_counter():
+    assert models.parse_schema_version("0.11+routine.3", tag="routine") == ("0.11", 3)
+    with pytest.raises(ValueError):
+        models.parse_schema_version("0.11+db.3", tag="routine")
+
+
 def test_schema_version_default_has_no_db_suffix(monkeypatch):
     monkeypatch.setattr(models, "__DB_SCHEMA__", 0)
     major, minor = __version__.split(".")[:2]
@@ -110,6 +116,25 @@ def test_check_rejects_model_change_without_counter_bump():
     assert "__DB_SCHEMA__" in problem
     # the diff should mention the added field
     assert "gap" in problem
+
+
+def test_check_names_the_counter_it_guards():
+    counter = database.SchemaCounter(
+        name="__ROUTINE_SCHEMA__",
+        reasons="__ROUTINE_SEMANTIC_CHANGES__",
+        module="describe.py",
+        tag="routine",
+        subject="descriptions of routines",
+    )
+    stored = _snapshot("0.11+routine.1", MODELS_A)
+    current = _snapshot("0.11+routine.1", MODELS_B)
+    problem = database.check_schema_snapshot(stored, current, counter)
+    assert "descriptions of routines changed" in problem
+    assert "set __ROUTINE_SCHEMA__ = 2" in problem
+    assert "describe.py" in problem
+    unchanged = _snapshot("0.11+routine.2", MODELS_A)
+    problem = database.check_schema_snapshot(stored, unchanged, counter)
+    assert "__ROUTINE_SEMANTIC_CHANGES__" in problem
 
 
 def test_check_ok_when_py4vasp_series_advances_with_clean_reset():
