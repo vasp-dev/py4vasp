@@ -264,5 +264,16 @@ def test_fingerprint_types_are_canonical_and_interpreter_independent():
 # ---------------------------------------------------------------------------
 
 
+def test_snapshot_of_an_earlier_series_is_stale(schema_snapshot, tmp_path, monkeypatch):
+    # a release resets the counters, so every snapshot must be recorded again; otherwise
+    # a later change of the schema compares against the layout of the old series
+    monkeypatch.setattr(models, "__DB_SCHEMA__", 0)
+    current = models.schema_fingerprint()
+    path = tmp_path / "snapshot.json"
+    path.write_text(json.dumps({**current, "schema_version": "0.9"}))
+    with pytest.raises(AssertionError, match="stale"):
+        schema_snapshot(path, current)
+
+
 def test_database_schema_matches_snapshot(schema_snapshot):
     schema_snapshot(SNAPSHOT_PATH, models.schema_fingerprint())

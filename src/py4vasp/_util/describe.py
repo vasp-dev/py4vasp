@@ -27,7 +27,7 @@ from py4vasp._util import database, docstring, form, slicing, tree
 # description; the version is then just the py4vasp series, e.g. "1.0". Increment it
 # whenever routine_schema_fingerprint changes (tests/util/test_describe_version.py
 # enforces this); the version then reads "1.0+routine.1", "1.0+routine.2", ... Reset it
-# to 0 on every new py4vasp minor release.
+# to 0 on every new py4vasp minor release and record the snapshot again.
 __ROUTINE_SCHEMA__ = 0
 # Changes of meaning the fingerprint cannot see, e.g. a key that keeps its name and type
 # but holds something else, keyed by the first value of the counter above from which the

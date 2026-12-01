@@ -46,6 +46,7 @@ endif
 	uv lock
 	uv run --no-sync pytest tests/test_version.py
 	@echo "Now review the diff. If this is a new minor series, reset __DB_SCHEMA__ to 0 and"
-	@echo "empty __DB_SEMANTIC_CHANGES__ in src/py4vasp/_raw/models.py, then regenerate the"
-	@echo "schema snapshot with"
-	@echo "  pytest tests/raw/test_schema_version.py --update-schema-snapshot"
+	@echo "empty __DB_SEMANTIC_CHANGES__ in src/py4vasp/_raw/models.py, likewise"
+	@echo "__ROUTINE_SCHEMA__ and __ROUTINE_SEMANTIC_CHANGES__ in src/py4vasp/_util/describe.py,"
+	@echo "then regenerate both schema snapshots with"
+	@echo "  pytest tests/raw/test_schema_version.py tests/util/test_describe_version.py --update-schema-snapshot"

@@ -62,9 +62,10 @@ def schema_snapshot(request):
             f"{problem}\n\nOnce {counter.name} is correct, record the new schema "
             f"with {command}."
         )
-        assert (
-            stored["models"] == current["models"]
-        ), f"The snapshot {path.name} is stale. Regenerate it with {command}."
+        # the version too: a release resets the counter, and a snapshot of the old
+        # series would let the next change of the schema pass without a new version
+        stale = f"The snapshot {path.name} is stale. Regenerate it with {command}."
+        assert stored == current, stale
 
     return check
 
