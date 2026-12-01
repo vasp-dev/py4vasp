@@ -9,6 +9,7 @@ the fields. Missing data never raises: the routine is then reported as unavailab
 """
 
 import inspect
+import json
 import re
 import typing
 from collections.abc import Mapping
@@ -17,9 +18,30 @@ from typing import Any, Literal, NotRequired, TypedDict
 from py4vasp import exception
 from py4vasp._calculation import _public_quantities, _quantity_object
 from py4vasp._calculation.dispatch import _availability_quantity_of
+from py4vasp._raw import models
 from py4vasp._raw.definition import schema
 from py4vasp._third_party import graph, view
-from py4vasp._util import docstring, form, slicing, tree
+from py4vasp._util import database, docstring, form, slicing, tree
+
+# Counter for changes of the description between py4vasp releases. 0 means the released
+# description; the version is then just the py4vasp series, e.g. "1.0". Increment it
+# whenever routine_schema_fingerprint changes (tests/util/test_describe_version.py
+# enforces this); the version then reads "1.0+routine.1", "1.0+routine.2", ... Reset it
+# to 0 on every new py4vasp minor release.
+__ROUTINE_SCHEMA__ = 0
+# Changes of meaning the fingerprint cannot see, e.g. a key that keeps its name and type
+# but holds something else, keyed by the first value of the counter above from which the
+# new meaning holds. Empty it together with resetting the counter on a minor release.
+__ROUTINE_SEMANTIC_CHANGES__ = {}
+
+SCHEMA_COUNTER = database.SchemaCounter(
+    name="__ROUTINE_SCHEMA__",
+    reasons="__ROUTINE_SEMANTIC_CHANGES__",
+    module="describe.py",
+    tag="routine",
+    subject="descriptions of routines",
+)
+"How the snapshot check names the counter of the description."
 
 # routines documented under the name of the routine they forward to
 _DOCUMENTED_AT = {"to_dict": "read", "__str__": "print"}
@@ -196,6 +218,56 @@ class Routine(TypedDict):
     sources: list[Source]
     fields: list[Field]
     groups: dict[str, Group]
+
+
+def routine_schema_version() -> str:
+    """The version of the layout of the description of a routine.
+
+    A tool compares it with the version it was written for. It is the py4vasp series,
+    e.g. ``"1.0"``, followed by ``"+routine.<counter>"`` when the layout changed since
+    the release of that series.
+    """
+    return models.format_schema_version(__ROUTINE_SCHEMA__, SCHEMA_COUNTER.tag)
+
+
+def routine_schema_fingerprint() -> dict:
+    """The layout of the description, which a committed snapshot pins to the version.
+
+    The fingerprint records the keys and types of the typed dictionaries, the
+    parameters of :func:`call`, and the vocabularies a tool switches on: the kinds of
+    types and axes with their keys, the keys of a token, and the operators of a
+    selection. It records the layout, not the content, so a new routine or parameter
+    does not change it. ``"changes"`` carries :data:`__ROUTINE_SEMANTIC_CHANGES__`.
+    """
+    layout = {
+        typed_dict.__name__: _keys_and_types(typed_dict)
+        for typed_dict in (Field, Group, Return, Routine, Source)
+    }
+    layout["call"] = _keys_and_types(call)
+    layout["kind"] = _vocabulary(form.KINDS)
+    layout["axis"] = _vocabulary(form.AXIS_KINDS)
+    layout["token"] = [[key, ""] for key in sorted(form.TOKEN_KEYS)]
+    layout["operators"] = [
+        [name, json.dumps(symbols)] for name, symbols in sorted(form.OPERATORS.items())
+    ]
+    changes = {str(key): why for key, why in __ROUTINE_SEMANTIC_CHANGES__.items()}
+    return {
+        "schema_version": routine_schema_version(),
+        "models": layout,
+        "changes": changes,
+    }
+
+
+def _keys_and_types(annotated):
+    hints = typing.get_type_hints(annotated, include_extras=True)
+    if not isinstance(annotated, type):  # a function: every parameter, not the return
+        parameters = inspect.signature(annotated).parameters
+        hints = {name: hints.get(name, Any) for name in parameters}
+    return [[key, models._format_type(hint)] for key, hint in sorted(hints.items())]
+
+
+def _vocabulary(kinds):
+    return [[kind, ", ".join(sorted(keys))] for kind, keys in sorted(kinds.items())]
 
 
 def describe(calculation, quantity: str, method: str) -> Routine:

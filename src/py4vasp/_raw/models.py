@@ -52,13 +52,22 @@ def schema_version() -> str:
     series, e.g. ``"0.11"``. A non-zero counter marks an intermediate migration between
     releases and is appended as ``"+db.<X>"``, e.g. ``"0.11+db.5"``.
     """
+    return format_schema_version(__DB_SCHEMA__)
+
+
+def format_schema_version(counter: int, tag: str = "db") -> str:
+    """The version of a schema whose *counter* marks its changes since the release.
+
+    The version is the ``<major>.<minor>`` series of py4vasp, followed by
+    ``"+<tag>.<counter>"`` unless the counter is 0, e.g. ``"0.11"`` or ``"0.11+db.5"``.
+    """
     from py4vasp import __version__
 
     major, minor = __version__.split(".")[:2]
     series = f"{major}.{minor}"
-    if __DB_SCHEMA__ == 0:
+    if counter == 0:
         return series
-    return f"{series}+db.{__DB_SCHEMA__}"
+    return f"{series}+{tag}.{counter}"
 
 
 def parse_schema_version(version: str, tag: str = "db") -> Tuple[str, int]:
