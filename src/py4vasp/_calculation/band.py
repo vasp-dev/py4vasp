@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-from typing import Any, Iterable, List, Literal
+from typing import Any, Iterable, List
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -796,7 +796,7 @@ class Band(graph.Mixin):
     def to_quiver(
         self,
         selection: str,
-        normal: Literal["x", "y", "z", "auto"] | None = None,
+        normal: slicing.Normal | None = None,
         supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a quiver plot of spin texture.
@@ -858,7 +858,7 @@ class Band(graph.Mixin):
             lists the pairs of spin components under the key "spin_components", the
             bands under "band_index", and the atoms and orbitals under "atom" and
             "orbital".
-        normal : Literal["x", "y", "z", "auto"] | None
+        normal : str | None
             Set the Cartesian direction "x", "y", or "z" parallel to which the normal of
             the plane is rotated. Alteratively, set it to "auto" to rotate to the closest
             Cartesian axis. If you set it to None, the normal will not be considered and

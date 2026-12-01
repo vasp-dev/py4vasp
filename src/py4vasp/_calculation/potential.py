@@ -2,7 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import copy
 import itertools
-from typing import Any, Literal, Optional, Union
+from typing import Any, Optional, Union
 
 import numpy as np
 
@@ -476,7 +476,7 @@ class Potential(view.Mixin):
         a: slicing.CutFraction = None,
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
-        normal: Literal["x", "y", "z", "auto"] | None = None,
+        normal: slicing.Normal | None = None,
         supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a 2D contour plot of the selected potential on a slice through the cell.
@@ -536,7 +536,7 @@ class Potential(view.Mixin):
         a: slicing.CutFraction = None,
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
-        normal: Literal["x", "y", "z", "auto"] | None = None,
+        normal: slicing.Normal | None = None,
         supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a 2D quiver plot of the magnetic part of the potential on a slice.
