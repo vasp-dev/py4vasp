@@ -128,7 +128,13 @@ def test_documented_types_match_the_annotations(routine):
 
 # Types a type checker accepted for these parameters before they were annotated for
 # forms. Existing code passes them, so the annotations must keep accepting them.
-_ACCEPTED_BEFORE = {"supercell": np.ndarray, "normal": str}
+_ACCEPTED_BEFORE = {
+    "supercell": np.ndarray,
+    "normal": str,
+    "omega": np.ndarray,
+    "radius": np.ndarray,
+    "ion_types": np.ndarray,
+}
 # Older numpy versions write ArrayLike as a plain union, newer ones as an alias.
 _ARRAY_LIKE = getattr(numpy.typing.ArrayLike, "__value__", numpy.typing.ArrayLike)
 

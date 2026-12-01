@@ -1,8 +1,8 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from types import EllipsisType
+from typing import Annotated
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -21,7 +21,7 @@ from py4vasp._calculation.dispatch import (
 )
 from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import graph, numeric
-from py4vasp._util import check, convert, form, index, select
+from py4vasp._util import check, convert, form, index, select, slicing
 
 
 class EffectiveCoulombHandler:
@@ -463,8 +463,8 @@ class EffectiveCoulomb(graph.Mixin):
     def to_graph(
         self,
         selection: str = "U J V",
-        omega: EllipsisType | Sequence[float] | None = None,
-        radius: EllipsisType | Sequence[float] | None = None,
+        omega: EllipsisType | Annotated[ArrayLike, slicing.Shape(float)] | None = None,
+        radius: EllipsisType | Annotated[ArrayLike, slicing.Shape(float)] | None = None,
         radius_max: float | None = None,
         config: interpolate.AAAConfig | None = None,
     ) -> graph.Graph:
@@ -488,13 +488,13 @@ class EffectiveCoulomb(graph.Mixin):
             prefix is given, it is deduced from the selection, e.g., "U" is interpreted
             as "screened(U)".
 
-        omega : ellipsis | Sequence[float] | None
+        omega : ellipsis | ArrayLike | None
             Frequency values for frequency-dependent plots. If not set, or set to
             ellipsis (...), the frequency points along the imaginary axis are used.
             You can also provide specific frequencies on the real axis, then the data
             will be analytically continued and plotted for the selected frequencies.
 
-        radius : ellipsis | Sequence[float] | None
+        radius : ellipsis | ArrayLike | None
             Radial distance values for radial-dependent plots. If not set, the plot
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
             are used. You can also provide specific radii, then the data  will be

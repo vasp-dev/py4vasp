@@ -4,13 +4,13 @@ import copy
 import itertools
 import math
 from collections import Counter
-from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import reduce
-from typing import Union
+from typing import Annotated, Union
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from py4vasp import exception, raw
 from py4vasp._calculation import _kpoints_file, _stoichiometry
@@ -37,6 +37,8 @@ mdtraj = import_.optional("mdtraj")
 spglib = import_.optional("spglib")
 
 __all__ = ["Structure"]
+
+_IonTypes = Annotated[ArrayLike, slicing.Shape(str)]
 
 _TO_DATABASE_SUPPRESSED_EXCEPTIONS = (
     exception.Py4VaspError,
@@ -975,7 +977,7 @@ class Structure(view.Mixin):
         )
 
     def read(
-        self, ion_types: Sequence[str] | None = None, selection: str | None = None
+        self, ion_types: _IonTypes | None = None, selection: str | None = None
     ) -> dict:
         """Read the structural information into a dictionary.
 
@@ -990,9 +992,10 @@ class Structure(view.Mixin):
 
         Parameters
         ----------
-        ion_types : Sequence[str] | None
-            Overwrite the ion types present in the raw data. You can use this to quickly
-            generate different stoichiometries without modifying the underlying raw data.
+        ion_types : ArrayLike | None
+            Overwrite the names of the ion types present in the raw data, one name per
+            type. You can use this to quickly generate different stoichiometries without
+            modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1049,7 +1052,7 @@ class Structure(view.Mixin):
         )
 
     def to_dict(
-        self, ion_types: Sequence[str] | None = None, selection: str | None = None
+        self, ion_types: _IonTypes | None = None, selection: str | None = None
     ) -> dict:
         """Convenient alias for :py:meth:`read`. Please read the documentation there."""
         return self.read(ion_types=ion_types, selection=selection)
@@ -1057,7 +1060,7 @@ class Structure(view.Mixin):
     def to_view(
         self,
         supercell: slicing.Supercell | None = None,
-        ion_types: Sequence[str] | None = None,
+        ion_types: _IonTypes | None = None,
         selection: str | None = None,
     ) -> view.View:
         """Generate a 3d representation of the structure(s).
@@ -1071,9 +1074,10 @@ class Structure(view.Mixin):
             If present the structure is replicated the specified number of times
             along each direction: one integer for all three lattice vectors or three
             integers, one for each.
-        ion_types : Sequence[str] | None
-            Overwrite the ion types present in the raw data. You can use this to quickly
-            generate different stoichiometries without modifying the underlying raw data.
+        ion_types : ArrayLike | None
+            Overwrite the names of the ion types present in the raw data, one name per
+            type. You can use this to quickly generate different stoichiometries without
+            modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
