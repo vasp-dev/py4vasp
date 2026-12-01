@@ -18,7 +18,17 @@ import textwrap
 import types
 import typing
 
+import numpy.typing
+
 from py4vasp import exception
+
+# Older numpy versions write ArrayLike as a plain union of these members, newer ones
+# as an alias of that union.
+ARRAY_LIKE_MEMBERS = frozenset(
+    typing.get_args(
+        getattr(numpy.typing.ArrayLike, "__value__", numpy.typing.ArrayLike)
+    )
+)
 
 SECTIONS = (
     "Parameters",
@@ -170,6 +180,11 @@ def format_type(annotation) -> str:
     origin, arguments = typing.get_origin(annotation), typing.get_args(annotation)
     if origin is typing.Annotated:
         return format_type(arguments[0])
+    if (
+        origin in (typing.Union, types.UnionType)
+        and set(arguments) == ARRAY_LIKE_MEMBERS
+    ):
+        return "ArrayLike"
     if origin in (typing.Union, types.UnionType):
         return " | ".join(format_type(argument) for argument in arguments)
     if origin is typing.Literal:

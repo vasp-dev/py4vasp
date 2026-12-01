@@ -5,6 +5,7 @@ import inspect
 import types
 import typing
 
+import numpy.typing
 import pytest
 
 from py4vasp import exception
@@ -207,6 +208,10 @@ class _Outer:
         pass
 
 
+# ArrayLike as older numpy versions write it: a plain union of its members
+_ARRAY_LIKE_UNION = getattr(numpy.typing.ArrayLike, "__value__", numpy.typing.ArrayLike)
+
+
 @pytest.mark.parametrize(
     "annotation, expected",
     (
@@ -225,6 +230,12 @@ class _Outer:
         (dict[str, typing.Any], "dict[str, Any]"),
         (typing.Annotated[float | None, "metadata"], "float | None"),
         (types.EllipsisType | None, "ellipsis | None"),
+        (numpy.typing.ArrayLike, "ArrayLike"),
+        (_ARRAY_LIKE_UNION, "ArrayLike"),
+        (
+            int | typing.Annotated[_ARRAY_LIKE_UNION, "metadata"] | None,
+            "int | ArrayLike | None",
+        ),
         # a nested class is named as the attribute that exposes it, not by its path
         (_Outer.Inner, "Inner"),
     ),
