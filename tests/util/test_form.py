@@ -340,6 +340,12 @@ class Narrow:
         (slicing.Supercell, [2, 2, 1], (2, 2, 1)),
         (slicing.Normal, "auto", "auto"),
         (_FREQUENCIES, [1, 2], [1.0, 2.0]),
+        (typing.Annotated[str | None, slicing.Choices("x", "y")], None, None),
+        (
+            typing.Annotated[numpy.typing.ArrayLike | None, slicing.Shape(int, 2)],
+            None,
+            None,
+        ),
         (numpy.typing.ArrayLike, [0.1, 0.2], [0.1, 0.2]),
         (Settings, {"width": 2}, Settings(width=2.0)),
         (Wide | Narrow | None, {"name": "Narrow", "fwhm": 1}, Narrow(fwhm=1.0)),

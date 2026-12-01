@@ -298,16 +298,22 @@ def _unwrap(annotation):
 def _narrow(annotation):
     "The type a form offers: Shape and Choices markers narrow the type they annotate."
     base, metadata = _unwrap(annotation)
-    for marker in metadata:
-        if isinstance(marker, slicing.Shape) and marker.length is None:
-            return list[marker.dtype]
-        if isinstance(marker, slicing.Shape):
-            return tuple[(marker.dtype,) * marker.length]
-        if isinstance(marker, slicing.Choices):
-            return typing.Literal[marker.values]
+    markers = (slicing.Shape, slicing.Choices)
+    marker = next((item for item in metadata if isinstance(item, markers)), None)
+    if marker is not None:
+        narrow = _marked_type(marker)
+        return narrow | None if is_nullable(base) else narrow
     if _is_union(base):
         return typing.Union[tuple(_narrow(arg) for arg in typing.get_args(base))]
     return base
+
+
+def _marked_type(marker):
+    if isinstance(marker, slicing.Choices):
+        return typing.Literal[marker.values]
+    if marker.length is None:
+        return list[marker.dtype]
+    return tuple[(marker.dtype,) * marker.length]
 
 
 def _is_union(annotation):
