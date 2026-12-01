@@ -19,6 +19,10 @@ The type of a field is a dictionary with a ``kind``:
 - ``any``: whatever the routine accepts, e.g. keyword arguments it passes on.
 - ``unsupported``: a type with no description, named by ``name``.
 
+A type checker reads the annotation as it is written. A marker narrows what a form
+offers: :class:`~py4vasp._util.slicing.Shape` turns an ``ArrayLike`` into a ``list``
+and :class:`~py4vasp._util.slicing.Choices` turns a ``str`` into a ``single_choice``.
+
 None is never part of the type; a field that accepts None is ``nullable`` instead.
 
 :func:`from_json` turns a JSON value back into the argument a routine expects. A JSON
@@ -223,8 +227,8 @@ def field(name, annotation, default=inspect.Parameter.empty, description=""):
 
 def type_spec(annotation) -> dict:
     "Describe the values of an annotation other than None, see the module."
-    base, metadata = _unwrap(annotation)
-    spec = _spec(base)
+    _, metadata = _unwrap(annotation)
+    spec = _spec(_narrow(annotation))
     bounds = next((item for item in metadata if isinstance(item, slicing.Range)), None)
     return _bounded(spec, bounds) if bounds is not None else spec
 
@@ -267,6 +271,21 @@ def _unwrap(annotation):
         base, *metadata = typing.get_args(annotation)
         return base, metadata
     return annotation, []
+
+
+def _narrow(annotation):
+    "The type a form offers: Shape and Choices markers narrow the type they annotate."
+    base, metadata = _unwrap(annotation)
+    for marker in metadata:
+        if isinstance(marker, slicing.Shape) and marker.length is None:
+            return list[marker.dtype]
+        if isinstance(marker, slicing.Shape):
+            return tuple[(marker.dtype,) * marker.length]
+        if isinstance(marker, slicing.Choices):
+            return typing.Literal[marker.values]
+    if _is_union(base):
+        return typing.Union[tuple(_narrow(arg) for arg in typing.get_args(base))]
+    return base
 
 
 def _is_union(annotation):
@@ -372,8 +391,7 @@ def from_json(value, annotation):
     IncorrectUsage
         If the value is not one the annotation allows.
     """
-    base, _ = _unwrap(annotation)
-    return _from_json(value, base)
+    return _from_json(value, _narrow(annotation))
 
 
 def _from_json(value, annotation):

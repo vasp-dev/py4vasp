@@ -208,3 +208,20 @@ def test_markers_cannot_be_changed(marker):
 def test_group_and_range_are_optional_by_default():
     assert slicing.ExclusiveGroup("cut").required is False
     assert slicing.Range() == slicing.Range(minimum=None, maximum=None)
+
+
+@pytest.mark.parametrize(
+    "marker, text",
+    (
+        (slicing.Shape(int, 3), "Shape(int, 3)"),
+        (slicing.Shape(float), "Shape(float)"),
+        (slicing.Choices("x", "auto"), "Choices('x', 'auto')"),
+        (slicing.ExclusiveGroup("cut"), "ExclusiveGroup('cut')"),
+        (
+            slicing.ExclusiveGroup("cut", required=True, description="Which vector."),
+            "ExclusiveGroup('cut', required=True)",
+        ),
+    ),
+)
+def test_marker_is_brief_in_a_signature(marker, text):
+    assert repr(marker) == text

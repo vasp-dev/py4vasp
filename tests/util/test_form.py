@@ -129,6 +129,38 @@ def test_is_nullable(annotation, expected):
     assert form.is_nullable(annotation) == expected
 
 
+_FREQUENCIES = (
+    types.EllipsisType
+    | typing.Annotated[numpy.typing.ArrayLike, slicing.Shape(float)]
+    | None
+)
+
+
+@pytest.mark.parametrize(
+    "annotation, narrow",
+    (
+        (slicing.Supercell, int | tuple[int, int, int] | None),
+        (slicing.PlaneSupercell, int | tuple[int, int] | None),
+        (slicing.Normal, typing.Literal["x", "y", "z", "auto"] | None),
+        (_FREQUENCIES, types.EllipsisType | list[float] | None),
+        (
+            typing.Annotated[numpy.typing.ArrayLike, slicing.Shape(int, 2)],
+            tuple[int, int],
+        ),
+    ),
+)
+def test_marker_narrows_the_type_a_form_offers(annotation, narrow):
+    assert form.type_spec(annotation) == form.type_spec(narrow)
+    assert form.is_nullable(annotation) == form.is_nullable(narrow)
+
+
+def test_rejection_names_the_values_a_form_offers():
+    with pytest.raises(
+        exception.IncorrectUsage, match=r'Literal\["x", "y", "z", "auto"\]'
+    ):
+        form.from_json("w", slicing.Normal)
+
+
 def test_find_marker():
     group = form.find_marker(slicing.CutFraction, slicing.ExclusiveGroup)
     assert (group.name, group.required) == ("cut", True)
@@ -304,6 +336,10 @@ class Narrow:
         (collections.abc.Sequence[str] | None, ["Sr", "Ti"], ["Sr", "Ti"]),
         (typing.Mapping[str, float], {"Sr": 87.6}, {"Sr": 87.6}),
         (slicing.CutFraction, 1.3, 1.3),  # the range describes, it does not reject
+        (slicing.Supercell, 2, 2),
+        (slicing.Supercell, [2, 2, 1], (2, 2, 1)),
+        (slicing.Normal, "auto", "auto"),
+        (_FREQUENCIES, [1, 2], [1.0, 2.0]),
         (numpy.typing.ArrayLike, [0.1, 0.2], [0.1, 0.2]),
         (Settings, {"width": 2}, Settings(width=2.0)),
         (Wide | Narrow | None, {"name": "Narrow", "fwhm": 1}, Narrow(fwhm=1.0)),
@@ -328,6 +364,8 @@ def test_from_json(annotation, value, expected):
         (tuple[int, int], [1, 2, 3]),
         (collections.abc.Sequence[str], "Sr"),
         (int | tuple[int, int], "2"),
+        (slicing.Supercell, [2, 2]),
+        (slicing.Normal, "w"),
         (Settings, {"width": 1, "unknown": 2}),
         (Settings, [1]),
         (Wide | Narrow, {"fwhm": 1}),  # which of the two is meant?

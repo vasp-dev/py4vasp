@@ -4,6 +4,7 @@ import dataclasses
 from typing import Annotated
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from py4vasp import exception
 
@@ -59,6 +60,10 @@ class ExclusiveGroup:
     description: str = ""
     "What the choice between the parameters means, e.g. as help text for the group."
 
+    def __repr__(self):
+        required = ", required=True" if self.required else ""
+        return f"ExclusiveGroup({self.name!r}{required})"
+
 
 @dataclasses.dataclass(frozen=True)
 class Range:
@@ -73,6 +78,42 @@ class Range:
     "The largest meaningful value, or None if there is no upper bound."
 
 
+@dataclasses.dataclass(frozen=True)
+class Shape:
+    """Marks how many entries of which type an array-like parameter takes in a form.
+
+    Attach it to ``ArrayLike`` with ``Annotated``. Type checkers ignore it and accept
+    any array-like; a form offers a list of ``length`` entries of type ``dtype``.
+    """
+
+    dtype: type
+    "The type of each entry."
+    length: int | None = None
+    "How many entries the parameter takes, or None if any number is fine."
+
+    def __repr__(self):
+        length = "" if self.length is None else f", {self.length}"
+        return f"Shape({self.dtype.__name__}{length})"
+
+
+@dataclasses.dataclass(frozen=True, init=False)
+class Choices:
+    """Marks the values a text parameter takes in a form.
+
+    Attach it to ``str`` with ``Annotated``. Type checkers ignore it and accept any
+    string; a form offers only these values.
+    """
+
+    values: tuple[str, ...]
+    "The values a form offers."
+
+    def __init__(self, *values):
+        object.__setattr__(self, "values", values)
+
+    def __repr__(self):
+        return f"Choices({', '.join(map(repr, self.values))})"
+
+
 # The cut is periodic, so a fraction of 1.3 selects the same plane as 0.3. The unit
 # interval therefore contains every distinct plane. PARAMETERS documents a, b, and c.
 _CUT = ExclusiveGroup(
@@ -84,6 +125,9 @@ _CUT = ExclusiveGroup(
     ),
 )
 CutFraction = Annotated[float | None, _CUT, Range(minimum=0.0, maximum=1.0)]
+Normal = Annotated[str, Choices("x", "y", "z", "auto")] | None
+PlaneSupercell = int | Annotated[ArrayLike, Shape(int, 2)] | None
+Supercell = int | Annotated[ArrayLike, Shape(int, 3)] | None
 
 
 @dataclasses.dataclass
