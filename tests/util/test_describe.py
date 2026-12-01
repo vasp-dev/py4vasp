@@ -17,6 +17,11 @@ from py4vasp._calculation.electron_phonon_transport import ElectronPhononTranspo
 from py4vasp._calculation.electronic_minimization import ElectronicMinimization
 from py4vasp._util import form, slicing
 from py4vasp._util.describe import (
+    Field,
+    Group,
+    Return,
+    Routine,
+    Source,
     _default_steps,
     _groups,
     _hints,
@@ -338,14 +343,38 @@ def test_default_steps_of_the_electronic_minimization(raw_data):
     np.testing.assert_equal(quantity[default].read(), quantity.read())
 
 
-def test_every_routine_uses_only_the_kinds_form_declares(calculation):
+@pytest.fixture(scope="module")
+def every_description(calculation):
+    return [
+        describe(calculation, quantity, method)
+        for quantity, _ in _public_quantities()
+        for method in _public_methods(_quantity_object(calculation, quantity))
+    ]
+
+
+def test_every_routine_uses_only_the_kinds_form_declares(every_description):
     undeclared = set()
-    for quantity, _ in _public_quantities():
-        instance = _quantity_object(calculation, quantity)
-        for method in _public_methods(instance):
-            for field in describe(calculation, quantity, method)["fields"]:
-                undeclared |= _undeclared_in_type(field["type"])
+    for routine in every_description:
+        for field in routine["fields"]:
+            undeclared |= _undeclared_in_type(field["type"])
     assert undeclared == set()
+
+
+def test_every_routine_has_the_keys_of_the_typed_dictionaries(every_description):
+    mismatched = set()
+    for routine in every_description:
+        parts = [(routine, Routine)]
+        parts += [(source, Source) for source in routine["sources"]]
+        parts += [(field, Field) for field in routine["fields"]]
+        parts += [(group, Group) for group in routine["groups"].values()]
+        parts += [(returned, Return) for returned in routine["returns"]]
+        mismatched |= {cls.__name__ for part, cls in parts if not _follows(part, cls)}
+    assert mismatched == set()
+
+
+def _follows(dictionary, typed_dict):
+    keys = set(dictionary)
+    return typed_dict.__required_keys__ <= keys <= set(typed_dict.__annotations__)
 
 
 def _public_methods(instance):
