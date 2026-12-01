@@ -92,7 +92,7 @@ class Shape:
     "How many entries the parameter takes, or None if any number is fine."
 
     def __repr__(self):
-        length = "" if self.length is None else f", {self.length}"
+        length = "" if self.length is None else f", length={self.length}"
         return f"Shape({self.dtype.__name__}{length})"
 
 

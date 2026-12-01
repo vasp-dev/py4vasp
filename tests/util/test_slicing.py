@@ -213,7 +213,7 @@ def test_group_and_range_are_optional_by_default():
 @pytest.mark.parametrize(
     "marker, text",
     (
-        (slicing.Shape(int, 3), "Shape(int, 3)"),
+        (slicing.Shape(int, 3), "Shape(int, length=3)"),
         (slicing.Shape(float), "Shape(float)"),
         (slicing.Choices("x", "auto"), "Choices('x', 'auto')"),
         (slicing.ExclusiveGroup("cut"), "ExclusiveGroup('cut')"),
