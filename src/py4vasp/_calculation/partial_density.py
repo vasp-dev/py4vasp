@@ -21,7 +21,7 @@ from py4vasp._raw import data as raw
 from py4vasp._third_party import view
 from py4vasp._third_party.graph import Graph
 from py4vasp._third_party.graph.contour import Contour
-from py4vasp._util import check, form, import_, select
+from py4vasp._util import check, form, import_, select, slicing
 from py4vasp._util.slicing import plane
 
 _OPTIONS = ("isolevel", "color", "opacity")
@@ -619,7 +619,7 @@ class PartialDensity(view.Mixin):
     def to_view(
         self,
         selection: str = "total",
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         **user_options: Any,
     ) -> view.View:
         """Plot the selected partial density as a 3d isosurface within the structure.
@@ -628,9 +628,10 @@ class PartialDensity(view.Mixin):
         ----------
         selection : str
             Can be *"total"*, *"up"* or *"down"*.
-        supercell : int | tuple[int, int, int] | None
+        supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
-            direction.
+            direction: one integer for all three lattice vectors or three integers,
+            one for each.
         user_options : Any
             Settings of the isosurface; any other keyword raises an error:
 
@@ -682,7 +683,7 @@ class PartialDensity(view.Mixin):
         *,
         tip_height: float = 2.0,
         current: float = 1.0,
-        supercell: int | tuple[int, int] = 2,
+        supercell: slicing.PlaneSupercell = 2,
         stm_settings: PartialDensityHandler.STM_settings | None = None,
     ) -> Graph:
         """Generate STM image data from the partial charge density.
@@ -699,8 +700,10 @@ class PartialDensity(view.Mixin):
         current : float
             The tunneling current in nA. The default is 1.
             Only used in "constant_current" mode.
-        supercell : int | tuple[int, int]
-            The supercell to be used for plotting the STM. The default is 2.
+        supercell : int | ArrayLike
+            The supercell to be used for plotting the STM: one integer for both
+            lattice vectors of the plane or two integers, one for each. The default
+            is 2.
         stm_settings : STM_settings | None
             Settings for the STM simulation concerning smoothening parameters
             and interpolation. The default is STM_settings().

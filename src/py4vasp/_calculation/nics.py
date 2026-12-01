@@ -398,7 +398,7 @@ class Nics(view.Mixin):
     def to_view(
         self,
         selection: Optional[str] = None,
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         **user_options: Any,
     ) -> view.View:
         """Plot the selected chemical shift as a 3d isosurface within the structure.
@@ -410,9 +410,10 @@ class Nics(view.Mixin):
             Can be one of "xx", "xy", ...
             Can also be "isotropic" to plot the trace.
             If selection is None, it defaults to "isotropic".
-        supercell : int | tuple[int, int, int] | None
+        supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
-            direction.
+            direction: one integer for all three lattice vectors or three integers,
+            one for each.
         user_options : Any
             Settings of the isosurfaces; any other keyword raises an error:
 
@@ -466,7 +467,7 @@ class Nics(view.Mixin):
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a contour plot of chemical shift.
 
@@ -480,9 +481,10 @@ class Nics(view.Mixin):
             Can be one of "xx", "xy", ...
             Can also be "isotropic" to plot the trace.
             If selection is None, it defaults to "isotropic".
-        supercell : int | tuple[int, int] | None
+        supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
-            direction.
+            direction: one integer for both lattice vectors of the plane or two
+            integers, one for each.
 
         Returns
         -------

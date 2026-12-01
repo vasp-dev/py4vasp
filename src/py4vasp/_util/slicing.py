@@ -125,9 +125,9 @@ _CUT = ExclusiveGroup(
     ),
 )
 CutFraction = Annotated[float | None, _CUT, Range(minimum=0.0, maximum=1.0)]
-Normal = Annotated[str, Choices("x", "y", "z", "auto")] | None
-PlaneSupercell = int | Annotated[ArrayLike, Shape(int, 2)] | None
-Supercell = int | Annotated[ArrayLike, Shape(int, 3)] | None
+Normal = Annotated[str, Choices("x", "y", "z", "auto")]
+PlaneSupercell = int | Annotated[ArrayLike, Shape(int, 2)]
+Supercell = int | Annotated[ArrayLike, Shape(int, 3)]
 
 
 @dataclasses.dataclass

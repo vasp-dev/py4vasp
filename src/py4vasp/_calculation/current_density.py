@@ -27,7 +27,7 @@ _COMMON_PARAMETERS = f"""selection : str | None = None
     `selections` method for all available choices.
 
 {slicing.PARAMETERS}
-supercell : int | tuple[int, int] | None = None
+supercell : int | ArrayLike | None = None
     Replicate the contour plot periodically a given number of times. If you
     provide two different numbers, the resulting cell will be the two remaining
     lattice vectors multiplied by the specific number."""
@@ -286,7 +286,7 @@ class CurrentDensity:
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a contour plot of current density.
 
@@ -341,7 +341,7 @@ class CurrentDensity:
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a quiver plot of current density.
 

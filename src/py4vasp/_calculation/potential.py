@@ -44,7 +44,7 @@ _COMPONENTS = {
 _MAGNETIC_COMPONENTS = {choice for key in (1, 2, 3) for choice in _COMPONENTS[key]}
 _COMMON_PARAMETERS = f"""\
 {slicing.PARAMETERS}
-supercell : int | tuple[int, int] | None
+supercell : int | ArrayLike | None
     Replicate the contour plot periodically a given number of times. If you
     provide two different numbers, the resulting cell will be the two remaining
     lattice vectors multiplied by the specific number.
@@ -428,7 +428,7 @@ class Potential(view.Mixin):
     def to_view(
         self,
         selection: str = "total",
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         **user_options: Any,
     ) -> view.View:
         """Plot an isosurface of a selected potential.
@@ -437,9 +437,10 @@ class Potential(view.Mixin):
         ----------
         selection : str
             Select the kind of potential of which you want the isosurface.
-        supercell : int | tuple[int, int, int] | None
+        supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
-            direction.
+            direction: one integer for all three lattice vectors or three integers,
+            one for each.
         user_options : Any
             Settings of the isosurface; any other keyword raises an error:
 
@@ -476,7 +477,7 @@ class Potential(view.Mixin):
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a 2D contour plot of the selected potential on a slice through the cell.
 
@@ -536,7 +537,7 @@ class Potential(view.Mixin):
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a 2D quiver plot of the magnetic part of the potential on a slice.
 

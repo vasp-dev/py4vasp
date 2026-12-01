@@ -20,7 +20,7 @@ from py4vasp._calculation.dispatch import (
 from py4vasp._calculation.structure import StructureHandler
 from py4vasp._raw.models import LocalMomentModel
 from py4vasp._third_party import view
-from py4vasp._util import check, documentation, form, select
+from py4vasp._util import check, documentation, form, select, slicing
 
 _index_note = """\
 Notes
@@ -455,7 +455,7 @@ class LocalMoment(view.Mixin):
     def to_view(
         self,
         selection: str = "total",
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
     ) -> view.View:
         """Visualize the magnetic moments as arrows inside the structure.
 

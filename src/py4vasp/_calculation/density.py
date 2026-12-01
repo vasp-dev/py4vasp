@@ -38,7 +38,7 @@ _MAGNETIZATION = ("magnetization", "mag", "m")
 _OPTIONS = ("isolevel", "color", "opacity")
 _COMMON_PARAMETERS = f"""\
 {slicing.PARAMETERS}
-supercell : int | tuple[int, int] | None = None
+supercell : int | ArrayLike | None = None
     Replicate the contour plot periodically a given number of times. If you
     provide two different numbers, the resulting cell will be the two remaining
     lattice vectors multiplied by the specific number.
@@ -551,7 +551,7 @@ class Density(view.Mixin):
     def to_view(
         self,
         selection: Optional[str] = None,
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         **user_options: Any,
     ) -> view.View:
         """Plot the selected density as a 3d isosurface within the structure.
@@ -567,9 +567,10 @@ class Density(view.Mixin):
             computed, e.g. ``"kinetic_energy"``, or both at once like
             ``"kinetic_energy(3)"``.
 
-        supercell : int | tuple[int, int, int] | None = None
+        supercell : int | ArrayLike | None = None
             If present the data is replicated the specified number of times along each
-            direction.
+            direction: one integer for all three lattice vectors or three integers,
+            one for each.
 
         user_options : Any
             Settings of the isosurface; any other keyword raises an error:
@@ -621,7 +622,7 @@ class Density(view.Mixin):
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a contour plot of the selected component of the density.
 
@@ -680,7 +681,7 @@ class Density(view.Mixin):
         b: slicing.CutFraction = None,
         c: slicing.CutFraction = None,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a quiver plot of magnetization density.
 

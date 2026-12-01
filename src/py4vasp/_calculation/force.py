@@ -18,7 +18,7 @@ from py4vasp._calculation.dispatch import (
 from py4vasp._calculation.structure import StructureHandler
 from py4vasp._raw.models import ForceModel
 from py4vasp._third_party import view
-from py4vasp._util import check
+from py4vasp._util import check, slicing
 
 
 class ForceHandler:
@@ -305,7 +305,7 @@ class Force(view.Mixin):
 
     def to_view(
         self,
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         selection: str | None = None,
     ) -> view.View:
         """Visualize the forces showing arrows at the atoms.
@@ -316,9 +316,10 @@ class Force(view.Mixin):
 
         Parameters
         ----------
-        supercell : int | tuple[int, int, int] | None
+        supercell : int | ArrayLike | None
             If present the structure is replicated the specified number of times
-            along each direction.
+            along each direction: one integer for all three lattice vectors or three
+            integers, one for each.
 
         selection : str | None
             Select the source of the data. This quantity has only the default source;

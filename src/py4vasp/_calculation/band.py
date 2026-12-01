@@ -797,7 +797,7 @@ class Band(graph.Mixin):
         self,
         selection: str,
         normal: Literal["x", "y", "z", "auto"] | None = None,
-        supercell: int | tuple[int, int] | None = None,
+        supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a quiver plot of spin texture.
 
@@ -863,7 +863,7 @@ class Band(graph.Mixin):
             the plane is rotated. Alteratively, set it to "auto" to rotate to the closest
             Cartesian axis. If you set it to None, the normal will not be considered and
             the first remaining lattice vector will be aligned with the x axis instead.
-        supercell : int | tuple[int, int] | None
+        supercell : int | ArrayLike | None
             Replicate the contour plot periodically a given number of times. If you
             provide two different numbers, the resulting cell will be the two remaining
             lattice vectors multiplied by the specific number.

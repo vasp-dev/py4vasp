@@ -9,8 +9,11 @@ the docstrings must parse and read as prose outside the examples.
 
 import inspect
 import re
+import types
 import typing
 
+import numpy as np
+import numpy.typing
 import pytest
 
 from py4vasp._calculation import _ensure_all_quantities_imported
@@ -121,6 +124,38 @@ def test_documented_types_match_the_annotations(routine):
     for entry in docstring.parse(inspect.getdoc(routine)).parameters:
         assert entry.name in hints, f"{entry.name} is documented but not annotated"
         assert entry.type == docstring.format_type(hints[entry.name]), entry.name
+
+
+# Types a type checker accepted for these parameters before they were annotated for
+# forms. Existing code passes them, so the annotations must keep accepting them.
+_ACCEPTED_BEFORE = {"supercell": np.ndarray}
+# Older numpy versions write ArrayLike as a plain union, newer ones as an alias.
+_ARRAY_LIKE = getattr(numpy.typing.ArrayLike, "__value__", numpy.typing.ArrayLike)
+
+
+@pytest.mark.parametrize("parameter, type_", _ACCEPTED_BEFORE.items())
+def test_annotations_keep_accepting_what_they_accepted_before(parameter, type_):
+    rejecting = []
+    for routine in _all_public_routines():
+        routine, id_ = routine.values[0], routine.id
+        if parameter not in inspect.signature(routine).parameters:
+            continue
+        hint = typing.get_type_hints(routine).get(parameter, typing.Any)
+        if not _accepts(hint, type_):
+            rejecting.append(f"{id_}: {docstring.format_type(hint)}")
+    assert rejecting == []
+
+
+def _accepts(annotation, type_):
+    "Whether a type checker accepts a value of the type for the annotation."
+    if annotation in (typing.Any, numpy.typing.ArrayLike, _ARRAY_LIKE):
+        return True  # numpy accepts arrays, scalars, and nested sequences
+    arguments = typing.get_args(annotation)
+    if typing.get_origin(annotation) in (typing.Union, types.UnionType):
+        merged_array_like = set(typing.get_args(_ARRAY_LIKE)) <= set(arguments)
+        return merged_array_like or any(_accepts(arg, type_) for arg in arguments)
+    origin = typing.get_origin(annotation) or annotation
+    return isinstance(origin, type) and issubclass(type_, origin)
 
 
 @pytest.mark.parametrize("routine", list(_routines()))

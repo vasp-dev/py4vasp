@@ -30,7 +30,7 @@ from py4vasp._calculation.symmetry import _SYMPREC, SymmetryHandler
 from py4vasp._raw.definition import unique_selections as _schema_unique_selections
 from py4vasp._raw.models import StoichiometryModel, StructureModel
 from py4vasp._third_party import view
-from py4vasp._util import check, import_, parse
+from py4vasp._util import check, import_, parse, slicing
 
 ase = import_.optional("ase")
 mdtraj = import_.optional("mdtraj")
@@ -1056,7 +1056,7 @@ class Structure(view.Mixin):
 
     def to_view(
         self,
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         ion_types: Sequence[str] | None = None,
         selection: str | None = None,
     ) -> view.View:
@@ -1067,9 +1067,10 @@ class Structure(view.Mixin):
 
         Parameters
         ----------
-        supercell : int | tuple[int, int, int] | None
+        supercell : int | ArrayLike | None
             If present the structure is replicated the specified number of times
-            along each direction.
+            along each direction: one integer for all three lattice vectors or three
+            integers, one for each.
         ion_types : Sequence[str] | None
             Overwrite the ion types present in the raw data. You can use this to quickly
             generate different stoichiometries without modifying the underlying raw data.

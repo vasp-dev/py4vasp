@@ -139,9 +139,9 @@ _FREQUENCIES = (
 @pytest.mark.parametrize(
     "annotation, narrow",
     (
-        (slicing.Supercell, int | tuple[int, int, int] | None),
-        (slicing.PlaneSupercell, int | tuple[int, int] | None),
-        (slicing.Normal, typing.Literal["x", "y", "z", "auto"] | None),
+        (slicing.Supercell | None, int | tuple[int, int, int] | None),
+        (slicing.PlaneSupercell, int | tuple[int, int]),
+        (slicing.Normal | None, typing.Literal["x", "y", "z", "auto"] | None),
         (_FREQUENCIES, types.EllipsisType | list[float] | None),
         (
             typing.Annotated[numpy.typing.ArrayLike, slicing.Shape(int, 2)],

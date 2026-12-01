@@ -16,7 +16,7 @@ from py4vasp._calculation.dispatch import (
 )
 from py4vasp._calculation.structure import StructureHandler
 from py4vasp._third_party import view
-from py4vasp._util import check, form, index, select
+from py4vasp._util import check, form, index, select, slicing
 
 _OPTIONS = ("isolevel", "color", "opacity")
 
@@ -242,7 +242,7 @@ class ExcitonDensity(view.Mixin):
     def to_view(
         self,
         selection: str | None = None,
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         center: bool = False,
         **user_options: Any,
     ) -> view.View:
@@ -253,9 +253,10 @@ class ExcitonDensity(view.Mixin):
         selection : str | None = None
             Can be exciton index or a combination, i.e., "1" or "1+2+3"
 
-        supercell : int | tuple[int, int, int] | None = None
+        supercell : int | ArrayLike | None = None
             If present the data is replicated the specified number of times along each
-            direction.
+            direction: one integer for all three lattice vectors or three integers,
+            one for each.
 
         center : bool = False
             Shift the origin of the unit cell to the center. This is helpful if

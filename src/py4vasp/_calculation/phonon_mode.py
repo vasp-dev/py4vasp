@@ -24,7 +24,7 @@ from py4vasp._raw.models import PhononModeModel
 from py4vasp._third_party import numeric, view
 from py4vasp._util import check, convert, form
 from py4vasp._util import masses as mass_table
-from py4vasp._util import select
+from py4vasp._util import select, slicing
 
 # Default below which a mode carries no meaningful scale. VASP does not report the
 # translations as exactly zero and how far above zero they come out depends on the
@@ -896,7 +896,7 @@ class PhononMode(view.Mixin):
     def to_view(
         self,
         selection: str | None = None,
-        supercell: int | tuple[int, int, int] | None = None,
+        supercell: slicing.Supercell | None = None,
         masses: Mapping[str, float] | None = None,
     ) -> view.View:
         """Visualize the modes as an animation of the vibrating crystal.
@@ -921,12 +921,13 @@ class PhononMode(view.Mixin):
             source "dispersion", which you select the same way: "dispersion" shows all
             of its modes and "dispersion(4)" the fourth one at every **q** point. Use
             :py:meth:`selections` to see which of the two your calculation contains.
-        supercell : int | tuple[int, int, int] | None
+        supercell : int | ArrayLike | None
             If present the structure is replicated the specified number of times
-            along each direction. A mode away from the zone centre moves the atoms out
-            of phase from one cell to the next, so pass a supercell to see that wave;
-            in a single cell every cell moves alike and the animation looks like a
-            mode of the zone centre.
+            along each direction: one integer for all three lattice vectors or three
+            integers, one for each. A mode away from the zone centre moves the atoms
+            out of phase from one cell to the next, so pass a supercell to see that
+            wave; in a single cell every cell moves alike and the animation looks like
+            a mode of the zone centre.
         masses : Mapping[str, float] | None
             A dictionary that replaces the mass in atomic mass units of only the atoms
             it names. Each key names atoms like a single selection of the DOS: an
