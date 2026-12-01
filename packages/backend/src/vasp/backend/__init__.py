@@ -214,7 +214,8 @@ def routine_schema_version() -> str:
     the py4vasp series. A ``+routine.<counter>`` suffix marks a change of the layout
     between two py4vasp releases; the layout of a release carries no suffix. A tool
     compares it with the version it was written for, e.g. in its CI, so that it learns
-    of a change before a user meets it.
+    of a change before a user meets it. Compare the whole string:
+    :func:`parse_schema_version` reads only the version of the database schema.
 
     Returns
     -------

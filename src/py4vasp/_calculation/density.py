@@ -39,9 +39,10 @@ _OPTIONS = ("isolevel", "color", "opacity")
 _COMMON_PARAMETERS = f"""\
 {slicing.PARAMETERS}
 supercell : int | ArrayLike | None = None
-    Replicate the contour plot periodically a given number of times. If you
-    provide two different numbers, the resulting cell will be the two remaining
-    lattice vectors multiplied by the specific number.
+    Replicate the contour plot periodically a given number of times: one integer for
+    both lattice vectors of the plane or two integers, one for each. If you provide two
+    different numbers, the resulting cell will be the two remaining lattice vectors
+    multiplied by the specific number.
 """
 
 

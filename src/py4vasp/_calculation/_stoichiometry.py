@@ -23,7 +23,8 @@ _subscript = "_"
 
 ion_types_documentation = """\
 ion_types : Sequence
-    Overwrite the ion types present in the raw data."""
+    Overwrite the names of the ion types present in the raw data, one name per type in
+    the order the structure lists its types."""
 
 
 class StoichiometryHandler:

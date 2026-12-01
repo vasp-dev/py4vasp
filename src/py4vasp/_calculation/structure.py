@@ -134,7 +134,8 @@ class StructureHandler:
         Parameters
         ----------
         ion_types : Sequence
-            Overwrite the ion types present in the raw data. You can use this to quickly
+            Overwrite the names of the ion types present in the raw data, one name per
+            type in the order the structure lists its types. You can use this to quickly
             generate different stoichiometries without modifying the underlying raw data.
 
         Returns
@@ -994,8 +995,8 @@ class Structure(view.Mixin):
         ----------
         ion_types : ArrayLike | None
             Overwrite the names of the ion types present in the raw data, one name per
-            type. You can use this to quickly generate different stoichiometries without
-            modifying the underlying raw data.
+            type in the order the structure lists its types. You can use this to quickly
+            generate different stoichiometries without modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1076,8 +1077,8 @@ class Structure(view.Mixin):
             integers, one for each.
         ion_types : ArrayLike | None
             Overwrite the names of the ion types present in the raw data, one name per
-            type. You can use this to quickly generate different stoichiometries without
-            modifying the underlying raw data.
+            type in the order the structure lists its types. You can use this to quickly
+            generate different stoichiometries without modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1155,7 +1156,8 @@ class Structure(view.Mixin):
             If present the structure is replicated the specified number of times
             along each direction.
         ion_types : Sequence
-            Overwrite the ion types present in the raw data. You can use this to quickly
+            Overwrite the names of the ion types present in the raw data, one name per
+            type in the order the structure lists its types. You can use this to quickly
             generate different stoichiometries without modifying the underlying raw data.
 
         selection : str | None
@@ -1223,7 +1225,8 @@ class Structure(view.Mixin):
         Parameters
         ----------
         ion_types : Sequence
-            Overwrite the ion types present in the raw data. You can use this to quickly
+            Overwrite the names of the ion types present in the raw data, one name per
+            type in the order the structure lists its types. You can use this to quickly
             generate different stoichiometries without modifying the underlying raw data.
 
         selection : str | None
@@ -1280,7 +1283,8 @@ class Structure(view.Mixin):
         Parameters
         ----------
         ion_types : Sequence
-            Overwrite the ion types present in the raw data. You can use this to quickly
+            Overwrite the names of the ion types present in the raw data, one name per
+            type in the order the structure lists its types. You can use this to quickly
             generate different stoichiometries without modifying the underlying raw data.
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at

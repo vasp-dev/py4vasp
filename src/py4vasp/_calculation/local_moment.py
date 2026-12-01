@@ -467,6 +467,10 @@ class LocalMoment(view.Mixin):
         Parameters
         ----------
         {selection}
+        supercell : int | ArrayLike | None
+            If present the structure is replicated the specified number of times
+            along each direction: one integer for all three lattice vectors or three
+            integers, one for each.
 
         Returns
         -------
