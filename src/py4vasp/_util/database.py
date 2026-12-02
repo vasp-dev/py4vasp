@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import ast
+import dataclasses
 import functools
 import inspect
 from contextlib import suppress
@@ -569,7 +570,34 @@ def _quantity_label_to_db_key(label: str) -> str:
     return label
 
 
-def check_schema_snapshot(stored: dict, current: dict) -> Optional[str]:
+@dataclasses.dataclass(frozen=True)
+class SchemaCounter:
+    "The counter that versions a schema between releases, as the check names it."
+
+    name: str
+    "The variable that holds the counter."
+    reasons: str
+    "The variable that records why the counter moved without a change of the schema."
+    module: str
+    "The file that defines both."
+    tag: str
+    "How the version marks the counter, e.g. ``db`` in ``0.11+db.5``."
+    subject: str
+    "What the schema describes, e.g. ``database models``."
+
+
+DATABASE = SchemaCounter(
+    name="__DB_SCHEMA__",
+    reasons="__DB_SEMANTIC_CHANGES__",
+    module="models.py",
+    tag="db",
+    subject="database models",
+)
+
+
+def check_schema_snapshot(
+    stored: dict, current: dict, counter: SchemaCounter = DATABASE
+) -> Optional[str]:
     """Validate that ``current`` is a legal successor of the committed ``stored`` snapshot.
 
     Each argument is a schema fingerprint ``{"schema_version": str, "models": {...}}``.
@@ -589,14 +617,14 @@ def check_schema_snapshot(stored: dict, current: dict) -> Optional[str]:
     - Same series, models changed -> the counter must be strictly greater than the
       stored one.
     """
-    s_series, s_counter = parse_schema_version(stored["schema_version"])
-    c_series, c_counter = parse_schema_version(current["schema_version"])
+    s_series, s_counter = parse_schema_version(stored["schema_version"], counter.tag)
+    c_series, c_counter = parse_schema_version(current["schema_version"], counter.tag)
     models_equal = stored["models"] == current["models"]
     if c_series != s_series:
         if c_counter != 0:
             return (
                 f"The py4vasp release changed the schema series to '{c_series}', so "
-                f"__DB_SCHEMA__ in models.py must reset to 0 (it is currently "
+                f"{counter.name} in {counter.module} must reset to 0 (it is currently "
                 f"{c_counter}, giving '{current['schema_version']}')."
             )
         return None
@@ -605,20 +633,21 @@ def check_schema_snapshot(stored: dict, current: dict) -> Optional[str]:
         if c_counter == s_counter or (c_counter > s_counter and reason_recorded):
             return None
         return (
-            "The database models are unchanged, so __DB_SCHEMA__ in models.py must "
-            f"stay at {s_counter} (schema version '{stored['schema_version']}'); it "
-            f"is currently {c_counter} (giving '{current['schema_version']}'). "
-            "Revert __DB_SCHEMA__ to its previous value, or, if a field changed its "
-            "meaning (e.g. its unit), record why under key "
-            f"{c_counter} of __DB_SEMANTIC_CHANGES__."
+            f"The {counter.subject} are unchanged, so {counter.name} in "
+            f"{counter.module} must stay at {s_counter} (schema version "
+            f"'{stored['schema_version']}'); it is currently {c_counter} (giving "
+            f"'{current['schema_version']}'). Revert {counter.name} to its previous "
+            "value, or, if a field changed its meaning (e.g. its unit), record why "
+            f"under key {c_counter} of {counter.reasons}."
         )
     if c_counter <= s_counter:
         diff = _format_model_diff(stored["models"], current["models"])
         return (
-            "The database models changed, but __DB_SCHEMA__ in models.py was not "
-            f"increased -- it is still {c_counter} while the snapshot was recorded at "
-            f"{s_counter}. Edit models.py and set __DB_SCHEMA__ = {s_counter + 1} "
-            f"(bump it by hand; it is not updated automatically).\nChanged fields:\n{diff}"
+            f"The {counter.subject} changed, but {counter.name} in {counter.module} "
+            f"was not increased -- it is still {c_counter} while the snapshot was "
+            f"recorded at {s_counter}. Edit {counter.module} and set {counter.name} = "
+            f"{s_counter + 1} (bump it by hand; it is not updated automatically).\n"
+            f"Changed fields:\n{diff}"
         )
     return None
 

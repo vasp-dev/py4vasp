@@ -1,0 +1,286 @@
+{
+  "schema_version": "1.0",
+  "models": {
+    "Field": [
+      [
+        "default",
+        "NotRequired[Any]"
+      ],
+      [
+        "description",
+        "str"
+      ],
+      [
+        "group",
+        "NotRequired[str]"
+      ],
+      [
+        "name",
+        "str"
+      ],
+      [
+        "nullable",
+        "bool"
+      ],
+      [
+        "required",
+        "bool"
+      ],
+      [
+        "type",
+        "dict[str, Any]"
+      ]
+    ],
+    "Group": [
+      [
+        "description",
+        "str"
+      ],
+      [
+        "exclusive",
+        "bool"
+      ],
+      [
+        "fields",
+        "list[str]"
+      ],
+      [
+        "required",
+        "bool"
+      ]
+    ],
+    "Return": [
+      [
+        "description",
+        "str"
+      ],
+      [
+        "name",
+        "str"
+      ],
+      [
+        "type",
+        "str"
+      ]
+    ],
+    "Routine": [
+      [
+        "available",
+        "bool"
+      ],
+      [
+        "default_steps",
+        "Optional[str]"
+      ],
+      [
+        "description",
+        "str"
+      ],
+      [
+        "fields",
+        "list[Field]"
+      ],
+      [
+        "groups",
+        "dict[str, Group]"
+      ],
+      [
+        "method",
+        "str"
+      ],
+      [
+        "notes",
+        "str"
+      ],
+      [
+        "quantity",
+        "str"
+      ],
+      [
+        "returns",
+        "list[Return]"
+      ],
+      [
+        "schema_version",
+        "str"
+      ],
+      [
+        "sources",
+        "list[Source]"
+      ],
+      [
+        "steps",
+        "Optional[Literal[slice, single]]"
+      ],
+      [
+        "summary",
+        "str"
+      ]
+    ],
+    "Source": [
+      [
+        "aliases",
+        "list[str]"
+      ],
+      [
+        "available",
+        "bool"
+      ],
+      [
+        "name",
+        "str"
+      ],
+      [
+        "steps",
+        "Optional[int]"
+      ]
+    ],
+    "call": [
+      [
+        "arguments",
+        "Optional[dict]"
+      ],
+      [
+        "calculation",
+        "Any"
+      ],
+      [
+        "method",
+        "str"
+      ],
+      [
+        "quantity",
+        "str"
+      ],
+      [
+        "selection",
+        "Optional[str]"
+      ],
+      [
+        "source",
+        "Optional[str]"
+      ],
+      [
+        "steps",
+        "Optional[Union[int, str]]"
+      ]
+    ],
+    "kind": [
+      [
+        "any",
+        ""
+      ],
+      [
+        "boolean",
+        ""
+      ],
+      [
+        "ellipsis",
+        ""
+      ],
+      [
+        "integer",
+        "maximum, minimum"
+      ],
+      [
+        "list",
+        "items, length"
+      ],
+      [
+        "mapping",
+        "keys, values"
+      ],
+      [
+        "number",
+        "maximum, minimum"
+      ],
+      [
+        "object",
+        "fields, name"
+      ],
+      [
+        "selection",
+        "axes, operators"
+      ],
+      [
+        "single_choice",
+        "choices"
+      ],
+      [
+        "text",
+        ""
+      ],
+      [
+        "union",
+        "options"
+      ],
+      [
+        "unsupported",
+        "name"
+      ]
+    ],
+    "axis": [
+      [
+        "assignment",
+        "keys"
+      ],
+      [
+        "atom",
+        "elements, indices"
+      ],
+      [
+        "choice",
+        "tokens"
+      ],
+      [
+        "index",
+        "indices"
+      ],
+      [
+        "pair",
+        "distinct, members"
+      ]
+    ],
+    "token": [
+      [
+        "aliases",
+        ""
+      ],
+      [
+        "description",
+        ""
+      ],
+      [
+        "name",
+        ""
+      ]
+    ],
+    "operators": [
+      [
+        "arithmetic",
+        "[\"+\", \"-\"]"
+      ],
+      [
+        "assignment",
+        "\"=\""
+      ],
+      [
+        "nesting",
+        "[\"(\", \")\"]"
+      ],
+      [
+        "pair",
+        "\"~\""
+      ],
+      [
+        "range",
+        "\":\""
+      ],
+      [
+        "separators",
+        "[\",\", \" \"]"
+      ]
+    ]
+  },
+  "changes": {}
+}

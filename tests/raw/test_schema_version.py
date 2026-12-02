@@ -31,6 +31,12 @@ def test_parse_schema_version():
     assert models.parse_schema_version("0.11+db.3") == ("0.11", 3)
 
 
+def test_parse_schema_version_of_another_counter():
+    assert models.parse_schema_version("0.11+routine.3", tag="routine") == ("0.11", 3)
+    with pytest.raises(ValueError):
+        models.parse_schema_version("0.11+db.3", tag="routine")
+
+
 def test_schema_version_default_has_no_db_suffix(monkeypatch):
     monkeypatch.setattr(models, "__DB_SCHEMA__", 0)
     major, minor = __version__.split(".")[:2]
@@ -110,6 +116,25 @@ def test_check_rejects_model_change_without_counter_bump():
     assert "__DB_SCHEMA__" in problem
     # the diff should mention the added field
     assert "gap" in problem
+
+
+def test_check_names_the_counter_it_guards():
+    counter = database.SchemaCounter(
+        name="__ROUTINE_SCHEMA__",
+        reasons="__ROUTINE_SEMANTIC_CHANGES__",
+        module="describe.py",
+        tag="routine",
+        subject="descriptions of routines",
+    )
+    stored = _snapshot("0.11+routine.1", MODELS_A)
+    current = _snapshot("0.11+routine.1", MODELS_B)
+    problem = database.check_schema_snapshot(stored, current, counter)
+    assert "descriptions of routines changed" in problem
+    assert "set __ROUTINE_SCHEMA__ = 2" in problem
+    assert "describe.py" in problem
+    unchanged = _snapshot("0.11+routine.2", MODELS_A)
+    problem = database.check_schema_snapshot(stored, unchanged, counter)
+    assert "__ROUTINE_SEMANTIC_CHANGES__" in problem
 
 
 def test_check_ok_when_py4vasp_series_advances_with_clean_reset():
@@ -239,40 +264,16 @@ def test_fingerprint_types_are_canonical_and_interpreter_independent():
 # ---------------------------------------------------------------------------
 
 
-def test_database_schema_matches_snapshot(request):
+def test_snapshot_of_an_earlier_series_is_stale(schema_snapshot, tmp_path, monkeypatch):
+    # a release resets the counters, so every snapshot must be recorded again; otherwise
+    # a later change of the schema compares against the layout of the old series
+    monkeypatch.setattr(models, "__DB_SCHEMA__", 0)
     current = models.schema_fingerprint()
-    if request.config.getoption("--update-schema-snapshot"):
-        _update_snapshot(current)
-        return
-    assert SNAPSHOT_PATH.exists(), (
-        f"Missing {SNAPSHOT_PATH.name}; create it with "
-        "`pytest tests/raw/test_schema_version.py --update-schema-snapshot`."
-    )
-    stored = json.loads(SNAPSHOT_PATH.read_text())
-    problem = database.check_schema_snapshot(stored, current)
-    assert problem is None, (
-        f"{problem}\n\n"
-        "Once __DB_SCHEMA__ is correct, record the new schema with "
-        "`pytest tests/raw/test_schema_version.py --update-schema-snapshot`."
-    )
-    assert stored["models"] == current["models"], (
-        "The database schema snapshot is stale. Regenerate it with "
-        "`pytest tests/raw/test_schema_version.py --update-schema-snapshot`."
-    )
+    path = tmp_path / "snapshot.json"
+    path.write_text(json.dumps({**current, "schema_version": "0.9"}))
+    with pytest.raises(AssertionError, match="stale"):
+        schema_snapshot(path, current)
 
 
-def _update_snapshot(current):
-    if SNAPSHOT_PATH.exists():
-        stored = json.loads(SNAPSHOT_PATH.read_text())
-        problem = database.check_schema_snapshot(stored, current)
-        if problem is not None:
-            pytest.fail(
-                "Cannot record the snapshot yet: --update-schema-snapshot only saves "
-                "the new schema *after* you bump the version by hand, but the version "
-                "has not been advanced.\n\n"
-                f"{problem}\n\n"
-                "Make that one-line edit in models.py, then run "
-                "`pytest tests/raw/test_schema_version.py --update-schema-snapshot` "
-                "again to record the snapshot."
-            )
-    SNAPSHOT_PATH.write_text(json.dumps(current, indent=2) + "\n")
+def test_database_schema_matches_snapshot(schema_snapshot):
+    schema_snapshot(SNAPSHOT_PATH, models.schema_fingerprint())

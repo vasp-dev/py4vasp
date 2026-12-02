@@ -1,12 +1,14 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import os
+import typing
 from pathlib import Path
 
 from docutils import nodes
 from docutils.parsers.rst import Directive
 from docutils.statemachine import ViewList
 from jinja2 import Template
+from sphinx.util.typing import stringify_annotation
 
 from py4vasp import _calculation
 from py4vasp._sphinx.builder import HugoBuilder
@@ -116,11 +118,38 @@ def on_build_finished(app, exception):
         assign_weights(hugo_dir)
 
 
+def show_plain_types(app, what, name, obj, options, signature, return_annotation):
+    """Leave the metadata of ``Annotated`` parameters out of the signature.
+
+    The metadata describes a parameter for tools. Sphinx writes the strings in it
+    without quotes, so the signature no longer parses and is split at every comma.
+    """
+    if not signature:
+        return None
+    try:
+        hints = typing.get_type_hints(obj, include_extras=True)
+        plain_hints = typing.get_type_hints(obj)  # without Annotated at any depth
+    except (NameError, TypeError):
+        return None
+    short = app.config.autodoc_typehints_format == "short"
+    mode = "smart" if short else "fully-qualified"  # as Sphinx writes the signature
+    plain_signature = signature
+    for name, hint in hints.items():
+        annotated = stringify_annotation(hint, mode)
+        plain = stringify_annotation(plain_hints[name], mode)
+        plain_signature = plain_signature.replace(annotated, plain)
+    if plain_signature == signature:
+        return None  # leave the signature to other extensions
+    return plain_signature, return_annotation
+
+
 def setup(app):
     app.add_builder(HugoBuilder)
     app.add_config_value("py4vasp_testing", False, "env")
     app.add_directive("jinja", JinjaDirective)
     app.add_role("tag", tag_role)
     app.connect("builder-inited", generate_quantity_docs)
+    app.setup_extension("sphinx.ext.autodoc")
+    app.connect("autodoc-process-signature", show_plain_types)
     app.connect("build-finished", on_build_finished)
     app.connect("build-finished", on_build_finished)

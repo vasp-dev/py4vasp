@@ -88,8 +88,10 @@ if they ever drift apart.
 
 Two things to keep in mind when cutting a release:
 
-* A new minor series has to reset `__DB_SCHEMA__` in `src/py4vasp/_raw/models.py` to 0
-  and record the schema snapshot again; see `tests/raw/test_schema_version.py`.
+* A new minor series has to reset `__DB_SCHEMA__` in `src/py4vasp/_raw/models.py` and
+  `__ROUTINE_SCHEMA__` in `src/py4vasp/_util/describe.py` to 0 and record both schema
+  snapshots again; see `tests/raw/test_schema_version.py` and
+  `tests/util/test_describe_version.py`.
 * Never republish a `py4vasp-core` version that is already on PyPI. `py4vasp` pins
   `py4vasp-core` exactly, so pip skips reinstalling core if the pin is already
   satisfied -- while still deleting the files an older, non-wrapper `py4vasp` recorded.

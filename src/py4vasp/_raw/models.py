@@ -52,22 +52,32 @@ def schema_version() -> str:
     series, e.g. ``"0.11"``. A non-zero counter marks an intermediate migration between
     releases and is appended as ``"+db.<X>"``, e.g. ``"0.11+db.5"``.
     """
+    return format_schema_version(__DB_SCHEMA__)
+
+
+def format_schema_version(counter: int, tag: str = "db") -> str:
+    """The version of a schema whose *counter* marks its changes since the release.
+
+    The version is the ``<major>.<minor>`` series of py4vasp, followed by
+    ``"+<tag>.<counter>"`` unless the counter is 0, e.g. ``"0.11"`` or ``"0.11+db.5"``.
+    """
     from py4vasp import __version__
 
     major, minor = __version__.split(".")[:2]
     series = f"{major}.{minor}"
-    if __DB_SCHEMA__ == 0:
+    if counter == 0:
         return series
-    return f"{series}+db.{__DB_SCHEMA__}"
+    return f"{series}+{tag}.{counter}"
 
 
-def parse_schema_version(version: str) -> Tuple[str, int]:
+def parse_schema_version(version: str, tag: str = "db") -> Tuple[str, int]:
     """Split a schema version into ``("<major>.<minor>", counter)``.
 
     Accepts both the bare released form ``"0.11"`` (counter 0) and the intermediate
-    form ``"0.11+db.5"`` (counter 5).
+    form ``"0.11+db.5"`` (counter 5). Another schema marks its counter with another
+    *tag*, e.g. ``"0.11+routine.5"``.
     """
-    match = re.fullmatch(r"(\d+\.\d+)(?:\+db\.(\d+))?", version)
+    match = re.fullmatch(rf"(\d+\.\d+)(?:\+{re.escape(tag)}\.(\d+))?", version)
     if match is None:
         raise ValueError(f"'{version}' is not a valid schema version.")
     series, counter = match.groups()

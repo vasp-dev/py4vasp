@@ -1,8 +1,10 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import dataclasses
+from typing import Annotated
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from py4vasp import exception
 
@@ -23,7 +25,7 @@ particularly useful if the lattice vector you cut is aligned with a Cartesian
 direction.
 """
 PARAMETERS = """\
-a, b, c : float
+a, b, c : float | None
     You must select exactly one of these to specify which of the three lattice
     vectors you want to remove to form a plane. The assigned value represents
     the fractional length along this lattice vector, so `a = 0.3` will remove
@@ -40,6 +42,92 @@ normal : str | None
     Cartesian axis. You may also set it to "auto" so that py4vasp chooses a
     close Cartesian axis if it can find any.
 """
+
+
+@dataclasses.dataclass(frozen=True)
+class ExclusiveGroup:
+    """Marks a parameter as one of a group of which a caller sets at most one.
+
+    Attach it to the annotation of every member of the group with ``Annotated``. Tools
+    that build a form from the annotations read it with
+    ``typing.get_type_hints(..., include_extras=True)``; type checkers ignore it.
+    """
+
+    name: str
+    "All parameters marked with the same name form one group."
+    required: bool = False
+    "If set, exactly one parameter of the group must be given."
+    description: str = ""
+    "What the choice between the parameters means, e.g. as help text for the group."
+
+    def __repr__(self):
+        required = ", required=True" if self.required else ""
+        return f"ExclusiveGroup({self.name!r}{required})"
+
+
+@dataclasses.dataclass(frozen=True)
+class Range:
+    """Marks the interval of values that is meaningful for a numeric parameter.
+
+    It describes the parameter; py4vasp does not reject a value outside it.
+    """
+
+    minimum: float | None = None
+    "The smallest meaningful value, or None if there is no lower bound."
+    maximum: float | None = None
+    "The largest meaningful value, or None if there is no upper bound."
+
+
+@dataclasses.dataclass(frozen=True)
+class Shape:
+    """Marks how many entries of which type an array-like parameter takes in a form.
+
+    Attach it to ``ArrayLike`` with ``Annotated``. Type checkers ignore it and accept
+    any array-like; a form offers a list of ``length`` entries of type ``dtype``.
+    """
+
+    dtype: type
+    "The type of each entry."
+    length: int | None = None
+    "How many entries the parameter takes, or None if any number is fine."
+
+    def __repr__(self):
+        length = "" if self.length is None else f", length={self.length}"
+        return f"Shape({self.dtype.__name__}{length})"
+
+
+@dataclasses.dataclass(frozen=True, init=False)
+class Choices:
+    """Marks the values a text parameter takes in a form.
+
+    Attach it to ``str`` with ``Annotated``. Type checkers ignore it and accept any
+    string; a form offers only these values.
+    """
+
+    values: tuple[str, ...]
+    "The values a form offers."
+
+    def __init__(self, *values):
+        object.__setattr__(self, "values", values)
+
+    def __repr__(self):
+        return f"Choices({', '.join(map(repr, self.values))})"
+
+
+# The cut is periodic, so a fraction of 1.3 selects the same plane as 0.3. The unit
+# interval therefore contains every distinct plane. PARAMETERS documents a, b, and c.
+_CUT = ExclusiveGroup(
+    "cut",
+    required=True,
+    description=(
+        "Which of the three lattice vectors to remove to form a plane. The plane is "
+        "spanned by the other two."
+    ),
+)
+CutFraction = Annotated[float | None, _CUT, Range(minimum=0.0, maximum=1.0)]
+Normal = Annotated[str, Choices("x", "y", "z", "auto")]
+PlaneSupercell = int | Annotated[ArrayLike, Shape(int, 2)]
+Supercell = int | Annotated[ArrayLike, Shape(int, 3)]
 
 
 @dataclasses.dataclass

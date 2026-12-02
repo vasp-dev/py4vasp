@@ -1,6 +1,8 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import sys
+import types
+import typing
 
 import pytest
 
@@ -554,7 +556,7 @@ def test_convert_example_dos_to_dict(sphinx_app):
     expected_class_content = """
 {{< method name="to_dict" class="Dos" module="example_dos" breadcrumbs="" >}}
 {{< signature >}}
-(*selection*: `str` = None) → `dict`
+(*selection*: `str | None` = None) → `dict`
 {{< /signature >}}
 
 {{< docstring >}}
@@ -575,10 +577,10 @@ projection.
 
 
 
-*selection*: `str` = None
+*selection*: `str | None` = None
 : <!---->
-    A string specifying the projection of the orbitals. There are four distinct
-    possibilities:
+    A string specifying the projection of the orbitals, the source of the data, or
+    both. There are four distinct possibilities:
 
     *   To specify the **atom**, you can either use its element name (Si, Al, …)
         or its index as given in the input file (1, 2, …). For the latter
@@ -589,8 +591,10 @@ projection.
 
     *   For the **spin**, you have the options up, down, or total.
 
-    *   If you used a different **k**-point mesh choose “kpoints_opt” or “kpoints_wan”
-        to select them instead of the default mesh specified in the KPOINTS file.
+    *   To select a **source** other than the default mesh specified in the KPOINTS
+        file, choose e.g. “kpoints_opt” if you used a KPOINTS_OPT file, or “qp” after a
+        GW calculation; [`selections()`](Dos/selections) lists every source. Nest a projection
+        inside the source, e.g. *kpoints_opt(Sr(d))*, if VASP wrote projections for it.
 
 
     You separate multiple selections by commas or whitespace and can nest them using
@@ -602,14 +606,8 @@ projection.
     “Ti(d) - O(p)” would project onto the d orbitals of Ti and the p orbitals of O and
     then compute the difference of these two selections.
 
-    If you are unsure about the specific projections that are available, you can use
-
-    ~~~python
-    >>> calculation.projector.selections()
-    {'atom': [...], 'orbital': [...], 'spin': [...]}
-    ~~~
-
-    to get a list of all available ones.
+    If you are unsure about the specific projections that are available,
+    [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
 
 
@@ -687,7 +685,7 @@ def test_convert_example_dos_to_graph(sphinx_app):
     expected_class_content = """
 {{< method name="to_graph" class="Dos" module="example_dos" breadcrumbs="" >}}
 {{< signature >}}
-(*selection*: `str` = None) → `Graph`
+(*selection*: `str | None` = None) → `Graph`
 {{< /signature >}}
 
 {{< docstring >}}
@@ -706,10 +704,10 @@ corresponding to the selected projections.
 
 
 
-*selection*: `str` = None
+*selection*: `str | None` = None
 : <!---->
-    A string specifying the projection of the orbitals. There are four distinct
-    possibilities:
+    A string specifying the projection of the orbitals, the source of the data, or
+    both. There are four distinct possibilities:
 
     *   To specify the **atom**, you can either use its element name (Si, Al, …)
         or its index as given in the input file (1, 2, …). For the latter
@@ -720,8 +718,10 @@ corresponding to the selected projections.
 
     *   For the **spin**, you have the options up, down, or total.
 
-    *   If you used a different **k**-point mesh choose “kpoints_opt” or “kpoints_wan”
-        to select them instead of the default mesh specified in the KPOINTS file.
+    *   To select a **source** other than the default mesh specified in the KPOINTS
+        file, choose e.g. “kpoints_opt” if you used a KPOINTS_OPT file, or “qp” after a
+        GW calculation; [`selections()`](Dos/selections) lists every source. Nest a projection
+        inside the source, e.g. *kpoints_opt(Sr(d))*, if VASP wrote projections for it.
 
 
     You separate multiple selections by commas or whitespace and can nest them using
@@ -733,14 +733,8 @@ corresponding to the selected projections.
     “Ti(d) - O(p)” would project onto the d orbitals of Ti and the p orbitals of O and
     then compute the difference of these two selections.
 
-    If you are unsure about the specific projections that are available, you can use
-
-    ~~~python
-    >>> calculation.projector.selections()
-    {'atom': [...], 'orbital': [...], 'spin': [...]}
-    ~~~
-
-    to get a list of all available ones.
+    If you are unsure about the specific projections that are available,
+    [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
 
 
@@ -1513,3 +1507,54 @@ Function with special formatting in Returns field.
     assert expected_content_02 in content
     expected_content_03 = expected_content.replace("PLACEHOLDER", "03")
     assert expected_content_03 in content
+
+
+@pytest.mark.parametrize(
+    "function, signature",
+    (
+        (
+            "annotated_parameter",
+            "(\n- *a*: `float | None` = None,\n- *b*: `Literal['x', 'y']` = 'x'\n\n)",
+        ),
+        ("annotated_member_of_a_union", "(*a*: `int | list[int] | None` = None)"),
+    ),
+)
+def test_annotated_parameter_shows_its_plain_type(sphinx_app, function, signature):
+    content = read_file_content(sphinx_app.outdir, "example_complicated_signatures.md")
+    expected = """\
+{{< function name="FUNCTION" module="example_complicated_signatures" breadcrumbs="" >}}
+{{< signature >}}
+SIGNATURE → `None`
+{{< /signature >}}
+"""
+    expected = expected.replace("FUNCTION", function)
+    assert expected.replace("SIGNATURE", signature) in content
+
+
+def _routine(a: int | typing.Annotated[list[int], "for a tool"] | None = None):
+    pass
+
+
+@pytest.mark.parametrize("typehints", ("short", "fully-qualified"))
+def test_signature_leaves_out_the_metadata_in_either_format(typehints):
+    from sphinx.util.inspect import signature, stringify_signature
+
+    from py4vasp._sphinx import show_plain_types
+
+    short = typehints == "short"
+    text = stringify_signature(signature(_routine), unqualified_typehints=short)
+    config = types.SimpleNamespace(autodoc_typehints_format=typehints)
+    app = types.SimpleNamespace(config=config)
+    plain, _ = show_plain_types(app, "function", "_routine", _routine, {}, text, "")
+    assert "Annotated" not in plain
+    assert "list[int]" in plain
+
+
+def test_signature_with_annotations_that_cannot_be_resolved_is_left_alone():
+    from py4vasp._sphinx import show_plain_types
+
+    def routine(a: "NotDefinedAnywhere" = None):
+        pass
+
+    app = types.SimpleNamespace(config=types.SimpleNamespace())
+    assert show_plain_types(app, "function", "routine", routine, {}, "(a)", "") is None

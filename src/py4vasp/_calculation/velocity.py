@@ -18,6 +18,7 @@ from py4vasp._calculation.dispatch import (
 from py4vasp._calculation.structure import StructureHandler
 from py4vasp._raw.models import VelocityModel
 from py4vasp._third_party import view
+from py4vasp._util import slicing
 
 
 class VelocityHandler:
@@ -228,7 +229,7 @@ class Velocity(view.Mixin):
 
         return {self._quantity_name: list(raw_module.selections(self._quantity_name))}
 
-    def __str__(self, selection=None) -> str:
+    def __str__(self, selection: str | None = None) -> str:
         return merge_strings(
             self._source,
             self._quantity_name,
@@ -350,7 +351,11 @@ class Velocity(view.Mixin):
             VelocityHandler.to_numpy,
         )
 
-    def to_view(self, supercell=None, selection: str | None = None) -> view.View:
+    def to_view(
+        self,
+        supercell: slicing.Supercell | None = None,
+        selection: str | None = None,
+    ) -> view.View:
         """Plot the velocities as vectors in the structure.
 
         This method adds arrows to the atoms in the structure sized according to the
@@ -359,9 +364,10 @@ class Velocity(view.Mixin):
 
         Parameters
         ----------
-        supercell : int or np.ndarray
+        supercell : int | ArrayLike | None
             If present the structure is replicated the specified number of times
-            along each direction.
+            along each direction: one integer for all three lattice vectors or three
+            integers, one for each.
 
         selection : str | None
             Select the source of the data. This quantity has only the default source;

@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import dataclasses
+import json
 
 import hypothesis
 import numpy as np
@@ -8,7 +9,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from py4vasp import _demo, exception
-from py4vasp._util import check
+from py4vasp._util import check, database
 
 # Hypothesis measures how long the first example of a test takes, fails the test if that
 # exceeds the deadline, and calls it flaky when the rerun is fast. The examples in
@@ -28,8 +29,45 @@ def pytest_addoption(parser):
         "--update-schema-snapshot",
         action="store_true",
         default=False,
-        help="Rewrite the database schema snapshot from the current models.",
+        help="Rewrite the snapshot of a schema, e.g. of the database models.",
     )
+
+
+@pytest.fixture
+def schema_snapshot(request):
+    """Check a schema fingerprint against its committed snapshot.
+
+    With ``--update-schema-snapshot`` the snapshot is rewritten instead, once the
+    counter of the schema allows the change.
+    """
+    test_file = request.path.relative_to(request.config.rootpath)
+    command = f"`pytest {test_file} --update-schema-snapshot`"
+
+    def check(path, current, counter=database.DATABASE):
+        stored = json.loads(path.read_text()) if path.exists() else None
+        problem = stored and database.check_schema_snapshot(stored, current, counter)
+        if request.config.getoption("--update-schema-snapshot"):
+            if problem:
+                pytest.fail(
+                    "Cannot record the snapshot yet: --update-schema-snapshot only "
+                    "saves the new schema *after* you bump the version by hand, but "
+                    f"the version has not been advanced.\n\n{problem}\n\nMake that "
+                    f"one-line edit in {counter.module}, then run {command} again to "
+                    "record the snapshot."
+                )
+            path.write_text(json.dumps(current, indent=2) + "\n")
+            return
+        assert stored is not None, f"Missing {path.name}; create it with {command}."
+        assert problem is None, (
+            f"{problem}\n\nOnce {counter.name} is correct, record the new schema "
+            f"with {command}."
+        )
+        # the version too: a release resets the counter, and a snapshot of the old
+        # series would let the next change of the schema pass without a new version
+        stale = f"The snapshot {path.name} is stale. Regenerate it with {command}."
+        assert stored == current, stale
+
+    return check
 
 
 class _Assert:
