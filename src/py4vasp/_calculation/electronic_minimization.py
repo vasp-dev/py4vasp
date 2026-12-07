@@ -465,7 +465,9 @@ class ElectronicMinimization(graph.Mixin):
         -------
         np.ndarray
             One boolean per selected ionic step, True if the electronic minimization
-            of that step converged.
+            of that step converged. The result is an array even for a single step, so
+            reduce it with ``.all()`` before using it in an ``if`` statement, e.g.,
+            ``if not calculation.electronic_minimization[:].is_converged().all():``.
         """
         return merge_default(
             self._source,
