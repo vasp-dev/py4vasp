@@ -3,6 +3,7 @@
 
 import dataclasses
 import types
+import warnings
 from dataclasses import fields
 
 import numpy as np
@@ -322,6 +323,36 @@ def test_to_database_treats_unfinished_step_as_not_converged(raw_data):
     database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
     assert database_data.elmin_is_converged_all is False
     assert database_data.elmin_is_converged_final is False
+
+
+def without_electronic_minimization(raw_data):
+    # VASP creates the dataset with zero rows and adds one per electronic minimization
+    return dataclasses.replace(
+        raw_data.electronic_minimization(),
+        convergence_data=raw.VaspData(np.zeros((0, 7))),
+        is_elmin_converged=raw.VaspData(np.zeros((0, 1), dtype=np.int32)),
+    )
+
+
+@pytest.mark.parametrize("steps", [None, slice(None)])
+def test_is_converged_without_electronic_minimization(raw_data, steps):
+    quantity = ElectronicMinimization.from_data(
+        without_electronic_minimization(raw_data)
+    )
+    if steps is not None:
+        quantity = quantity[steps]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        actual = quantity.is_converged()
+    assert actual.shape == (0,)
+    assert actual.all()
+
+
+def test_to_database_without_electronic_minimization(raw_data):
+    raw_elmin = without_electronic_minimization(raw_data)
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.elmin_is_converged_all is None
+    assert database_data.elmin_is_converged_final is None
 
 
 def test_to_database_without_dataset(raw_data):

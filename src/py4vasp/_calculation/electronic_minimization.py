@@ -268,7 +268,10 @@ class ElectronicMinimizationHandler:
         if check.is_none(self._raw_data.is_elmin_converged):
             warnings.warn(_MISSING_CONVERGENCE_MESSAGE, UserWarning, stacklevel=2)
             return np.ones(len(self._step_arrays()), dtype=bool)
-        return np.atleast_1d(self._converged_per_step()[self._steps_or_last])
+        converged = self._converged_per_step()
+        if len(converged) == 0:
+            return converged  # no electronic minimization ran, so none failed
+        return np.atleast_1d(converged[self._steps_or_last])
 
     def _converged_per_step(self) -> np.ndarray:
         """Convergence of every ionic step in the OSZICAR data. VASP writes the flag
@@ -289,8 +292,10 @@ class ElectronicMinimizationHandler:
         elmin_is_converged_final = None
 
         with suppress(*_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
+            converged = []
             if not check.is_none(self._raw_data.is_elmin_converged):
                 converged = self._converged_per_step()
+            if len(converged) > 0:
                 elmin_is_converged_all = bool(np.all(converged))
                 elmin_is_converged_final = bool(converged[-1])
 
@@ -477,6 +482,7 @@ class ElectronicMinimization(graph.Mixin):
             of that step converged. The result is an array even for a single step, so
             reduce it with ``.all()`` before using it in an ``if`` statement, e.g.,
             ``if not calculation.electronic_minimization[:].is_converged().all():``.
+            A run without any electronic minimization gives an empty array.
         """
         return merge_default(
             self._source,
