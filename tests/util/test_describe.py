@@ -206,9 +206,8 @@ def test_steps_follow_the_structure(calculation):
 def test_steps_of_the_electronic_minimization(raw_data):
     raw = raw_data.electronic_minimization()
     quantity = ElectronicMinimization.from_data(raw)
-    # every ionic step restarts the electronic iteration number N at 1
-    number_ionic_steps = np.count_nonzero(raw.convergence_data[:, 0] == 1)
-    assert quantity._number_steps("default") == number_ionic_steps
+    # VASP writes one convergence flag per electronic minimization
+    assert quantity._number_steps("default") == len(raw.is_elmin_converged)
 
 
 @pytest.mark.parametrize(

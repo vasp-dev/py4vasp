@@ -302,36 +302,45 @@ def test_is_converged_without_dataset_warns_and_assumes_converged(
     assert list(actual) == expected
 
 
-@pytest.mark.parametrize(
-    "steps, expected",
-    [(None, [False]), (0, [True]), (1, [False]), (slice(None), [True, False])],
-)
-def test_is_converged_treats_unfinished_step_as_not_converged(
-    raw_data, steps, expected
-):
-    # a run killed during the electronic minimization wrote the OSZICAR data of its last
-    # ionic step but not the convergence flag, because VASP writes it after the loop
+def oszicar_placeholder(raw_data, is_elmin_converged):
+    # NELM = 0, OEP and LHF runs write no OSZICAR history; the dataset keeps the one
+    # zero-filled row VASP creates it with
+    return dataclasses.replace(
+        raw_data.electronic_minimization(),
+        convergence_data=raw.VaspData(np.zeros((1, 7))),
+        is_elmin_converged=is_elmin_converged,
+    )
+
+
+def test_flags_define_the_steps_not_the_oszicar_sequences(raw_data):
+    # LCALCEPS and the ALGO = AllFast fallback restart N more often than once per ionic
+    # step, so the OSZICAR data holds more sequences than there are convergence flags
     raw_elmin = two_ionic_steps(raw_data, raw.VaspData(np.array([[1]])))
     quantity = ElectronicMinimization.from_data(raw_elmin)
+    assert list(quantity.is_converged()) == [True]
+    assert list(quantity[:].is_converged()) == [True]
+    assert quantity._number_steps("default") == 1
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.elmin_is_converged_all is True
+    assert database_data.elmin_is_converged_final is True
+
+
+@pytest.mark.parametrize(
+    "steps, expected",
+    [(None, [False]), (1, [True]), (slice(None), [True, True, False])],
+)
+def test_is_converged_without_oszicar_history(raw_data, steps, expected):
+    flags = raw.VaspData(np.array([[1], [1], [0]]))
+    quantity = ElectronicMinimization.from_data(oszicar_placeholder(raw_data, flags))
     if steps is not None:
         quantity = quantity[steps]
     assert list(quantity.is_converged()) == expected
 
 
-def test_to_database_treats_unfinished_step_as_not_converged(raw_data):
-    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(np.array([[1]])))
-    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
-    assert database_data.elmin_is_converged_all is False
-    assert database_data.elmin_is_converged_final is False
-
-
 def without_electronic_minimization(raw_data):
     # VASP creates the dataset with zero rows and adds one per electronic minimization
-    return dataclasses.replace(
-        raw_data.electronic_minimization(),
-        convergence_data=raw.VaspData(np.zeros((0, 7))),
-        is_elmin_converged=raw.VaspData(np.zeros((0, 1), dtype=np.int32)),
-    )
+    empty = raw.VaspData(np.zeros((0, 1), dtype=np.int32))
+    return oszicar_placeholder(raw_data, empty)
 
 
 @pytest.mark.parametrize("steps", [None, slice(None)])
