@@ -10,5 +10,7 @@ every step, so py4vasp ignores it, reports every step as converged and warns.
   name that version in the warning and in the `is_converged` docstring.
 - **Warning location.** The warning is attributed to `_calculation/dispatch.py`, not to
   the user's line, because the call passes through a varying number of dispatch frames.
-  A user cannot tell from the location which call triggered it. Either compute the
+  A user cannot tell from the location which call triggered it. Worse, Python's default
+  filter shows a warning once per message and location, so a script looping over many
+  old calculations sees the warning for the first one only. Either compute the
   stacklevel past the dispatch frames, or, on Python 3.12+, use `skip_file_prefixes`.

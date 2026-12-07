@@ -268,8 +268,17 @@ class ElectronicMinimizationHandler:
         if check.is_none(self._raw_data.is_elmin_converged):
             warnings.warn(_MISSING_CONVERGENCE_MESSAGE, UserWarning, stacklevel=2)
             return np.ones(len(self._step_arrays()), dtype=bool)
-        is_elmin_converged = self._raw_data.is_elmin_converged[self._steps_or_last]
-        return (np.asarray(is_elmin_converged) == _CONVERGED).flatten()
+        return np.atleast_1d(self._converged_per_step()[self._steps_or_last])
+
+    def _converged_per_step(self) -> np.ndarray:
+        """Convergence of every ionic step in the OSZICAR data. VASP writes the flag
+        after the electronic loop, so a step without one did not finish (the run was
+        stopped during its electronic minimization) and counts as not converged."""
+        flags = np.asarray(self._raw_data.is_elmin_converged[:]).flatten()
+        converged = np.zeros(self._number_ionic_steps(), dtype=bool)
+        num_flags = min(len(flags), len(converged))
+        converged[:num_flags] = flags[:num_flags] == _CONVERGED
+        return converged
 
     def to_database(self) -> dict:
         """Serialize electronic minimization data for database storage."""
@@ -281,8 +290,7 @@ class ElectronicMinimizationHandler:
 
         with suppress(*_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
             if not check.is_none(self._raw_data.is_elmin_converged):
-                converged = np.asarray(self._raw_data.is_elmin_converged[:])
-                converged = converged.flatten() == _CONVERGED
+                converged = self._converged_per_step()
                 elmin_is_converged_all = bool(np.all(converged))
                 elmin_is_converged_final = bool(converged[-1])
 
@@ -325,7 +333,8 @@ class ElectronicMinimizationHandler:
 
     def _number_ionic_steps(self) -> int:
         "Count the ionic steps from the OSZICAR data, which every VASP version writes."
-        return len(self._step_arrays())
+        iteration_number = self._raw_data.convergence_data[:, 0]
+        return int(np.count_nonzero(np.asarray(iteration_number) == 1))
 
     def _get_electronic_steps_info(self) -> tuple:
         if check.is_none(self._raw_data.convergence_data):
@@ -553,6 +562,6 @@ class ElectronicMinimization(graph.Mixin):
             source,
             lambda raw: raw,
             lambda raw: ElectronicMinimizationHandler.from_data(
-                raw, steps=slice(None)
+                raw
             )._number_ionic_steps(),
         )

@@ -707,6 +707,8 @@ class DefaultCalculationFactory:
     checks the last ionic step and
     ``calculation.electronic_minimization[:].is_converged()`` returns one boolean per
     ionic step, so ``.all()`` on the result tells you whether every step reached EDIFF.
+    Older VASP versions do not store this information; for their output py4vasp warns
+    and reports every step as converged, so check the OUTCAR there.
 
     *VASP wrote this quantity more than once. How do I get a particular version?* Pass
     the source as ``selection``. ``selections`` lists every source a quantity can have,
