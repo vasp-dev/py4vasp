@@ -332,8 +332,8 @@ class ElectronicMinimization:
     "All columns of the OSZICAR file stored for all ionic steps."
     label: VaspData
     "Label of all the data from the OSZICAR file."
-    is_elmin_converged: VaspData
-    "Is the electronic minimization step converged?"
+    is_elmin_converged: VaspData = NONE()
+    "Is the electronic minimization step converged? 1 if it converged, 0 otherwise."
 
 
 @dataclasses.dataclass

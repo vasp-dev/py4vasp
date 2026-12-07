@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
+import dataclasses
 import types
 from dataclasses import fields
 
@@ -32,7 +33,8 @@ def electronic_minimization(raw_data):
     rms_c = np.array(convergence_data[:, 6], dtype=float)
     rms_c[rms_c == 0.0] = np.nan
     electronic_minimization.ref.rms_c = rms_c
-    is_elmin_converged = [raw_elmin.is_elmin_converged == [0.0]]
+    # VASP stores 1 for a converged electronic minimization and 0 otherwise
+    is_elmin_converged = list(np.asarray(raw_elmin.is_elmin_converged) == 1)
     electronic_minimization.ref.is_elmin_converged = is_elmin_converged
     string_rep = "N\t\tE\t\tdE\t\tdeps\t\tncg\trms\t\trms(c)\n"
     format_rep = "{0:g}\t{1:0.12E}\t{2:0.6E}\t{3:0.6E}\t{4:g}\t{5:0.3E}\t{6:0.3E}\n"
@@ -260,6 +262,64 @@ def test_is_converged(electronic_minimization):
     actual = electronic_minimization.is_converged()
     expected = electronic_minimization.ref.is_elmin_converged
     assert actual == expected
+
+
+def two_ionic_steps(raw_data, is_elmin_converged):
+    first, last = (raw_data.electronic_minimization() for _ in range(2))
+    joined = np.concatenate((first.convergence_data, last.convergence_data))
+    return dataclasses.replace(
+        first,
+        convergence_data=raw.VaspData(joined),
+        is_elmin_converged=is_elmin_converged,
+    )
+
+
+@pytest.mark.parametrize(
+    "steps, expected",
+    [(None, [False]), (0, [True]), (slice(None), [True, False])],
+)
+def test_is_converged_reads_one_as_converged(raw_data, steps, expected):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(np.array([[1], [0]])))
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    if steps is not None:
+        quantity = quantity[steps]
+    assert list(quantity.is_converged()) == expected
+
+
+@pytest.mark.parametrize(
+    "steps, expected", [(None, [True]), (0, [True]), (slice(None), [True, True])]
+)
+def test_is_converged_without_dataset_warns_and_assumes_converged(
+    raw_data, steps, expected
+):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    if steps is not None:
+        quantity = quantity[steps]
+    with pytest.warns(UserWarning, match="electronic_minimization_converged"):
+        actual = quantity.is_converged()
+    assert list(actual) == expected
+
+
+def test_to_database_without_dataset(raw_data):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.elmin_is_converged_all is None
+    assert database_data.elmin_is_converged_final is None
+    assert database_data.num_electronic_steps is not None
+
+
+def test_to_database_reads_one_as_converged(raw_data):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(np.array([[1], [0]])))
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.elmin_is_converged_all is False
+    assert database_data.elmin_is_converged_final is False
+
+
+def test_number_steps_without_dataset(raw_data):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    assert quantity._number_steps("default") == 2
 
 
 def test_to_database(electronic_minimization, raw_data):

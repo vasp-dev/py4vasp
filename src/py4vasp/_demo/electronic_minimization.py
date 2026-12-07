@@ -21,7 +21,8 @@ def electronic_minimization():
     )
     convergence_data = raw.VaspData(convergence_data)
     label = raw.VaspData([b"N", b"E", b"dE", b"deps", b"ncg", b"rms", b"rms(c)"])
-    is_elmin_converged = [0]
+    # 1 marks a converged electronic minimization, 0 one that did not converge
+    is_elmin_converged = [1]
     return raw.ElectronicMinimization(
         convergence_data=convergence_data,
         label=label,

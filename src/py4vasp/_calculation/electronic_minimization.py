@@ -2,6 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
 import copy
+import warnings
 from contextlib import suppress
 
 import numpy as np
@@ -51,6 +52,17 @@ _UNUSUAL_SIGN_LABEL = "unusual sign"
 _UNUSUAL_MARKER = "x"
 _UNUSUAL_MARKER_SIZE = 8
 _UNUSUAL_COLOR = "#4d4d4d"
+
+# VASP stores 1 in electronic_minimization_converged when the electronic minimization
+# of an ionic step reached EDIFF and 0 when it stopped before (NELM or STOPCAR).
+_CONVERGED = 1
+# Older VASP versions do not write this dataset; their former electronic_step_converged
+# claimed convergence for every step, so it cannot be trusted and is not read.
+_MISSING_CONVERGENCE_MESSAGE = """\
+The VASP output contains no dataset electronic_minimization_converged, so py4vasp \
+cannot tell whether the electronic minimization converged and reports it as converged. \
+VASP versions before this dataset was introduced do not write it. Please check the \
+OUTCAR for the message "EDIFF was not reached (unconverged)" instead."""
 
 _TO_DATABASE_SUPPRESSED_EXCEPTIONS = (
     exception.Py4VaspError,
@@ -253,11 +265,11 @@ class ElectronicMinimizationHandler:
         return graph.Series(x, values, label, y2=y2)
 
     def is_converged(self) -> np.ndarray:
+        if check.is_none(self._raw_data.is_elmin_converged):
+            warnings.warn(_MISSING_CONVERGENCE_MESSAGE, UserWarning, stacklevel=2)
+            return np.ones(len(self._step_arrays()), dtype=bool)
         is_elmin_converged = self._raw_data.is_elmin_converged[self._steps_or_last]
-        converged = is_elmin_converged == 0
-        if isinstance(converged, bool):
-            converged = np.array([converged])
-        return converged.flatten()
+        return (np.asarray(is_elmin_converged) == _CONVERGED).flatten()
 
     def to_database(self) -> dict:
         """Serialize electronic minimization data for database storage."""
@@ -269,12 +281,10 @@ class ElectronicMinimizationHandler:
 
         with suppress(*_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
             if not check.is_none(self._raw_data.is_elmin_converged):
-                elmin_is_converged_all = bool(
-                    np.all(np.array(self._raw_data.is_elmin_converged[:]) == 0.0)
-                )
-                elmin_is_converged_final = bool(
-                    self._raw_data.is_elmin_converged[-1] == 0.0
-                )
+                converged = np.asarray(self._raw_data.is_elmin_converged[:])
+                converged = converged.flatten() == _CONVERGED
+                elmin_is_converged_all = bool(np.all(converged))
+                elmin_is_converged_final = bool(converged[-1])
 
         with suppress(exception.NoData, *_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
             (
@@ -312,6 +322,10 @@ class ElectronicMinimizationHandler:
         if isinstance(self._steps, slice):
             return [raw.VaspData(_data) for _data in data]
         return [raw.VaspData(data)]
+
+    def _number_ionic_steps(self) -> int:
+        "Count the ionic steps from the OSZICAR data, which every VASP version writes."
+        return len(self._step_arrays())
 
     def _get_electronic_steps_info(self) -> tuple:
         if check.is_none(self._raw_data.convergence_data):
@@ -432,11 +446,26 @@ class ElectronicMinimization(graph.Mixin):
     def is_converged(self, selection: str | None = None) -> np.ndarray:
         """Return whether the electronic minimization converged.
 
+        An electronic minimization converged if it reached EDIFF before VASP stopped
+        it, either after NELM steps or because of a STOPCAR. Index the quantity to
+        check more than the last ionic step, e.g., ``electronic_minimization[:]``.
+
+        Older VASP versions do not store whether the electronic minimization
+        converged. For their output, py4vasp reports every step as converged and
+        issues a UserWarning; look in the OUTCAR for the message "EDIFF was not
+        reached (unconverged)" instead.
+
         Parameters
         ----------
         selection : str | None
             Select the source of the data. This quantity has only the default source;
             the argument exists for compatibility with older versions of py4vasp.
+
+        Returns
+        -------
+        np.ndarray
+            One boolean per selected ionic step, True if the electronic minimization
+            of that step converged.
         """
         return merge_default(
             self._source,
@@ -521,5 +550,7 @@ class ElectronicMinimization(graph.Mixin):
             self._quantity_name,
             source,
             lambda raw: raw,
-            lambda raw: len(raw.is_elmin_converged),
+            lambda raw: ElectronicMinimizationHandler.from_data(
+                raw, steps=slice(None)
+            )._number_ionic_steps(),
         )
