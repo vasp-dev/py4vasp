@@ -53,9 +53,12 @@ _UNUSUAL_MARKER = "x"
 _UNUSUAL_MARKER_SIZE = 8
 _UNUSUAL_COLOR = "#4d4d4d"
 
-# VASP stores 1 in electronic_minimization_converged when the electronic minimization
-# of an ionic step reached EDIFF and 0 when it stopped before (NELM or STOPCAR).
+# VASP stores one row per ionic step in electronic_minimization_converged: 1 when the
+# electronic minimization reached EDIFF, 0 when it stopped before (NELM or STOPCAR),
+# and -1 when the step ran no electronic minimization (ML prediction or NELM = 0).
 _CONVERGED = 1
+_NOT_CONVERGED = 0
+_NO_MINIMIZATION = -1
 # Older VASP versions do not write this dataset; their former electronic_step_converged
 # claimed convergence for every step, so it cannot be trusted and is not read.
 _MISSING_CONVERGENCE_MESSAGE = """\
@@ -268,17 +271,18 @@ class ElectronicMinimizationHandler:
         if check.is_none(self._raw_data.is_elmin_converged):
             warnings.warn(_MISSING_CONVERGENCE_MESSAGE, UserWarning, stacklevel=2)
             return np.ones(len(self._step_arrays()), dtype=bool)
-        converged = self._converged_per_step()
+        flags = self._flags()
+        # a step without electronic minimization did not fail to converge
+        converged = flags != _NOT_CONVERGED
         if len(converged) == 0:
-            return converged  # no electronic minimization ran, so none failed
+            return converged  # the run finished no ionic step
         return np.atleast_1d(converged[self._steps_or_last])
 
-    def _converged_per_step(self) -> np.ndarray:
-        """Convergence of every finished electronic minimization. VASP writes one flag
-        per ionic step that ran one; the OSZICAR data cannot be aligned with them,
-        because some algorithms restart the iteration count or write no history."""
-        flags = np.asarray(self._raw_data.is_elmin_converged[:]).flatten()
-        return flags == _CONVERGED
+    def _flags(self) -> np.ndarray:
+        """The convergence flag of every ionic step. The OSZICAR data cannot be aligned
+        with them, because some algorithms restart the iteration count or write no
+        history."""
+        return np.asarray(self._raw_data.is_elmin_converged[:]).flatten()
 
     def to_database(self) -> dict:
         """Serialize electronic minimization data for database storage."""
@@ -291,7 +295,8 @@ class ElectronicMinimizationHandler:
         with suppress(*_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
             converged = []
             if not check.is_none(self._raw_data.is_elmin_converged):
-                converged = self._converged_per_step()
+                flags = self._flags()
+                converged = flags[flags != _NO_MINIMIZATION] == _CONVERGED
             if len(converged) > 0:
                 elmin_is_converged_all = bool(np.all(converged))
                 elmin_is_converged_final = bool(converged[-1])
@@ -337,7 +342,7 @@ class ElectronicMinimizationHandler:
         """Count the steps from the convergence flags. Older VASP does not write them,
         then fall back to the sequences in the OSZICAR data."""
         if not check.is_none(self._raw_data.is_elmin_converged):
-            return len(self._converged_per_step())
+            return len(self._flags())
         iteration_number = self._raw_data.convergence_data[:, 0]
         return int(np.count_nonzero(np.asarray(iteration_number) == 1))
 
@@ -462,11 +467,11 @@ class ElectronicMinimization(graph.Mixin):
 
         An electronic minimization converged if it reached EDIFF before VASP stopped
         it, either after NELM steps or because of a STOPCAR. VASP records one result
-        per finished electronic minimization, i.e., one per ionic step that ran one;
-        ionic steps predicted by a machine-learned force field have none. Index the
-        quantity to check more than the last one, e.g., ``electronic_minimization[:]``.
-        If a run was stopped during an electronic minimization, that unfinished
-        minimization is not included, so the last entry refers to the one before.
+        per ionic step, so the steps are numbered as for the energy or the structure.
+        By default, you get the last ionic step; index the quantity to check more,
+        e.g., ``electronic_minimization[:]``. An ionic step without electronic
+        minimization, predicted by a machine-learned force field or run with
+        NELM = 0, did not fail to converge and is reported as converged.
 
         Older VASP versions do not store whether the electronic minimization
         converged. For their output, py4vasp reports every step as converged and
@@ -482,11 +487,11 @@ class ElectronicMinimization(graph.Mixin):
         Returns
         -------
         np.ndarray
-            One boolean per selected electronic minimization, True if it converged.
-            The result is an array even for a single step, so
-            reduce it with ``.all()`` before using it in an ``if`` statement, e.g.,
-            ``if not calculation.electronic_minimization[:].is_converged().all():``.
-            A run without any electronic minimization gives an empty array.
+            One boolean per selected ionic step, False only if its electronic
+            minimization did not converge. The result is an array even for a single
+            step, so reduce it with ``.all()`` before using it in an ``if`` statement,
+            e.g., ``if not calculation.electronic_minimization[:].is_converged().all():``.
+            A run that finished no ionic step gives an empty array.
         """
         return merge_default(
             self._source,

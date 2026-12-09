@@ -706,8 +706,8 @@ class DefaultCalculationFactory:
     instead of searching the OUTCAR. ``calculation.electronic_minimization.is_converged()``
     checks the last ionic step and
     ``calculation.electronic_minimization[:].is_converged()`` returns one boolean per
-    electronic minimization, so ``.all()`` on the result tells you whether every one
-    reached EDIFF.
+    ionic step, so ``.all()`` on the result tells you whether every electronic
+    minimization reached EDIFF.
     Older VASP versions do not store this information; for their output py4vasp warns
     and reports every step as converged, so check the OUTCAR there.
 

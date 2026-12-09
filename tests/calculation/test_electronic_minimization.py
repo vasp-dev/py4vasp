@@ -364,6 +364,47 @@ def test_to_database_without_electronic_minimization(raw_data):
     assert database_data.elmin_is_converged_final is None
 
 
+# -1 marks an ionic step without electronic minimization, e.g., one predicted by a
+# machine-learned force field during on-the-fly training or a run with NELM = 0
+WITH_SKIPPED_STEPS = raw.VaspData(np.array([[1], [-1], [0], [-1]]))
+
+
+@pytest.mark.parametrize(
+    "steps, expected",
+    [
+        (None, [True]),
+        (1, [True]),
+        (2, [False]),
+        (slice(None), [True, True, False, True]),
+    ],
+)
+def test_is_converged_counts_steps_without_minimization_as_converged(
+    raw_data, steps, expected
+):
+    quantity = ElectronicMinimization.from_data(
+        oszicar_placeholder(raw_data, WITH_SKIPPED_STEPS)
+    )
+    if steps is not None:
+        quantity = quantity[steps]
+    assert list(quantity.is_converged()) == expected
+
+
+def test_to_database_ignores_steps_without_minimization(raw_data):
+    flags = raw.VaspData(np.array([[0], [-1], [1], [-1]]))
+    raw_elmin = oszicar_placeholder(raw_data, flags)
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.elmin_is_converged_all is False
+    # the final electronic minimization is the last step that ran one
+    assert database_data.elmin_is_converged_final is True
+
+
+def test_to_database_without_any_minimization_step(raw_data):
+    raw_elmin = oszicar_placeholder(raw_data, raw.VaspData(np.array([[-1], [-1]])))
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.elmin_is_converged_all is None
+    assert database_data.elmin_is_converged_final is None
+
+
 def test_to_database_without_dataset(raw_data):
     raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
     database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
