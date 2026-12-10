@@ -410,7 +410,7 @@ schema.add(
     required=raw.Version(6, 5),
     label="intermediate/ion_dynamics/oszicar_label",
     convergence_data="intermediate/ion_dynamics/oszicar",
-    is_elmin_converged="/intermediate/ion_dynamics/electronic_minimization_converged",
+    status="/intermediate/ion_dynamics/electronic_minimization_status",
 )
 #
 group = "/results/electron_phonon/electrons"

@@ -1,7 +1,7 @@
 # Electronic convergence warning: loose ends
 
 `electronic_minimization.is_converged()` reads the VASP dataset
-`/intermediate/ion_dynamics/electronic_minimization_converged` (1 = converged). Older
+`/intermediate/ion_dynamics/electronic_minimization_status` (e.g. `converged`). Older
 VASP versions do not write it; their `electronic_step_converged` claimed convergence for
 every step, so py4vasp ignores it, reports every step as converged and warns.
 
