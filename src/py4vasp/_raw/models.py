@@ -7,7 +7,7 @@ import re
 import types
 import typing
 from dataclasses import dataclass, fields
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -31,7 +31,7 @@ VoigtMatrix = Tuple[Voigt, Voigt, Voigt, Voigt, Voigt, Voigt]
 # series, e.g. "0.11". Increment it whenever any model below changes between releases
 # (a test enforces this, see tests/raw/test_schema_version.py); the version then reads
 # "0.11+db.1", "0.11+db.2", ... Reset it back to 0 on every new py4vasp minor release.
-__DB_SCHEMA__ = 2
+__DB_SCHEMA__ = 3
 # Fields that changed their meaning, keyed by the first value of the counter above from
 # which the new meaning holds. The fingerprint cannot see a field change its meaning,
 # e.g. its unit, so a bump without a changed field name or type is only accepted with a
@@ -1228,6 +1228,9 @@ class RunInfoModel(_DatabaseModel):
     """The text of every distinct message of severity "error" or "bug" VASP reported."""
     error_message_counts: Optional[List[int]] = None
     """How often VASP reported each of the error messages."""
+
+    extensions: Optional[Dict[str, Dict[str, Any]]] = None
+    """Every setting and metadata entry VASP wrote, as plain JSON grouped by section: {section: {KEY: value}}, e.g., extensions["ldau"]["LDAUU"]. The sections of /metadata carry the prefix "metadata/". Arrays are lists, and values that are not finite (NaN or Infinity) are null. Only the core fields can be filtered; the extensions keep every other tag."""
 
 
 @dataclass

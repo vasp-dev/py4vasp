@@ -153,7 +153,6 @@ def test_read(run_info):
     actual = run_info.read()
     expected = _expected_core_settings(run_info.ref.setup)
     assert {key: actual[key] for key in expected} == expected
-    actual.pop("extensions")  # checked separately, not part of the database model
     _check_dict(RunInfoModel(**actual), run_info.ref)
 
 
@@ -359,10 +358,29 @@ def test_read_without_extension_is_empty(raw_data, missing_extension):
     assert RunInfo.from_data(raw_run_info).read()["extensions"] == {}
 
 
-def test_to_database_excludes_extensions(run_info_handler):
+def test_to_database_keeps_extensions(run_info_handler):
+    # the database stores every setting VASP wrote as one JSON column
     model = run_info_handler.to_database()
-    assert not hasattr(model, "extensions")
-    assert "extensions" in run_info_handler.to_dict()
+    assert model.extensions == run_info_handler.to_dict()["extensions"]
+    assert model.extensions["exchange_correlation"]["functional_1/NAME"] == "PBE"
+    json.dumps(model.extensions, allow_nan=False)
+
+
+def test_to_database_of_nan_extension_is_json(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.extension.sections["brand_new"] = raw.SetupSection(
+        values={"REAL": np.nan, "LIST": np.array([1.0, np.inf])}
+    )
+    model = RunInfoHandler.from_data(raw_run_info).to_database()
+    assert model.extensions["brand_new"] == {"REAL": None, "LIST": [1.0, None]}
+    json.dumps(model.extensions, allow_nan=False)
+
+
+@pytest.mark.parametrize("missing_extension", [None, raw.VaspData(None)])
+def test_to_database_without_extension_is_empty(raw_data, missing_extension):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.extension = missing_extension
+    assert RunInfoHandler.from_data(raw_run_info).to_database().extensions == {}
 
 
 def test_no_messages_is_empty_list(raw_data):

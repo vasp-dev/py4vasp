@@ -254,10 +254,9 @@ class RunInfoHandler:
         return "collinear" if data["ISPIN"] == 2 else "nonpolarized"
 
     def to_database(self) -> dict:
-        """Serialize run info for the database; only the core settings are stored."""
-        data = self.to_dict()
-        data.pop("extensions")
-        return RunInfoModel(**data)
+        """Serialize run info for the database: the core settings, which can be
+        filtered, and the extensions as one JSON field."""
+        return RunInfoModel(**self.to_dict())
 
     def _dict_additional_collection(self) -> dict:
         return {

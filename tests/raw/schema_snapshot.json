@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0+db.2",
+  "schema_version": "1.0+db.3",
   "models": {
     "BandModel": [
       [
@@ -1301,6 +1301,10 @@
       [
         "exit_status",
         "Optional[str]"
+      ],
+      [
+        "extensions",
+        "Optional[dict[str, dict[str, Any]]]"
       ],
       [
         "fermi_energy",
