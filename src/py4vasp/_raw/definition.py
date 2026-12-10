@@ -800,6 +800,7 @@ schema.add(
     ISMEAR="setup/dos/ISMEAR",
     AEXX="setup/exchange_correlation/AEXX",
     HFSCREEN="setup/exchange_correlation/HFSCREEN",
+    LUSE_VDW="setup/exchange_correlation/LUSE_VDW",
     IVDW="setup/vdw/IVDW",
     NUPDOWN="setup/electronic/NUPDOWN",
     IDIPOL="setup/dipole/IDIPOL",

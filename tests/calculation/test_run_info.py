@@ -79,6 +79,7 @@ CORE_BOOLS = (
     "LHFCALC",
     "LDIPOL",
     "LEPSILON",
+    "LUSE_VDW",
     "build_gpu",
     "build_openmp",
 )
@@ -652,6 +653,7 @@ run info for Sr2TiO4:
         LHFCALC: False
         AEXX: 0.0
         HFSCREEN: 0.0
+        LUSE_VDW: False
     vdw:
         IVDW: 0
     dipole:

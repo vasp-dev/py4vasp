@@ -870,6 +870,8 @@ class RunInfo:
     "Fraction of exact exchange."
     HFSCREEN: VaspData = NONE()
     "Range-separation parameter of screened hybrid functionals in 1/Å."
+    LUSE_VDW: VaspData = NONE()
+    "Whether VASP uses a nonlocal van der Waals density functional (vdW-DF)."
     IVDW: VaspData = NONE()
     "Which van der Waals correction VASP applies."
     NUPDOWN: VaspData = NONE()

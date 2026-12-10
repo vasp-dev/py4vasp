@@ -1223,6 +1223,10 @@
         "Optional[bool]"
       ],
       [
+        "LUSE_VDW",
+        "Optional[bool]"
+      ],
+      [
         "MDALGO",
         "Optional[int]"
       ],

@@ -1175,6 +1175,8 @@ class RunInfoModel(_DatabaseModel):
     """The fraction of exact exchange (AEXX)."""
     HFSCREEN: Optional[float] = None
     """The range-separation parameter of screened hybrid functionals (HFSCREEN), in 1/Å."""
+    LUSE_VDW: Optional[bool] = None
+    """Whether VASP uses a nonlocal van der Waals density functional such as vdW-DF (LUSE_VDW); IVDW selects the other van der Waals corrections."""
     IVDW: Optional[int] = None
     """Which van der Waals correction VASP applies (IVDW); 0 means none."""
     NUPDOWN: Optional[float] = None

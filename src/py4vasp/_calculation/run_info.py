@@ -70,6 +70,7 @@ _CORE_LOGICALS = (
     "LHFCALC",
     "LDIPOL",
     "LEPSILON",
+    "LUSE_VDW",
     "build_gpu",
     "build_openmp",
 )
@@ -115,7 +116,7 @@ _PRINTED_GROUPS = (
     (
         "exchange_correlation",
         "exchange_correlation",
-        ("XC", "LDAU", "LHFCALC", "AEXX", "HFSCREEN"),
+        ("XC", "LDAU", "LHFCALC", "AEXX", "HFSCREEN", "LUSE_VDW"),
     ),
     ("vdw", "vdw", ("IVDW",)),
     ("dipole", "dipole", ("LDIPOL", "IDIPOL")),
@@ -475,7 +476,7 @@ class RunInfo:
           ``"ALGO"``, ``"NBANDS"``, ``"nkpts"``, ``"NELECT"``, ``"LASPH"``), the
           smearing and Fermi level (``"ISMEAR"``, ``"SIGMA"`` in eV,
           ``"EFERMI"``), the Hamiltonian (``"XC"``, ``"LHFCALC"``, ``"AEXX"``,
-          ``"HFSCREEN"``, ``"IVDW"``, ``"NUPDOWN"``, ``"LDIPOL"``, ``"IDIPOL"``,
+          ``"HFSCREEN"``, ``"LUSE_VDW"``, ``"IVDW"``, ``"NUPDOWN"``, ``"LDIPOL"``, ``"IDIPOL"``,
           ``"LEPSILON"``), and further ones like ``"ISPIN"`` or ``"NELM"``.
           ``"POTIM"`` is the time step in fs for molecular dynamics but the
           displacement in Å for finite differences (IBRION = 5 or 6), and the
