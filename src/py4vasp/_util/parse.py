@@ -275,3 +275,170 @@ def _put_back(iterator, item):
 def first_char(string):
     "Return first character of string of ' ' if string is empty"
     return " " if len(string) == 0 else string[0]
+
+
+def INCAR(incar_string):
+    """Split the content of an INCAR file into its tags the same way VASP does.
+
+    The rules follow VASP's INCAR reader (incar_reader.F); the private helpers below
+    name the Fortran routine they port. Tags are separated by line breaks and by ;,
+    and # or ! start a comment. A \\ escapes the next special character, and before a
+    line break it continues the line. A value starting with " runs until the closing "
+    and keeps its line breaks. Tags are case insensitive and returned in uppercase.
+    VASP uses the first occurrence of a tag, so later ones are skipped.
+
+    VASP decides the type of a value only when a routine reads the tag, so the values
+    are returned as the strings VASP would pass to that routine.
+
+    Parameters
+    ----------
+    incar_string : str
+        The content of an INCAR file.
+
+    Returns
+    -------
+    dict
+        Maps every tag to its value as a string.
+    """
+    if not _find_unescaped(incar_string, "="):
+        return {}
+    tags = {}
+    previous_line = _IncarLine()
+    for line in _incar_lines(incar_string):
+        previous_line = _IncarLine.from_string(line, previous_line)
+        if previous_line.has_tag:
+            tags.setdefault(previous_line.key, previous_line.value)
+    return tags
+
+
+_INCAR_ESCAPE = "\\"
+_INCAR_QUOTE = '"'
+_INCAR_END_INLINE = ";"
+_INCAR_COMMENTS = "#!"
+_INCAR_ESCAPABLE = '\n;{}=\\#!"'
+_INCAR_UPPERCASE = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
+
+
+@dataclass
+class _IncarLine:
+    is_comment: bool = False
+    trailing_comment: bool = False
+    termination: str = ""
+    key: str = ""
+    value: str = ""
+    has_tag: bool = False
+
+    @classmethod
+    def from_string(cls, line, previous_line):
+        "Port of parse_line, VASP's interpretation of one line of the INCAR file."
+        result = cls(termination=_termination(line))
+        is_comment_line = line.startswith(tuple(_INCAR_COMMENTS))
+        result.is_comment = previous_line.ends_with_comment() or is_comment_line
+        if result.is_comment:
+            return result
+        comments = _find_unescaped(line, _INCAR_COMMENTS)
+        trimmed_line = line[: comments[0]] + result.termination if comments else line
+        # Fortran compares strings padded with blanks
+        result.trailing_comment = trimmed_line.rstrip(" ") != line.rstrip(" ")
+        result._split_at_assignment(trimmed_line)
+        return result
+
+    def ends_with_comment(self):
+        "A comment ended by ; extends to the next statement (VASP's is_comment)."
+        comment = self.is_comment or self.trailing_comment
+        return comment and self.termination == _INCAR_END_INLINE
+
+    def _split_at_assignment(self, line):
+        assignment = line.find("=")
+        last = len(line) - len(self.termination.rstrip(" "))
+        self.has_tag = 0 <= assignment < last
+        if self.has_tag:
+            self.key = line[:assignment].strip(" ").translate(_INCAR_UPPERCASE)
+            self.value = _format_value(line[assignment + 1 : last].strip(" "))
+
+
+def _incar_lines(text):
+    "Port of setup_parser and next_line: split at unescaped line breaks and ;."
+    line_ends = _find_unescaped(text, _INCAR_END_INLINE, newline=True)
+    first = 0
+    for last in line_ends:
+        if text.startswith("\r\n", last):  # windows line break has two characters
+            last += 1
+        yield text[first : last + 1].strip(" ")
+        first = last + 1
+    if first < len(text):
+        yield text[first:].strip(" ")
+
+
+def _termination(line):
+    "The line break or ; that ends the line, if any."
+    indices = _find_unescaped(line, _INCAR_END_INLINE, newline=True)
+    return line[indices[0] :] if indices else ""
+
+
+def _format_value(value):
+    "Port of format_val: quoted values keep their line breaks, others are joined."
+    is_quoted = value[:1] == _INCAR_QUOTE
+    value = _remove_escape_characters(value)
+    if is_quoted:
+        return value[1 : len(value) - 1]
+    return _replace_newline_with_space(value).strip(" ")
+
+
+def _replace_newline_with_space(text):
+    for index in _find_unescaped(text, newline=True, special=False):
+        text = text[:index] + " " + text[index + 1 :]
+    return text
+
+
+def _remove_escape_characters(text):
+    "Port of remove_escape_characters: drop a \\ that escapes a special character."
+    indices = [index for index, char in enumerate(text) if char == _INCAR_ESCAPE]
+    result = ""
+    position = 0
+    for count, index in enumerate(indices):
+        next_char = index + 1
+        if next_char >= len(text):
+            break
+        if count > 0 and position == index:  # this \ was escaped by the previous one
+            continue
+        if _should_remove_escape_character(text[next_char:]):
+            result += text[position:index]
+            position = next_char
+    return result + text[position:]
+
+
+def _should_remove_escape_character(text):
+    "The next character is special, or only spaces separate the \\ from a line break."
+    positions = [text.find(char) for char in _INCAR_ESCAPABLE]
+    next_special = min((position for position in positions if position >= 0), default=-1)
+    if next_special == text.find("\n"):
+        first_non_space = len(text) - len(text.lstrip(" ")) if text.strip(" ") else -1
+        return next_special == first_non_space
+    return next_special == 0
+
+
+def _find_unescaped(text, search="", newline=False, special=True):
+    """Port of VASP's indexer: the positions of the characters in search, and of the
+    line breaks if requested, that are neither escaped by \\ nor inside quotes. A line
+    break is also escaped if only spaces separate it from the \\. Without the special
+    flag, \\ and quotes have no meaning."""
+    indices = []
+    active_escape = escape_with_whitespace = active_ignore = newline_dos = False
+    for position, char in enumerate(text):
+        is_ignore = special and char == _INCAR_QUOTE and not active_escape
+        is_escape = special and char == _INCAR_ESCAPE and not active_escape
+        # the second character of a windows line break is not a separate line break
+        is_newline_unix = not newline_dos and char == "\n"
+        newline_dos = text.startswith("\r\n", position) and not escape_with_whitespace
+        is_newline = (is_newline_unix or char == "\r") and not escape_with_whitespace
+        is_match = (char in search and not active_escape) or (newline and is_newline)
+        if is_match and not active_ignore:
+            indices.append(position)
+        if is_ignore:
+            active_ignore = not active_ignore
+        escape_with_whitespace = is_escape or (escape_with_whitespace and char == " ")
+        active_escape = is_escape
+    return indices

@@ -287,3 +287,105 @@ def test_error_velocities_in_fractional_coordinates(raw_data):
 @pytest.mark.parametrize("string, expected", (("", " "), (" ", " "), ("foo", "f")))
 def test_first_char(string, expected):
     assert parse.first_char(string) == expected
+
+
+# The INCAR cases are ported from VASP's unit tests (unit-test/test_incar.pf). Where
+# VASP repeats a key there, the keys are made distinct, because only the first
+# occurrence of a tag is used.
+@pytest.mark.parametrize(
+    "text, expected",
+    (
+        ("", {}),
+        ("# empty INCAR file", {}),
+        ("tag1 = value \n tag2 = 2", {"TAG1": "value", "TAG2": "2"}),
+        ("first=1;second=2", {"FIRST": "1", "SECOND": "2"}),
+        ("first = 1\n# separated by comment\nsecond = 2", {"FIRST": "1", "SECOND": "2"}),
+        ("# TAG = bash-style comment\n ! TAG2 = fortran-style comment", {}),
+        ("# semicolon ; in = comment\n# = in comment\ntag = value", {"TAG": "value"}),
+        ("bash = inline # comment\nfortran = inline ! comment", {"BASH": "inline", "FORTRAN": "inline"}),
+        ("first = present # ; commented = out", {"FIRST": "present"}),
+        ("second = tag ; ! commented = out", {"SECOND": "tag"}),
+        ("comment # = in middle ; of = line", {}),
+        ("SYSTEM = Hello World!", {"SYSTEM": "Hello World"}),
+        ("A = B = C", {"A": "B = C"}),
+        ("ENCUT 400\nISMEAR = 0", {"ISMEAR": "0"}),
+        ("first = 1\nFIRST = 2\nFirst = 3", {"FIRST": "1"}),
+        ("MAGMOM = 2*1.0 -1 ; PREC = Accurate", {"MAGMOM": "2*1.0 -1", "PREC": "Accurate"}),
+        ("FOOTAG = \\  \n value", {"FOOTAG": "value"}),
+        ("line = continuation\\\ncharacter", {"LINE": "continuation character"}),
+    ),
+)
+def test_incar(text, expected):
+    assert parse.INCAR(text) == expected
+
+
+def test_incar_escape_characters():
+    text = """\
+assignment = assignment \\= character
+semicolon = semicolon \\; character
+braces = open \\{ and \\} close
+comments = bash \\# and \\! fortran comment
+backslash = literal backslash \\\\; # comment ignored"""
+    expected = {
+        "ASSIGNMENT": "assignment = character",
+        "SEMICOLON": "semicolon ; character",
+        "BRACES": "open { and } close",
+        "COMMENTS": "bash # and ! fortran comment",
+        "BACKSLASH": "literal backslash \\",
+    }
+    assert parse.INCAR(text) == expected
+
+
+def test_incar_multiline_string():
+    text = '''\
+multiline = " tag begins by \\"
+and is parsed including all
+line breaks until the next"
+inside = "a = multiline \\= tag ; escape \\;
+characters { are \\{ not } needed \\} but #
+will \\# still ! be \\! removed \\\\."'''
+    expected = {
+        "MULTILINE": ' tag begins by "\nand is parsed including all\nline breaks until the next',
+        "INSIDE": """\
+a = multiline = tag ; escape ;
+characters { are { not } needed } but #
+will # still ! be ! removed \\.""",
+    }
+    assert parse.INCAR(text) == expected
+
+
+@pytest.mark.parametrize("line_break", ("\n", "\r\n"))
+def test_incar_line_break(line_break):
+    text = line_break.join(("! comment", "FIRST = 1", "", "SECOND = line", ""))
+    assert parse.INCAR(text) == {"FIRST": "1", "SECOND": "line"}
+
+
+def test_incar_written_by_user():
+    text = """\
+ ISPIN = 2
+
+ MAGMOM = 2.0 -2.0 2*0
+ EDIFF = 1.E-8
+ ISMEAR = 0 ; SIGMA = 0.05
+ LDAU = .TRUE.
+ LDAUL = 2 -1
+NBANDS= 48
+KPAR=2 ; NCSHMEM = -1 ; FFTWMAKEPLAN = E ; PREC=Normal
+EFERMI = MIDGAP
+"""
+    expected = {
+        "ISPIN": "2",
+        "MAGMOM": "2.0 -2.0 2*0",
+        "EDIFF": "1.E-8",
+        "ISMEAR": "0",
+        "SIGMA": "0.05",
+        "LDAU": ".TRUE.",
+        "LDAUL": "2 -1",
+        "NBANDS": "48",
+        "KPAR": "2",
+        "NCSHMEM": "-1",
+        "FFTWMAKEPLAN": "E",
+        "PREC": "Normal",
+        "EFERMI": "MIDGAP",
+    }
+    assert parse.INCAR(text) == expected
