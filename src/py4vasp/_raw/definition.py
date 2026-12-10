@@ -791,6 +791,7 @@ schema.add(
     ISIF="setup/ionic/ISIF",
     NSW="setup/ionic/NSW",
     EDIFFG="setup/ionic/EDIFFG",
+    PSTRESS="setup/ionic/PSTRESS",
     ENCUT="setup/electronic/ENCUT",
     EDIFF="setup/electronic/EDIFF",
     NBANDS="setup/dimensions/NBANDS",

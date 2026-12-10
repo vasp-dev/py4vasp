@@ -1259,6 +1259,10 @@
         "Optional[str]"
       ],
       [
+        "PSTRESS",
+        "Optional[float]"
+      ],
+      [
         "SIGMA",
         "Optional[float]"
       ],

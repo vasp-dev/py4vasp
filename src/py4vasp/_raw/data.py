@@ -852,6 +852,8 @@ class RunInfo:
     "Maximum number of ionic steps."
     EDIFFG: VaspData = NONE()
     "Stopping criterion of the ionic relaxation."
+    PSTRESS: VaspData = NONE()
+    "External pressure in kB, e.g., for a relaxation at constant pressure."
     ENCUT: VaspData = NONE()
     "Cutoff energy of the plane-wave basis in eV."
     EDIFF: VaspData = NONE()

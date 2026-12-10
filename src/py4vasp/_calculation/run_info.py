@@ -42,6 +42,7 @@ _CORE_SETTINGS = (
     "ISIF",
     "NSW",
     "EDIFFG",
+    "PSTRESS",
     "ENCUT",
     "EDIFF",
     "NBANDS",
@@ -92,6 +93,7 @@ _PRINTED_GROUPS = (
             "ISIF",
             "NSW",
             "EDIFFG",
+            "PSTRESS",
             "POTIM",
             "TEBEG",
             "TEEND",
@@ -467,7 +469,8 @@ class RunInfo:
         of the dispersion. If VASP records how the run was set up, it also contains
 
         - the core settings of the run under the name of their INCAR tag: the kind
-          of run (``"IBRION"``, ``"ISIF"``, ``"NSW"``, ``"EDIFFG"``), the basis
+          of run (``"IBRION"``, ``"ISIF"``, ``"NSW"``, ``"EDIFFG"``,
+          ``"PSTRESS"``), the basis
           and accuracy (``"ENCUT"`` in eV, ``"PREC"``, ``"EDIFF"`` in eV,
           ``"ALGO"``, ``"NBANDS"``, ``"nkpts"``, ``"NELECT"``, ``"LASPH"``), the
           smearing and Fermi level (``"ISMEAR"``, ``"SIGMA"`` in eV,
@@ -479,6 +482,8 @@ class RunInfo:
           unit print shows is the one VASP attached. ``"TEBEG"`` and
           ``"TEEND"`` are in K, and
           ``"EDIFFG"`` is in eV if positive (energy) or eV/Å if negative (forces).
+          ``"PSTRESS"`` is in kB like the INCAR tag, whereas the stress quantity
+          reports GPa (1 GPa = 10 kB).
           Logical tags are Python bools; string tags keep VASP's spelling, e.g.,
           ``"LREAL"`` is "Auto", "On", "T", or "F" and ``"XC"`` is a name such
           as "pbe", "hse06", "CA", or "mixture". ``"ALGO"`` is the value as

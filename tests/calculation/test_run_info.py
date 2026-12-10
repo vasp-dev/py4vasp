@@ -111,6 +111,7 @@ CORE_SCALARS = (
     "ISIF",
     "NSW",
     "EDIFFG",
+    "PSTRESS",
     "ENCUT",
     "EDIFF",
     "NBANDS",
@@ -616,6 +617,7 @@ run info for Sr2TiO4:
         ISIF: 3
         NSW: 40
         EDIFFG: -0.01
+        PSTRESS: 0.0 kB
         POTIM: 0.5 fs
         TEBEG: 300.0 K
         TEEND: 300.0 K

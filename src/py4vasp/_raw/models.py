@@ -1157,6 +1157,8 @@ class RunInfoModel(_DatabaseModel):
     """The maximum number of ionic steps (NSW)."""
     EDIFFG: Optional[float] = None
     """The stopping criterion of the ionic relaxation (EDIFFG), in eV for the energy (positive) or in eV/Å for the forces (negative)."""
+    PSTRESS: Optional[float] = None
+    """The external pressure (PSTRESS), in kB like the INCAR tag; note that the stress fields of the database are in GPa (1 GPa = 10 kB)."""
     ENCUT: Optional[float] = None
     """The cutoff energy of the plane-wave basis (ENCUT), in eV."""
     EDIFF: Optional[float] = None
