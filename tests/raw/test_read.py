@@ -1,5 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import json
+
 import h5py
 import numpy as np
 import pytest
@@ -7,6 +9,7 @@ from util import write_setup_file
 
 from py4vasp import raw
 from py4vasp._calculation._CONTCAR import CONTCAR
+from py4vasp._calculation.run_info import RunInfo
 from py4vasp._calculation.structure import Structure
 from py4vasp._raw import read
 
@@ -200,3 +203,51 @@ def test_run_info_extension_integer_without_attribute_stays_int(setup_file):
     values = read.run_info_extension(filename).sections["electronic"].values
     assert values == {"ISPIN": 1, "NELM": 0}
     assert all(type(value) is int for value in values.values())
+
+
+def test_run_info_extension_of_every_kind_is_plain_json(setup_file):
+    bool_attribute = {"dtype": "bool"}
+    filename = setup_file(
+        {
+            "electronic/NELM": 60,
+            "electronic/EDIFF": 1e-6,
+            "electronic/GGA": np.bytes_("PE  "),
+            "electronic/LASPH": (1, bool_attribute),
+            "electronic/MAGMOM": np.array([[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),
+            "dos/EMIN": np.nan,
+            "dos/EMAX": np.inf,
+            "dos/EFERMI_SHIFT": -np.inf,
+            "ldau/LDAUL": np.array([2, -1, -1], dtype=np.int32),
+            "ldau/LDAUU": np.array([4.0, np.nan, 0.0]),
+            "write_flags/LFLAGS": (np.array([1, 0]), bool_attribute),
+            "ionic/POMASS": np.array([87.62, 47.88, 16.0], dtype=np.float32),
+            "ionic/SPECIES": np.array([b"Sr ", b"Ti ", b"O  "]),
+            "linear_response/CSHIFT": 0.1,
+            "gw/CSHIFT": 0.2,
+            "exchange_correlation/functional_1/NAME": np.bytes_("PBE"),
+            "exchange_correlation/functional_2/NAME": np.bytes_("HF"),
+            "/metadata/performance/wall_time": np.float32(12.5),
+        }
+    )
+    raw_run_info = raw.RunInfo(extension=read.run_info_extension(filename))
+    extensions = RunInfo.from_data(raw_run_info).read()["extensions"]
+    json.dumps(extensions, allow_nan=False)
+    assert extensions["electronic"] == {
+        "NELM": 60,
+        "EDIFF": 1e-6,
+        "GGA": "PE",
+        "LASPH": True,
+        "MAGMOM": [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]],
+    }
+    assert extensions["dos"] == {"EMIN": None, "EMAX": None, "EFERMI_SHIFT": None}
+    assert extensions["ldau"] == {"LDAUL": [2, -1, -1], "LDAUU": [4.0, None, 0.0]}
+    assert extensions["write_flags"] == {"LFLAGS": [True, False]}
+    assert extensions["ionic"]["SPECIES"] == ["Sr", "Ti", "O"]
+    assert extensions["ionic"]["POMASS"] == pytest.approx([87.62, 47.88, 16.0])
+    assert extensions["linear_response"]["CSHIFT"] == 0.1
+    assert extensions["gw"]["CSHIFT"] == 0.2
+    assert extensions["exchange_correlation"] == {
+        "functional_1/NAME": "PBE",
+        "functional_2/NAME": "HF",
+    }
+    assert extensions["metadata/performance"] == {"wall_time": 12.5}
