@@ -510,10 +510,12 @@ class RunInfo:
 
         A key that is exactly an INCAR tag is spelled like the tag in upper case,
         e.g. ``"SIGMA"``; every other key is lower case, e.g. ``"nkpts"``, which VASP
-        takes from the KPOINTS file. A setting VASP did not write is None; in
+        takes from the KPOINTS file. A core setting VASP did not write is None; in
         particular, for files of VASP versions that do not record the setup, the core
         settings, ``"exit_status"``, the error messages, the resources, and the build
-        are None. Serial builds write no resources.
+        are None. Serial builds write no resources. The extensions contain only what
+        VASP wrote, so a tag VASP did not write is missing from its section rather
+        than None, e.g., ``read()["extensions"]["ldau"].get("LDAUU")``.
 
         Parameters
         ----------
