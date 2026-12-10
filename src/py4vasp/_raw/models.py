@@ -30,7 +30,7 @@ VoigtMatrix = Tuple[Voigt, Voigt, Voigt, Voigt, Voigt, Voigt]
 # series, e.g. "0.11". Increment it whenever any model below changes between releases
 # (a test enforces this, see tests/raw/test_schema_version.py); the version then reads
 # "0.11+db.1", "0.11+db.2", ... Reset it back to 0 on every new py4vasp minor release.
-__DB_SCHEMA__ = 1
+__DB_SCHEMA__ = 2
 # Fields that changed their meaning, keyed by the first value of the counter above from
 # which the new meaning holds. The fingerprint cannot see a field change its meaning,
 # e.g. its unit, so a bump without a changed field name or type is only accepted with a
@@ -581,10 +581,14 @@ class ElectronicMinimizationModel(_DatabaseModel):
     """The maximum number of electronic steps taken for any ionic step."""
     num_min_electronic_steps_per_ionic_step: Optional[int] = None
     """The minimum number of electronic steps taken for any ionic step."""
-    elmin_is_converged_all: Optional[bool] = None
-    """Whether the electronic minimization converged for all ionic steps."""
-    elmin_is_converged_final: Optional[bool] = None
-    """Whether the electronic minimization converged for the final ionic step."""
+    elmin_status_final: Optional[str] = None
+    """How the electronic minimization of the final ionic step ended, e.g., "converged"
+    or "nelm_reached"; None if the run finished no ionic step or VASP did not write it."""
+    elmin_statuses: Optional[List[str]] = None
+    """Every distinct status of the electronic minimization, in the order of the ionic
+    step in which it first occurred."""
+    elmin_status_counts: Optional[List[int]] = None
+    """How many ionic steps ended with each of the statuses."""
 
 
 @dataclass

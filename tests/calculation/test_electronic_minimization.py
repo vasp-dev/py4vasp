@@ -44,8 +44,9 @@ def electronic_minimization(raw_data):
     electronic_minimization.ref.string_rep = str(string_rep)
     electronic_minimization.ref.overview_data = {
         "num_electronic_steps": len(electronic_minimization.ref.N),
-        "elmin_is_converged_all": all(status),
-        "elmin_is_converged_final": status[-1],
+        "elmin_status_final": "converged",
+        "elmin_statuses": ["converged"],
+        "elmin_status_counts": [1],
         "num_max_electronic_steps_per_ionic_step": len(electronic_minimization.ref.N),
         "num_min_electronic_steps_per_ionic_step": len(electronic_minimization.ref.N),
     }
@@ -366,37 +367,48 @@ def test_is_converged_without_ionic_steps(raw_data, steps):
     assert actual.shape == (0,)
 
 
-def convergence_in_database(raw_elmin):
+def status_in_database(raw_elmin):
     database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
-    return database_data.elmin_is_converged_all, database_data.elmin_is_converged_final
+    return (
+        database_data.elmin_status_final,
+        database_data.elmin_statuses,
+        database_data.elmin_status_counts,
+    )
 
 
 @pytest.mark.parametrize(
     "status, expected",
     [
-        (("converged", "nelm_reached"), (False, False)),
-        (("stopped", "converged"), (False, True)),
-        (("single_step", "single_step"), (True, True)),
-        # steps without electronic minimization are left out
-        (("nelm_reached", "converged", "not_performed"), (False, True)),
-        (("converged", "no_iterations"), (True, True)),
-        (("not_performed", "no_iterations"), (None, None)),
+        (("converged",), ("converged", ["converged"], [1])),
+        (
+            ("converged", "nelm_reached", "converged", "stopped"),
+            ("stopped", ["converged", "nelm_reached", "stopped"], [2, 1, 1]),
+        ),
+        # every status is stored, also those of steps without electronic minimization
+        (
+            ("not_performed", "converged", "not_performed", "not_performed"),
+            ("not_performed", ["not_performed", "converged"], [3, 1]),
+        ),
+        (("no_iterations",), ("no_iterations", ["no_iterations"], [1])),
     ],
 )
 def test_to_database_from_status(raw_data, status, expected):
     raw_elmin = oszicar_placeholder(raw_data, status_of(*status))
-    assert convergence_in_database(raw_elmin) == expected
+    actual = status_in_database(raw_elmin)
+    assert actual == expected
+    assert type(actual[0]) is str
+    assert all(type(name) is str for name in actual[1])
+    assert all(type(count) is int for count in actual[2])
 
 
 def test_to_database_without_ionic_steps(raw_data):
-    assert convergence_in_database(without_ionic_steps(raw_data)) == (None, None)
+    assert status_in_database(without_ionic_steps(raw_data)) == (None, [], [])
 
 
 def test_to_database_without_dataset(raw_data):
     raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    assert status_in_database(raw_elmin) == (None, None, None)
     database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
-    assert database_data.elmin_is_converged_all is None
-    assert database_data.elmin_is_converged_final is None
     assert database_data.num_electronic_steps is not None
 
 
@@ -421,9 +433,9 @@ def test_to_database(electronic_minimization, raw_data):
             assert isinstance(
                 v, (int, type(None))
             ), f"{k} has unexpected type {type(v)}: {v}"
-        elif k.startswith("elmin_is_converged"):
+        elif k == "elmin_status_final":
             assert isinstance(
-                v, (bool, type(None))
+                v, (str, type(None))
             ), f"{k} has unexpected type {type(v)}: {v}"
 
 

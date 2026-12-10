@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0+db.1",
+  "schema_version": "1.0+db.2",
   "models": {
     "BandModel": [
       [
@@ -441,12 +441,16 @@
     ],
     "ElectronicMinimizationModel": [
       [
-        "elmin_is_converged_all",
-        "Optional[bool]"
+        "elmin_status_counts",
+        "Optional[list[int]]"
       ],
       [
-        "elmin_is_converged_final",
-        "Optional[bool]"
+        "elmin_status_final",
+        "Optional[str]"
+      ],
+      [
+        "elmin_statuses",
+        "Optional[list[str]]"
       ],
       [
         "num_electronic_steps",

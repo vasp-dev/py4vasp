@@ -58,8 +58,6 @@ _UNUSUAL_COLOR = "#4d4d4d"
 # could fail (single shot with NELM = 1, NELM = 0, or a machine-learned prediction).
 # nelm_reached and stopped (STOPCAR), and any status py4vasp does not know, do not.
 _CONVERGED_STATUSES = ("converged", "single_step", "no_iterations", "not_performed")
-# Steps that ran no electronic minimization say nothing about the convergence of a run.
-_NO_MINIMIZATION_STATUSES = ("no_iterations", "not_performed")
 # Older VASP versions do not write this dataset; their former electronic_step_converged
 # claimed convergence for every step, so it cannot be trusted and is not read.
 _MISSING_CONVERGENCE_MESSAGE = """\
@@ -297,18 +295,10 @@ class ElectronicMinimizationHandler:
         num_max_electronic_steps_per_ionic = None
         num_min_electronic_steps_per_ionic = None
         num_electronic_steps = None
-        elmin_is_converged_all = None
-        elmin_is_converged_final = None
+        elmin_status = {}
 
         with suppress(*_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
-            converged = []
-            if not check.is_none(self._raw_data.status):
-                status = self._status()
-                status = status[~np.isin(status, _NO_MINIMIZATION_STATUSES)]
-                converged = np.isin(status, _CONVERGED_STATUSES)
-            if len(converged) > 0:
-                elmin_is_converged_all = bool(np.all(converged))
-                elmin_is_converged_final = bool(converged[-1])
+            elmin_status = self._status_to_database()
 
         with suppress(exception.NoData, *_TO_DATABASE_SUPPRESSED_EXCEPTIONS):
             (
@@ -319,11 +309,23 @@ class ElectronicMinimizationHandler:
 
         return ElectronicMinimizationModel(
             num_electronic_steps=num_electronic_steps,
-            elmin_is_converged_all=elmin_is_converged_all,
-            elmin_is_converged_final=elmin_is_converged_final,
+            **elmin_status,
             num_max_electronic_steps_per_ionic_step=num_max_electronic_steps_per_ionic,
             num_min_electronic_steps_per_ionic_step=num_min_electronic_steps_per_ionic,
         )
+
+    def _status_to_database(self):
+        if check.is_none(self._raw_data.status):
+            return {}
+        status = self._status()
+        # keep the statuses in the order of the ionic step they first occurred in
+        names, first, counts = np.unique(status, return_index=True, return_counts=True)
+        order = np.argsort(first)
+        return {
+            "elmin_status_final": str(status[-1]) if len(status) > 0 else None,
+            "elmin_statuses": [str(name) for name in names[order]],
+            "elmin_status_counts": [int(count) for count in counts[order]],
+        }
 
     @property
     def _steps_or_last(self):
