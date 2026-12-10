@@ -2,6 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 from contextlib import contextmanager
 
+import h5py
 import numpy as np
 
 from py4vasp import raw
@@ -375,14 +376,25 @@ class RunInfoHandler:
 
 
 def _plain_json(value):
-    "Convert numpy arrays and scalars to Python lists and scalars; NaN and Inf to None."
+    """Convert a value of the extensions to plain JSON. The conversion is total, so
+    that a database can always ingest the result: arrays become lists, numpy scalars
+    Python scalars, bytes strings, complex numbers [real, imaginary], NaN, Infinity,
+    and empty datasets None, and any other type its string representation."""
     if isinstance(value, (np.ndarray, np.generic)):
         value = value.tolist()
     if isinstance(value, (list, tuple)):
         return [_plain_json(element) for element in value]
-    if isinstance(value, float) and not np.isfinite(value):
+    if isinstance(value, complex):
+        return [_plain_json(value.real), _plain_json(value.imag)]
+    if isinstance(value, float):
+        return value if np.isfinite(value) else None
+    if isinstance(value, bytes):
+        return convert.fortran_text_to_string(value)
+    if value is None or isinstance(value, (str, int)):  # bool is a subclass of int
+        return value
+    if isinstance(value, h5py.Empty):
         return None
-    return value
+    return str(value)
 
 
 def _unwrap(data):
@@ -522,10 +534,11 @@ class RunInfo:
             keys. Nested groups are flattened into keys like ``"functional_1/NAME"``.
             The values of the extensions are plain JSON, so that
             ``json.dumps(read()["extensions"])`` works: arrays become (nested) lists
-            of Python numbers, logicals, or strings, and values that are not finite
-            (NaN or ±Infinity, which VASP uses for some unset reals) become ``None``,
-            also inside lists. The extensions are empty for files of VASP versions that do not record
-            the setup.
+            of Python numbers, logicals, or strings, complex numbers become
+            ``[real, imaginary]``, and values that are not finite (NaN or ±Infinity,
+            which VASP uses for some unset reals) or empty become ``None``, also
+            inside lists. The extensions are empty for files of VASP versions that do
+            not record the setup.
 
         Examples
         --------

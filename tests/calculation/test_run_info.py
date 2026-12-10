@@ -3,6 +3,7 @@
 import json
 import types
 
+import h5py
 import numpy as np
 import pytest
 
@@ -317,6 +318,14 @@ def test_unknown_section_appears(raw_data):
         (np.zeros(0), []),
         (1.25, 1.25),
         ("PBE", "PBE"),
+        (b"PE  ", "PE"),
+        (np.bytes_("PE  "), "PE"),
+        (h5py.Empty("S1"), None),
+        (1 + 2j, [1.0, 2.0]),
+        (np.complex128(complex(np.nan, 1)), [None, 1.0]),
+        (np.array([1j, 2]), [[0.0, 1.0], [2.0, 0.0]]),
+        (np.array((3, b"ab"), dtype=[("x", "i4"), ("y", "S2")]), [3, "ab"]),
+        (object(), str),
     ],
 )
 def test_extensions_are_plain_json(raw_data, value, expected):
@@ -325,7 +334,10 @@ def test_extensions_are_plain_json(raw_data, value, expected):
         values={"KEY": value}
     )
     actual = RunInfo.from_data(raw_run_info).read()["extensions"]["brand_new"]["KEY"]
-    assert actual == expected
+    if expected is str:  # unknown types fall back to their string representation
+        assert actual == str(value)
+    else:
+        assert actual == expected
     assert _is_plain_json(actual)
     json.dumps(actual, allow_nan=False)
 
