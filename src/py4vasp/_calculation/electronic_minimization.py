@@ -277,6 +277,8 @@ class ElectronicMinimizationHandler:
     def is_converged(self) -> np.ndarray:
         if check.is_none(self._raw_data.status):
             warnings.warn(_MISSING_CONVERGENCE_MESSAGE, UserWarning, stacklevel=2)
+            if self._number_ionic_steps() == 0:
+                return np.ones(0, dtype=bool)  # the run finished no ionic step
             return np.ones(len(self._step_arrays()), dtype=bool)
         converged = np.isin(self._status(), _CONVERGED_STATUSES)
         if len(converged) == 0:

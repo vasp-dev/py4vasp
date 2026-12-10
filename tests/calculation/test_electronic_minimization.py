@@ -367,6 +367,21 @@ def test_is_converged_without_ionic_steps(raw_data, steps):
     assert actual.shape == (0,)
 
 
+@pytest.mark.parametrize("steps", [None, slice(None)])
+def test_is_converged_without_dataset_and_ionic_steps(raw_data, steps):
+    raw_elmin = dataclasses.replace(
+        raw_data.electronic_minimization(),
+        convergence_data=raw.VaspData(np.zeros((0, 7))),
+        status=raw.VaspData(None),
+    )
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    if steps is not None:
+        quantity = quantity[steps]
+    with pytest.warns(UserWarning, match="electronic_minimization_status"):
+        actual = quantity.is_converged()
+    assert actual.shape == (0,)
+
+
 def status_in_database(raw_elmin):
     database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
     return (
