@@ -701,6 +701,16 @@ class DefaultCalculationFactory:
     >>> structure.to_POSCAR(supercell=(2, 2, 1)).splitlines()[6]
     '8 4 16'
 
+    *Did the electronic self-consistency converge in every ionic step?* Ask the
+    :py:class:`~py4vasp._calculation.electronic_minimization.ElectronicMinimization`
+    instead of searching the OUTCAR. ``calculation.electronic_minimization.is_converged()``
+    checks the last ionic step and
+    ``calculation.electronic_minimization[:].is_converged()`` returns one boolean per
+    ionic step, so ``.all()`` on the result tells you whether every electronic
+    minimization reached EDIFF.
+    Older VASP versions do not store this information; for their output py4vasp warns
+    and reports every step as converged, so check the OUTCAR there.
+
     *VASP wrote this quantity more than once. How do I get a particular version?* Pass
     the source as ``selection``. ``selections`` lists every source a quantity can have,
     ``is_available`` tells you which of them this calculation contains

@@ -1,7 +1,9 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
+import dataclasses
 import types
+import warnings
 from dataclasses import fields
 
 import numpy as np
@@ -32,8 +34,9 @@ def electronic_minimization(raw_data):
     rms_c = np.array(convergence_data[:, 6], dtype=float)
     rms_c[rms_c == 0.0] = np.nan
     electronic_minimization.ref.rms_c = rms_c
-    is_elmin_converged = [raw_elmin.is_elmin_converged == [0.0]]
-    electronic_minimization.ref.is_elmin_converged = is_elmin_converged
+    # VASP stores 1 for a converged electronic minimization and 0 otherwise
+    status = [entry.strip() == b"converged" for entry in raw_elmin.status]
+    electronic_minimization.ref.status = status
     string_rep = "N\t\tE\t\tdE\t\tdeps\t\tncg\trms\t\trms(c)\n"
     format_rep = "{0:g}\t{1:0.12E}\t{2:0.6E}\t{3:0.6E}\t{4:g}\t{5:0.3E}\t{6:0.3E}\n"
     for idx in range(len(convergence_data)):
@@ -41,8 +44,9 @@ def electronic_minimization(raw_data):
     electronic_minimization.ref.string_rep = str(string_rep)
     electronic_minimization.ref.overview_data = {
         "num_electronic_steps": len(electronic_minimization.ref.N),
-        "elmin_is_converged_all": all(is_elmin_converged),
-        "elmin_is_converged_final": is_elmin_converged[-1],
+        "elmin_status_final": "converged",
+        "elmin_statuses": ["converged"],
+        "elmin_status_counts": [1],
         "num_max_electronic_steps_per_ionic_step": len(electronic_minimization.ref.N),
         "num_min_electronic_steps_per_ionic_step": len(electronic_minimization.ref.N),
     }
@@ -103,7 +107,7 @@ def test_sanity_check_applies_to_any_column(Assert):
     raw_elmin = raw.ElectronicMinimization(
         convergence_data=raw.VaspData(convergence_data),
         label=raw.VaspData([b"N", b"E", b"dE", b"deps", b"ncg", b"rms", b"rms(c)"]),
-        is_elmin_converged=[0],
+        status=[0],
     )
     data = ElectronicMinimizationHandler.from_data(raw_elmin).to_dict()
     assert np.isnan(data["dE"][0]) and not np.isnan(data["dE"][1])
@@ -169,7 +173,7 @@ def test_plot_with_ort_residual(Assert):
     raw_elmin = raw.ElectronicMinimization(
         convergence_data=raw.VaspData(convergence_data),
         label=raw.VaspData([b"N", b"E", b"dE", b"deps", b"ncg", b"rms", b"ort"]),
-        is_elmin_converged=[0],
+        status=[0],
     )
     graph = ElectronicMinimizationHandler.from_data(raw_elmin).to_graph()
     by_label = {series.label: series for series in graph.series}
@@ -194,7 +198,7 @@ def test_plot_uses_absolute_value_for_signed_series(Assert):
     raw_elmin = raw.ElectronicMinimization(
         convergence_data=raw.VaspData(convergence_data),
         label=raw.VaspData([b"N", b"E", b"dE", b"deps", b"ncg", b"rms", b"rms(c)"]),
-        is_elmin_converged=[0],
+        status=[0],
     )
     graph = ElectronicMinimizationHandler.from_data(raw_elmin).to_graph()
     by_label = {series.label: series for series in graph.series}
@@ -220,7 +224,7 @@ def test_plot_marks_unusual_sign_points(Assert):
     raw_elmin = raw.ElectronicMinimization(
         convergence_data=raw.VaspData(convergence_data),
         label=raw.VaspData([b"N", b"E", b"dE", b"deps", b"ncg", b"rms", b"ort"]),
-        is_elmin_converged=[0],
+        status=[0],
     )
     graph = ElectronicMinimizationHandler.from_data(raw_elmin).to_graph()
     main = [series for series in graph.series if series.label != "unusual sign"]
@@ -258,8 +262,169 @@ def test_print(electronic_minimization, format_):
 
 def test_is_converged(electronic_minimization):
     actual = electronic_minimization.is_converged()
-    expected = electronic_minimization.ref.is_elmin_converged
+    expected = electronic_minimization.ref.status
     assert actual == expected
+
+
+def status_of(*values):
+    # VASP writes fixed-length strings padded with spaces, which h5py returns as bytes
+    return raw.VaspData(np.array([value.ljust(16).encode() for value in values]))
+
+
+def two_ionic_steps(raw_data, status):
+    first, last = (raw_data.electronic_minimization() for _ in range(2))
+    joined = np.concatenate((first.convergence_data, last.convergence_data))
+    return dataclasses.replace(
+        first, convergence_data=raw.VaspData(joined), status=status
+    )
+
+
+def oszicar_placeholder(raw_data, status):
+    # NELM = 0, OEP and LHF runs write no OSZICAR history; the dataset keeps the one
+    # zero-filled row VASP creates it with
+    return dataclasses.replace(
+        raw_data.electronic_minimization(),
+        convergence_data=raw.VaspData(np.zeros((1, 7))),
+        status=status,
+    )
+
+
+ALL_STATUSES = status_of(
+    "converged",
+    "nelm_reached",
+    "stopped",
+    "single_step",
+    "no_iterations",
+    "not_performed",
+)
+# only an electronic minimization stopped before EDIFF was reached did not converge
+ALL_CONVERGED = [True, False, False, True, True, True]
+
+
+@pytest.mark.parametrize(
+    "steps, expected",
+    [(None, [True]), (1, [False]), (2, [False]), (slice(None), ALL_CONVERGED)],
+)
+def test_is_converged_maps_the_status(raw_data, steps, expected):
+    quantity = ElectronicMinimization.from_data(
+        oszicar_placeholder(raw_data, ALL_STATUSES)
+    )
+    if steps is not None:
+        quantity = quantity[steps]
+    assert list(quantity.is_converged()) == expected
+
+
+def test_is_converged_rejects_an_unknown_status(raw_data):
+    # a status a later VASP may introduce must not pass as converged
+    status = status_of("converged", "diverged")
+    quantity = ElectronicMinimization.from_data(oszicar_placeholder(raw_data, status))
+    assert list(quantity[:].is_converged()) == [True, False]
+
+
+@pytest.mark.parametrize(
+    "steps, expected", [(None, [True]), (0, [True]), (slice(None), [True, True])]
+)
+def test_is_converged_without_dataset_warns_and_assumes_converged(
+    raw_data, steps, expected
+):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    if steps is not None:
+        quantity = quantity[steps]
+    with pytest.warns(UserWarning, match="electronic_minimization_status"):
+        actual = quantity.is_converged()
+    assert list(actual) == expected
+
+
+def test_status_defines_the_steps_not_the_oszicar_sequences(raw_data):
+    # LCALCEPS and the ALGO = AllFast fallback restart N more often than once per ionic
+    # step, so the OSZICAR data holds more sequences than there are ionic steps
+    raw_elmin = two_ionic_steps(raw_data, status_of("converged"))
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    assert list(quantity[:].is_converged()) == [True]
+    assert quantity._number_steps("default") == 1
+
+
+def test_number_steps_without_dataset(raw_data):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    assert quantity._number_steps("default") == 2
+
+
+def without_ionic_steps(raw_data):
+    # VASP creates the dataset empty and adds one row per ionic step
+    return oszicar_placeholder(raw_data, raw.VaspData(np.zeros(0, dtype="S16")))
+
+
+@pytest.mark.parametrize("steps", [None, slice(None)])
+def test_is_converged_without_ionic_steps(raw_data, steps):
+    quantity = ElectronicMinimization.from_data(without_ionic_steps(raw_data))
+    if steps is not None:
+        quantity = quantity[steps]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        actual = quantity.is_converged()
+    assert actual.shape == (0,)
+
+
+@pytest.mark.parametrize("steps", [None, slice(None)])
+def test_is_converged_without_dataset_and_ionic_steps(raw_data, steps):
+    raw_elmin = dataclasses.replace(
+        raw_data.electronic_minimization(),
+        convergence_data=raw.VaspData(np.zeros((0, 7))),
+        status=raw.VaspData(None),
+    )
+    quantity = ElectronicMinimization.from_data(raw_elmin)
+    if steps is not None:
+        quantity = quantity[steps]
+    with pytest.warns(UserWarning, match="electronic_minimization_status"):
+        actual = quantity.is_converged()
+    assert actual.shape == (0,)
+
+
+def status_in_database(raw_elmin):
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    return (
+        database_data.elmin_status_final,
+        database_data.elmin_statuses,
+        database_data.elmin_status_counts,
+    )
+
+
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        (("converged",), ("converged", ["converged"], [1])),
+        (
+            ("converged", "nelm_reached", "converged", "stopped"),
+            ("stopped", ["converged", "nelm_reached", "stopped"], [2, 1, 1]),
+        ),
+        # every status is stored, also those of steps without electronic minimization
+        (
+            ("not_performed", "converged", "not_performed", "not_performed"),
+            ("not_performed", ["not_performed", "converged"], [3, 1]),
+        ),
+        (("no_iterations",), ("no_iterations", ["no_iterations"], [1])),
+    ],
+)
+def test_to_database_from_status(raw_data, status, expected):
+    raw_elmin = oszicar_placeholder(raw_data, status_of(*status))
+    actual = status_in_database(raw_elmin)
+    assert actual == expected
+    assert type(actual[0]) is str
+    assert all(type(name) is str for name in actual[1])
+    assert all(type(count) is int for count in actual[2])
+
+
+def test_to_database_without_ionic_steps(raw_data):
+    assert status_in_database(without_ionic_steps(raw_data)) == (None, [], [])
+
+
+def test_to_database_without_dataset(raw_data):
+    raw_elmin = two_ionic_steps(raw_data, raw.VaspData(None))
+    assert status_in_database(raw_elmin) == (None, None, None)
+    database_data = ElectronicMinimizationHandler.from_data(raw_elmin).to_database()
+    assert database_data.num_electronic_steps is not None
 
 
 def test_to_database(electronic_minimization, raw_data):
@@ -283,9 +448,9 @@ def test_to_database(electronic_minimization, raw_data):
             assert isinstance(
                 v, (int, type(None))
             ), f"{k} has unexpected type {type(v)}: {v}"
-        elif k.startswith("elmin_is_converged"):
+        elif k == "elmin_status_final":
             assert isinstance(
-                v, (bool, type(None))
+                v, (str, type(None))
             ), f"{k} has unexpected type {type(v)}: {v}"
 
 

@@ -206,7 +206,8 @@ def test_steps_follow_the_structure(calculation):
 def test_steps_of_the_electronic_minimization(raw_data):
     raw = raw_data.electronic_minimization()
     quantity = ElectronicMinimization.from_data(raw)
-    assert quantity._number_steps("default") == len(raw.is_elmin_converged)
+    # VASP writes one convergence flag per electronic minimization
+    assert quantity._number_steps("default") == len(raw.status)
 
 
 @pytest.mark.parametrize(
@@ -335,7 +336,9 @@ def test_default_steps_of_the_electronic_minimization(raw_data):
     first, last = (raw_data.electronic_minimization() for _ in range(2))
     joined = np.concatenate((first.convergence_data, last.convergence_data))
     raw = dataclasses.replace(
-        first, convergence_data=VaspData(joined), is_elmin_converged=[0, 0]
+        first,
+        convergence_data=VaspData(joined),
+        status=VaspData(np.array([b"converged", b"converged"])),
     )
     quantity = ElectronicMinimization.from_data(raw)
     kind = _step_selection(ElectronicMinimization)

@@ -21,9 +21,10 @@ def electronic_minimization():
     )
     convergence_data = raw.VaspData(convergence_data)
     label = raw.VaspData([b"N", b"E", b"dE", b"deps", b"ncg", b"rms", b"rms(c)"])
-    is_elmin_converged = [0]
+    # VASP writes one space-padded status string per ionic step
+    status = raw.VaspData(np.array([b"converged       "]))
     return raw.ElectronicMinimization(
         convergence_data=convergence_data,
         label=label,
-        is_elmin_converged=is_elmin_converged,
+        status=status,
     )
