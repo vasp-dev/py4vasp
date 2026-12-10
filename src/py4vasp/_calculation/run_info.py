@@ -165,7 +165,8 @@ class RunInfoHandler:
         if check.is_none(extension):
             return {}
         return {
-            name: dict(section.values) for name, section in extension.sections.items()
+            name: {key: _plain_json(value) for key, value in section.values.items()}
+            for name, section in extension.sections.items()
         }
 
     def __str__(self) -> str:
@@ -373,6 +374,17 @@ class RunInfoHandler:
         }
 
 
+def _plain_json(value):
+    "Convert numpy arrays and scalars to Python lists and scalars; NaN and Inf to None."
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [_plain_json(element) for element in value]
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    return value
+
+
 def _unwrap(data):
     return data[()] if isinstance(data, VaspData) else data
 
@@ -508,7 +520,11 @@ class RunInfo:
             ``"metadata/resources"``, and ``"metadata/performance"`` describe the
             executable, the resources, and the performance of the run with lower-case
             keys. Nested groups are flattened into keys like ``"functional_1/NAME"``.
-            The extensions are empty for files of VASP versions that do not record
+            The values of the extensions are plain JSON, so that
+            ``json.dumps(read()["extensions"])`` works: arrays become (nested) lists
+            of Python numbers, logicals, or strings, and values that are not finite
+            (NaN or ±Infinity, which VASP uses for some unset reals) become ``None``,
+            also inside lists. The extensions are empty for files of VASP versions that do not record
             the setup.
 
         Examples
