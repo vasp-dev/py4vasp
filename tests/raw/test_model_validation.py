@@ -1,7 +1,8 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import dataclasses
-from typing import List, Optional
+import json
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pytest
@@ -147,6 +148,62 @@ def test_scalar_where_sequence_expected_raises():
 def test_error_message_names_field():
     with pytest.raises(exception.DataMismatch, match="fermi_energy"):
         _coerce_field("bad", float, "fermi_energy")
+
+
+# --- Dict with JSON values -------------------------------------------------
+
+JSON_SECTIONS = Dict[str, Dict[str, Any]]
+
+
+def test_dict_keeps_plain_json():
+    value = {"ionic": {"IBRION": 2, "POTIM": 0.5, "LDAUL": [2, -1], "XC": "pbe"}}
+    value["ionic"]["LFOO"] = True
+    value["ionic"]["NONE"] = None
+    result = _coerce_field(value, JSON_SECTIONS, "extensions")
+    assert result == value
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (np.float64(1.5), 1.5),
+        (np.int32(3), 3),
+        (np.bool_(True), True),
+        (np.str_("PBE"), "PBE"),
+        (np.array([[1, 2], [3, 4]]), [[1, 2], [3, 4]]),
+        (np.array(["Sr", "O"]), ["Sr", "O"]),
+        (np.array(2.5), 2.5),
+        ((1, 2), [1, 2]),
+    ],
+)
+def test_dict_converts_numpy_to_plain_json(value, expected):
+    result = _coerce_field({"s": {"KEY": value}}, JSON_SECTIONS, "extensions")
+    actual = result["s"]["KEY"]
+    assert actual == expected
+    assert type(actual) is type(expected)
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [np.nan, np.inf, -np.inf, np.float64(np.nan), [1.0, np.nan], np.array([np.inf])],
+)
+def test_dict_rejects_values_that_are_not_finite(value):
+    with pytest.raises(exception.DataMismatch, match=r"extensions\['s'\]\['KEY'\]"):
+        _coerce_field({"s": {"KEY": value}}, JSON_SECTIONS, "extensions")
+
+
+@pytest.mark.parametrize("value", [object(), b"bytes", {1, 2}, 1j])
+def test_dict_rejects_values_that_are_not_json(value):
+    with pytest.raises(exception.DataMismatch, match="extensions"):
+        _coerce_field({"s": {"KEY": value}}, JSON_SECTIONS, "extensions")
+
+
+@pytest.mark.parametrize("value", [{1: {}}, {"s": {2: 1}}, ["s"], {"s": 1}])
+def test_dict_rejects_wrong_structure(value):
+    with pytest.raises(exception.DataMismatch, match="extensions"):
+        _coerce_field(value, JSON_SECTIONS, "extensions")
 
 
 # --- validation wired into model construction (__post_init__) --------------

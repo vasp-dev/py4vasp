@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
+import math
 import numbers
 import re
 import types
@@ -164,11 +165,15 @@ def _coerce_field(value, annotation, name):
     numpy scalars become ``float``/``int``/``bool``, ``np.ndarray`` becomes nested
     ``tuple``/``list``, so the stored model is JSON-serializable. Fixed-size ``Tuple``
     aliases enforce their length; ``List[...]`` allows a variable number of elements.
-    Raises :class:`exception.DataMismatch` (naming the field) on any mismatch.
+    ``Dict[...]`` checks its keys and values; ``Any`` takes any plain JSON value (lists
+    of numbers, logicals, or strings included) but no NaN or Infinity, which a JSON
+    column refuses. Raises :class:`exception.DataMismatch` (naming the field) on any mismatch.
     """
     inner, is_optional = _strip_optional(annotation)
     if isinstance(value, VaspData):
         value = None if value.is_none() else value._data
+    if inner is typing.Any:
+        return _coerce_json(value, name)
     if value is None:
         if is_optional:
             return None
@@ -178,6 +183,8 @@ def _coerce_field(value, annotation, name):
         return _coerce_sequence(value, typing.get_args(inner), name, fixed=True)
     if origin is list:
         return _coerce_sequence(value, typing.get_args(inner), name, fixed=False)
+    if origin is dict:
+        return _coerce_dict(value, typing.get_args(inner), name)
     if origin is None:
         return _coerce_scalar(value, inner, name)
     raise exception.DataMismatch(
@@ -208,6 +215,41 @@ def _coerce_sequence(value, args, name, *, fixed):
         _coerce_field(element, element_type, f"{name}[{index}]")
         for index, element in enumerate(elements)
     ]
+
+
+def _coerce_dict(value, args, name):
+    key_type, value_type = args
+    if not isinstance(value, dict):
+        raise exception.DataMismatch(
+            f"Field '{name}' expected a dict but got '{type(value).__name__}'."
+        )
+    return {
+        _coerce_field(key, key_type, f"{name} key {key!r}"): _coerce_field(
+            element, value_type, f"{name}[{key!r}]"
+        )
+        for key, element in value.items()
+    }
+
+
+def _coerce_json(value, name):
+    """Coerce a value of a JSON column; the database refuses NaN and Infinity."""
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [
+            _coerce_json(element, f"{name}[{index}]")
+            for index, element in enumerate(value)
+        ]
+    if isinstance(value, float) and not math.isfinite(value):
+        raise exception.DataMismatch(
+            f"Field '{name}' must be finite to be stored as JSON but got {value}."
+        )
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    raise exception.DataMismatch(
+        f"Field '{name}' cannot be stored as JSON because it is a "
+        f"'{type(value).__name__}'."
+    )
 
 
 def _coerce_scalar(value, target, name):
