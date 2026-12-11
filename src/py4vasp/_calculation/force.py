@@ -9,6 +9,7 @@ from py4vasp._calculation import slice_
 from py4vasp._calculation.dispatch import (
     DataSource,
     _dispatch,
+    count_steps,
     merge_default,
     merge_strings,
     merge_to_database,
@@ -98,7 +99,9 @@ POSITION                                       TOTAL-FORCE (eV/Angst)
 
     def to_view(self, supercell=None):
         """Visualize the forces showing arrows at the atoms."""
-        structure = StructureHandler.from_data(self._raw_force.structure)
+        structure = StructureHandler.from_data(
+            self._raw_force.structure, steps=self._steps
+        )
         viewer = structure.to_view(supercell)
         forces = self.force_rescale * slice_steps(
             np.array(self._raw_force.forces), self._steps, default_ndim=2
@@ -116,7 +119,7 @@ POSITION                                       TOTAL-FORCE (eV/Angst)
 
     def number_steps(self) -> int:
         """Return the number of forces in the trajectory."""
-        n = len(np.array(self._raw_force.forces))
+        n = count_steps(self._raw_force.forces, default_ndim=2)
         return len(range(n)[self._to_slice])
 
     @property

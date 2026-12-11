@@ -6,6 +6,7 @@ The description is built from plain JSON types, so it can be passed on to a brow
 it is. :func:`describe` documents its layout; :mod:`py4vasp._util.form` the types of
 the fields. Missing data never raises: the routine is then reported as unavailable.
 :func:`call` checks JSON arguments against the same description and calls the routine.
+:func:`combinable` lists the routines whose results add to the result of a routine.
 """
 
 import inspect
@@ -28,7 +29,7 @@ from py4vasp._util import database, docstring, form, slicing, tree
 # whenever routine_schema_fingerprint changes (tests/util/test_describe_version.py
 # enforces this); the version then reads "1.0+routine.1", "1.0+routine.2", ... Reset it
 # to 0 on every new py4vasp minor release and record the snapshot again.
-__ROUTINE_SCHEMA__ = 0
+__ROUTINE_SCHEMA__ = 1
 # Changes of meaning the fingerprint cannot see, e.g. a key that keeps its name and type
 # but holds something else, keyed by the first value of the counter above from which the
 # new meaning holds. Empty it together with resetting the counter on a minor release.
@@ -225,6 +226,46 @@ class Routine(TypedDict):
     groups: dict[str, Group]
 
 
+class Combination(TypedDict):
+    """A routine whose result adds to the result of another routine with ``+``.
+
+    Attributes
+    ----------
+    quantity : str
+        The name of the quantity, e.g. "force" or "phonon.mode".
+    method : str
+        The routine, e.g. "to_view".
+    source : str
+        The source to read from: the source of the other routine if this one reads a
+        source of that name with data, otherwise its first source with data.
+    steps : str | None
+        The steps to select, in the notation of the steps of :func:`call`: the steps of
+        the other routine if this one shows the same steps with them, otherwise "-1",
+        its last step. None if the routine has no steps.
+    arguments : dict
+        The arguments this routine shares with the other one by name, e.g. the
+        supercell or the cut plane, with their values in the other one. The selection
+        is not shared, and the routine takes its defaults for the arguments not given.
+    missing : list[str]
+        The required fields the shared arguments leave empty, named as :func:`call`
+        names them in ``field``: the argument, or the exclusive group, e.g. "cut" for
+        the cut plane. Ask the user for them before calling the routine.
+    current_steps : str | None
+        None if the result adds to the result of the other routine as it is. "-1" if
+        the two would show different steps, e.g. a range of a trajectory and a density,
+        which holds only the final structure. Then only their last steps combine, so
+        the other routine has to select its last step instead.
+    """
+
+    quantity: str
+    method: str
+    source: str
+    steps: str | None
+    arguments: dict
+    missing: list[str]
+    current_steps: str | None
+
+
 def routine_schema_version() -> str:
     """The version of the layout of the description of a routine.
 
@@ -239,16 +280,17 @@ def routine_schema_fingerprint() -> dict:
     """The layout of the description, which a committed snapshot pins to the version.
 
     The fingerprint records the keys and types of the typed dictionaries, the
-    parameters of :func:`call`, and the vocabularies a tool switches on: the kinds of
+    parameters of :func:`call` and :func:`combinable`, and the vocabularies a tool switches on: the kinds of
     types and axes with their keys, the keys of a token, and the operators of a
     selection. It records the layout, not the content, so a new routine or parameter
     does not change it. ``"changes"`` carries :data:`__ROUTINE_SEMANTIC_CHANGES__`.
     """
     layout = {
         typed_dict.__name__: _keys_and_types(typed_dict)
-        for typed_dict in (Field, Group, Return, Routine, Source)
+        for typed_dict in (Combination, Field, Group, Return, Routine, Source)
     }
     layout["call"] = _keys_and_types(call)
+    layout["combinable"] = _keys_and_types(combinable)
     layout["kind"] = _vocabulary(form.KINDS)
     layout["axis"] = _vocabulary(form.AXIS_KINDS)
     layout["token"] = [[key, ""] for key in sorted(form.TOKEN_KEYS)]
@@ -342,7 +384,7 @@ def describe(calculation, quantity: str, method: str) -> Routine:
 
 
 def _hints(routine):
-    """The annotations of the parameters of *routine*, resolved one by one.
+    """The annotations of *routine*, resolved one by one; "return" is its result.
 
     A parameter without an annotation, or with one that cannot be resolved, e.g.
     because it names an optional package that is not installed, takes anything.
@@ -351,8 +393,6 @@ def _hints(routine):
     annotations = getattr(function, "__annotations__", {})
     hints = {}
     for name, annotation in annotations.items():
-        if name == "return":
-            continue
         holder = lambda: None
         holder.__annotations__ = {name: annotation}
         try:
@@ -538,8 +578,8 @@ def call(
     description = describe(calculation, quantity, method)
     instance = _quantity_object(calculation, quantity)
     fields = {field["name"]: field for field in description["fields"]}
-    combined = _combine(source, selection, description["sources"], fields)
-    number_steps = _number_steps_of(source, description["sources"])
+    combined = _combine(source, selection, fields)
+    number_steps = _source_entry(source, description["sources"])["steps"]
     target = _index_steps(instance, description["steps"], steps, number_steps)
     hints = _hints(getattr(instance, _called_routine(instance, method)))
     kwargs = _arguments(arguments or {}, fields, description["groups"], hints)
@@ -555,17 +595,24 @@ def _invalid(field, message):
     return exception.IncorrectUsage(message, field=field)
 
 
-def _number_steps_of(source, sources):
+def _source_entry(source, sources):
+    "The source of this name or alias; without a name, the first one, the default."
     for entry in sources:
         if source is None or source in (entry["name"], *entry["aliases"]):
-            return entry["steps"]  # without a source, the first one is the default
-    return None
+            return entry
+    known = [name for entry in sources for name in (entry["name"], *entry["aliases"])]
+    message = f"The source '{source}' does not exist; use one of {known}."
+    raise _invalid("source", message)
 
 
 def _index_steps(instance, kind, steps, number_steps):
     if steps is None:
         return instance
-    name = type(instance).__name__
+    return instance[_checked_steps(type(instance).__name__, kind, steps, number_steps)]
+
+
+def _checked_steps(name, kind, steps, number_steps):
+    "Parse the *steps* of the quantity *name*, which must hold and take them."
     if kind is None:
         raise _invalid("steps", f"{name} has no steps to select from.")
     parsed = _parse_steps(steps)
@@ -585,7 +632,7 @@ def _index_steps(instance, kind, steps, number_steps):
                 "source holds, counted from 0."
             )
             raise _invalid("steps", message)
-    return instance[parsed]
+    return parsed
 
 
 def _parse_steps(steps):
@@ -641,7 +688,7 @@ def _convert(name, value, annotation):
         raise _invalid(name, f"The argument '{name}': {error}") from None
 
 
-def _combine(source, selection, sources, fields):
+def _combine(source, selection, fields):
     if source is None and not selection:
         if fields.get("selection", {}).get("required"):
             raise _invalid("selection", "The routine requires a selection.")
@@ -649,13 +696,175 @@ def _combine(source, selection, sources, fields):
     if "selection" not in fields:
         field = "source" if source is not None else "selection"
         raise _invalid(field, "The routine takes neither source nor selection.")
-    if source is not None:
-        known = [
-            name for entry in sources for name in (entry["name"], *entry["aliases"])
-        ]
-        if source not in known:
-            message = f"The source '{source}' does not exist; use one of {known}."
-            raise _invalid("source", message)
     if source is not None and selection:
         return f"{source}({selection})"
     return source if source is not None else selection
+
+
+# Graph + Graph refuses axes labeled differently, as line plots of different quantities
+# are, so only the graphs of a plane combine until py4vasp can reconcile the labels.
+_PLANE_GRAPHS = ("to_contour", "to_quiver", "to_stm")
+
+
+def combinable(
+    calculation,
+    quantity: str,
+    method: str,
+    *,
+    source: str | None = None,
+    steps: int | str | None = None,
+    arguments: dict | None = None,
+) -> list[Combination]:
+    """List the routines whose result adds to the result of *method* of *quantity*.
+
+    A view adds to a view, and a contour, quiver, or STM plot to another one of them,
+    also of the same quantity. Other graphs, the line plots, are not combined. The
+    routine itself and routines without data are left out; ``plot`` is offered as the
+    routine it calls. The settings both routines take are shared, as
+    :class:`Combination` describes.
+
+    Parameters
+    ----------
+    calculation : Calculation
+        The calculation whose quantities are combined.
+    quantity, method : str
+        The routine whose result the others add to, as for :func:`describe`.
+    source : str | None
+        The source it reads, a name or an alias; None for the default source.
+    steps : int | str | None
+        The steps it selects, as for :func:`call`; None for its default steps.
+    arguments : dict | None
+        The arguments it is called with, as for :func:`call`.
+
+    Returns
+    -------
+    list[Combination]
+        One entry per routine, in the order of the quantities.
+
+    Raises
+    ------
+    IncorrectUsage
+        If the quantity, the routine, or the source does not exist, or if the steps do
+        not fit the source, as for :func:`call`.
+    """
+    instance = _resolve_quantity(calculation, quantity)
+    current = _called_routine(instance, method)
+    description = describe(calculation, quantity, current)
+    shown = _source_entry(source, description["sources"])
+    if steps is None:
+        shown_steps = description["default_steps"]
+    else:
+        name = type(instance).__name__
+        _checked_steps(name, description["steps"], steps, shown["steps"])
+        shown_steps = str(steps)
+    frames = _frames(description["steps"], shown_steps, shown["steps"])
+    result = _combined_result(instance, current)
+    if result is None:
+        return []
+    descriptions = (
+        describe(calculation, name, routine)
+        for name, _ in _public_quantities()
+        for routine in _routines_with_result(
+            _quantity_object(calculation, name), result
+        )
+        if (name, routine) != (quantity, current)
+    )
+    return [
+        _combination(description, shown["name"], shown_steps, frames, arguments or {})
+        for description in descriptions
+        if description["available"]
+    ]
+
+
+def _combined_result(instance, routine):
+    "The type of the result of *routine* if it adds to results of the same type."
+    result = _hints(getattr(instance, routine)).get("return")
+    if result == view.View or (result == graph.Graph and routine in _PLANE_GRAPHS):
+        return result
+    return None
+
+
+def _routines_with_result(instance, result):
+    cls = type(instance)
+    public = (name for name in dir(cls) if not name.startswith("_"))
+    functions = (
+        name for name in public if inspect.isfunction(inspect.getattr_static(cls, name))
+    )
+    routines = {_called_routine(instance, name) for name in functions}
+    return sorted(
+        routine for routine in routines if _combined_result(instance, routine) == result
+    )
+
+
+def _combination(description, source, steps, frames, arguments):
+    fields = {field["name"] for field in description["fields"]} - {"selection"}
+    with_data = [
+        entry["name"] for entry in description["sources"] if entry["available"]
+    ]
+    own_source = source if source in with_data else with_data[0]
+    number_steps = _source_entry(own_source, description["sources"])["steps"]
+    own_steps, current_steps = _combined_steps(description, number_steps, steps, frames)
+    shared = {name: value for name, value in arguments.items() if name in fields}
+    return {
+        "quantity": description["quantity"],
+        "method": description["method"],
+        "source": own_source,
+        "steps": own_steps,
+        "arguments": shared,
+        "missing": _missing(description, shared),
+        "current_steps": current_steps,
+    }
+
+
+# a routine without steps shows the final structure, the last step
+_LAST_STEP = (-1,)
+
+
+def _combined_steps(description, number_steps, steps, frames):
+    """The steps the routine selects, and those the current routine switches to.
+
+    The routine takes the *steps* of the current routine if it has steps. If the two
+    then show different steps, both select their last step.
+    """
+    kind = description["steps"]
+    if kind is None:
+        own = None
+    else:
+        own = steps if steps is not None else description["default_steps"]
+    if frames is not None and _frames(kind, own, number_steps) == frames:
+        return own, None
+    own = "-1" if kind is not None else None
+    return own, None if frames == _LAST_STEP else "-1"
+
+
+def _frames(kind, steps, number_steps):
+    """The steps a routine shows, counted back from the last one, which is -1.
+
+    None if the routine cannot select *steps* or the number of steps is unknown.
+    """
+    if kind is None:
+        return _LAST_STEP
+    parsed = _parse_steps(steps)
+    if number_steps is None or (kind == "single" and isinstance(parsed, slice)):
+        return None
+    try:
+        selected = range(-number_steps, 0)[parsed]
+    except IndexError:
+        return None  # the step does not exist in the source
+    return (selected,) if isinstance(selected, int) else tuple(selected) or None
+
+
+def _missing(description, arguments):
+    "The required fields and exclusive groups that *arguments* leave empty."
+    fields = [
+        field["name"]
+        for field in description["fields"]
+        if field["required"] and field["name"] not in arguments
+    ]
+    groups = [
+        name
+        for name, group in description["groups"].items()
+        if group["required"]
+        and all(arguments.get(member) is None for member in group["fields"])
+    ]
+    return fields + groups

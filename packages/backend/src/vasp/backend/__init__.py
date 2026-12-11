@@ -16,7 +16,8 @@ consumer only ever has to catch py4vasp's own exception hierarchy.
 The two data containers, :class:`CalculationMetaData` and :class:`DatabaseData`, are
 re-exported unchanged; their fields are documented on the py4vasp dataclasses. So are
 the typed dictionaries :class:`Routine`, :class:`Source`, :class:`Field`,
-:class:`Group`, and :class:`Return` that describe the result of :func:`inspect`.
+:class:`Group`, and :class:`Return` that describe the result of :func:`inspect`, and
+:class:`Combination` that describes the result of :func:`combinable`.
 
 Nothing here is part of py4vasp's public API and none of it appears in the py4vasp
 documentation. The distribution is released in lockstep with py4vasp and pins
@@ -35,12 +36,13 @@ from py4vasp._raw.data import _DatabaseData as DatabaseData
 from py4vasp._util import database as _database
 from py4vasp._util import describe as _describe
 from py4vasp._util import tree as _tree
-from py4vasp._util.describe import Field, Group, Return, Routine, Source
+from py4vasp._util.describe import Combination, Field, Group, Return, Routine, Source
 
 __version__ = "1.0.0b2"
 
 __all__ = [
     "CalculationMetaData",
+    "Combination",
     "DatabaseData",
     "Field",
     "Group",
@@ -49,6 +51,7 @@ __all__ = [
     "Source",
     "all_database_keys",
     "call",
+    "combinable",
     "combine_database_dicts",
     "inspect",
     "parse_schema_version",
@@ -456,6 +459,112 @@ def call(
         source=source,
         steps=steps,
         selection=selection,
+        arguments=arguments,
+    )
+
+
+def combinable(
+    calculation,
+    quantity: str,
+    method: str,
+    *,
+    source: str | None = None,
+    steps: int | str | None = None,
+    arguments: dict | None = None,
+) -> List[Combination]:
+    """List the routines whose result adds to the result of a routine with ``+``.
+
+    A tool offers them to a user who wants to show more along with the routine on
+    screen. No routine is called: the types of the results and the descriptions
+    :func:`inspect` returns decide, which read only whether the data exists and how
+    many steps it holds. A view adds to a view, and a contour, quiver, or STM plot
+    to another one of them, also of the same quantity. Line plots are not combined,
+    because py4vasp refuses to combine graphs whose axes are labeled differently.
+
+    A routine that combines shares the settings of the routine on screen that it also
+    takes: the source of the same name, the steps, and the arguments of the same name,
+    e.g. the supercell or the cut plane. :class:`Combination` documents each entry.
+    Where the two would show different steps, e.g. a range of a trajectory and a
+    density, which holds only the final structure, they combine at their last step.
+    The entry then says so in ``current_steps``.
+
+    The check does not compare data. Two sources can hold different structures, e.g.
+    the structure of an exciton calculation, and an argument only the routine on screen
+    takes can change its structure, e.g. ``ion_types``. Adding the results then raises
+    :class:`~py4vasp.exception.IncorrectUsage`.
+
+    Parameters
+    ----------
+    calculation : Calculation
+        The calculation whose quantities are combined.
+    quantity : str
+        The quantity on screen, e.g. ``"structure"``.
+    method : str
+        The routine on screen, e.g. ``"to_view"``.
+    source, steps, arguments
+        The source, the steps, and the arguments the routine on screen was called
+        with, as for :func:`call`.
+
+    Returns
+    -------
+    list[Combination]
+        One entry per routine that combines, in the order of the quantities. Call it
+        with :func:`call` and add its result to the result of the routine on screen.
+
+    Raises
+    ------
+    IncorrectUsage
+        If the quantity, the routine, or the source does not exist, or if the steps do
+        not fit the source. The error names the field in its attribute ``field``.
+
+    Examples
+    --------
+    >>> from py4vasp import demo
+    >>> from vasp import backend
+    >>> calculation = demo.calculation(path)
+    >>> arguments = {"supercell": 2}
+    >>> combinations = backend.combinable(
+    ...     calculation, "structure", "to_view", steps="2:8", arguments=arguments
+    ... )
+    >>> force = next(entry for entry in combinations if entry["quantity"] == "force")
+    >>> force["method"], force["steps"], force["arguments"], force["current_steps"]
+    ('to_view', '2:8', {'supercell': 2}, None)
+
+    Call the routine and add its result to the view on screen:
+
+    >>> view = backend.call(
+    ...     calculation, "structure", "to_view", steps="2:8", arguments=arguments
+    ... )
+    >>> forces = backend.call(
+    ...     calculation,
+    ...     force["quantity"],
+    ...     force["method"],
+    ...     source=force["source"],
+    ...     steps=force["steps"],
+    ...     arguments=force["arguments"],
+    ... )
+    >>> len((view + forces).positions)
+    6
+
+    The density holds only the final structure, so the view on screen has to switch
+    to its last step first:
+
+    >>> density = next(entry for entry in combinations if entry["quantity"] == "density")
+    >>> density["steps"], density["current_steps"]
+    (None, '-1')
+
+    A contour plot next to an STM image still needs its cut plane:
+
+    >>> plots = backend.combinable(calculation, "partial_density", "to_stm")
+    >>> [entry["missing"] for entry in plots if entry["quantity"] == "density"]
+    [['cut']]
+    """
+    return _describe.combinable(
+        calculation,
+        quantity,
+        method,
+        source=source,
+        steps=steps,
         arguments=arguments,
     )
 

@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import dataclasses
 import types
 
 import numpy as np
@@ -53,7 +54,7 @@ def test_read_default_selection(Sr2TiO4, method, Assert):
 
 @pytest.mark.parametrize("supercell", [None, 2, (3, 2, 1)])
 def test_plot(forces, steps, supercell, Assert):
-    structure_view = forces.ref.structure.plot(supercell)
+    structure_view = forces.ref.structure[steps].plot(supercell)
     plot_method = forces[steps].plot if steps != -1 else forces.plot
     view = plot_method(supercell) if supercell else plot_method()
     Assert.same_structure_view(view, structure_view)
@@ -166,3 +167,14 @@ def test_selections(Sr2TiO4):
 def test_factory_methods(raw_data, check_factory_methods):
     data = raw_data.force("Fe3O4")
     check_factory_methods(Force, data, skip_methods=["selections"])
+
+
+def test_number_steps(Sr2TiO4, steps):
+    expected = Sr2TiO4.ref.structure[steps].number_steps()
+    assert Sr2TiO4[steps].number_steps() == expected
+
+
+def test_single_step_without_step_dimension(raw_data):
+    raw_force = raw_data.force("Sr2TiO4")
+    single_step = dataclasses.replace(raw_force, forces=raw_force.forces[-1])
+    assert Force.from_data(single_step)[:].number_steps() == 1
