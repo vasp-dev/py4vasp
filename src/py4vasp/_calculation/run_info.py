@@ -2,6 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 from contextlib import contextmanager
 
+import h5py
 import numpy as np
 
 from py4vasp import raw
@@ -165,7 +166,8 @@ class RunInfoHandler:
         if check.is_none(extension):
             return {}
         return {
-            name: dict(section.values) for name, section in extension.sections.items()
+            name: {key: _plain_json(value) for key, value in section.values.items()}
+            for name, section in extension.sections.items()
         }
 
     def __str__(self) -> str:
@@ -373,6 +375,28 @@ class RunInfoHandler:
         }
 
 
+def _plain_json(value):
+    """Convert a value of the extensions to plain JSON. The conversion is total, so
+    that a database can always ingest the result: arrays become lists, numpy scalars
+    Python scalars, bytes strings, complex numbers [real, imaginary], NaN, Infinity,
+    and empty datasets None, and any other type its string representation."""
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [_plain_json(element) for element in value]
+    if isinstance(value, complex):
+        return [_plain_json(value.real), _plain_json(value.imag)]
+    if isinstance(value, float):
+        return value if np.isfinite(value) else None
+    if isinstance(value, bytes):
+        return convert.fortran_text_to_string(value)
+    if value is None or isinstance(value, (str, int)):  # bool is a subclass of int
+        return value
+    if isinstance(value, h5py.Empty):
+        return None
+    return str(value)
+
+
 def _unwrap(data):
     return data[()] if isinstance(data, VaspData) else data
 
@@ -486,10 +510,12 @@ class RunInfo:
 
         A key that is exactly an INCAR tag is spelled like the tag in upper case,
         e.g. ``"SIGMA"``; every other key is lower case, e.g. ``"nkpts"``, which VASP
-        takes from the KPOINTS file. A setting VASP did not write is None; in
+        takes from the KPOINTS file. A core setting VASP did not write is None; in
         particular, for files of VASP versions that do not record the setup, the core
         settings, ``"exit_status"``, the error messages, the resources, and the build
-        are None. Serial builds write no resources.
+        are None. Serial builds write no resources. The extensions contain only what
+        VASP wrote, so a tag VASP did not write is missing from its section rather
+        than None, e.g., ``read()["extensions"]["ldau"].get("LDAUU")``.
 
         Parameters
         ----------
@@ -508,8 +534,13 @@ class RunInfo:
             ``"metadata/resources"``, and ``"metadata/performance"`` describe the
             executable, the resources, and the performance of the run with lower-case
             keys. Nested groups are flattened into keys like ``"functional_1/NAME"``.
-            The extensions are empty for files of VASP versions that do not record
-            the setup.
+            The values of the extensions are plain JSON, so that
+            ``json.dumps(read()["extensions"])`` works: arrays become (nested) lists
+            of Python numbers, logicals, or strings, complex numbers become
+            ``[real, imaginary]``, and values that are not finite (NaN or ±Infinity,
+            which VASP uses for some unset reals) or empty become ``None``, also
+            inside lists. The extensions are empty for files of VASP versions that do
+            not record the setup.
 
         Examples
         --------

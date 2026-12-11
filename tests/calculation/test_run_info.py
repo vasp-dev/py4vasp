@@ -3,6 +3,7 @@
 import json
 import types
 
+import h5py
 import numpy as np
 import pytest
 
@@ -294,6 +295,61 @@ def test_unknown_section_appears(raw_data):
     )
     actual = RunInfo.from_data(raw_run_info).read()["extensions"]
     assert actual["brand_new"] == {"LFOO": True, "functional_1/NAME": "PBE"}
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (np.nan, None),
+        (np.inf, None),
+        (-np.inf, None),
+        (np.float64(np.nan), None),
+        (np.float64(1.5), 1.5),
+        (np.int32(3), 3),
+        (np.bool_(True), True),
+        (np.array([1.0, np.nan, -np.inf]), [1.0, None, None]),
+        (np.array([True, False]), [True, False]),
+        (np.array(["Sr", "Ti", "O"]), ["Sr", "Ti", "O"]),
+        (np.array([[1, 2], [3, 4]], dtype=np.int32), [[1, 2], [3, 4]]),
+        (np.array([[0.5, np.nan]]), [[0.5, None]]),
+        (np.array(2.5), 2.5),
+        (np.array(np.inf), None),
+        (np.array("PBE"), "PBE"),
+        (np.zeros(0), []),
+        (1.25, 1.25),
+        ("PBE", "PBE"),
+        (b"PE  ", "PE"),
+        (np.bytes_("PE  "), "PE"),
+        (h5py.Empty("S1"), None),
+        (1 + 2j, [1.0, 2.0]),
+        (np.complex128(complex(np.nan, 1)), [None, 1.0]),
+        (np.array([1j, 2]), [[0.0, 1.0], [2.0, 0.0]]),
+        (np.array((3, b"ab"), dtype=[("x", "i4"), ("y", "S2")]), [3, "ab"]),
+        (object(), str),
+    ],
+)
+def test_extensions_are_plain_json(raw_data, value, expected):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.extension.sections["brand_new"] = raw.SetupSection(
+        values={"KEY": value}
+    )
+    actual = RunInfo.from_data(raw_run_info).read()["extensions"]["brand_new"]["KEY"]
+    if expected is str:  # unknown types fall back to their string representation
+        assert actual == str(value)
+    else:
+        assert actual == expected
+    assert _is_plain_json(actual)
+    json.dumps(actual, allow_nan=False)
+
+
+def _is_plain_json(value):
+    if isinstance(value, list):
+        return all(_is_plain_json(element) for element in value)
+    return value is None or type(value) in (str, int, float, bool)
+
+
+def test_demo_extensions_serialize_to_json(run_info):
+    json.dumps(run_info.read()["extensions"], allow_nan=False)
 
 
 @pytest.mark.parametrize("missing_extension", [None, raw.VaspData(None)])
