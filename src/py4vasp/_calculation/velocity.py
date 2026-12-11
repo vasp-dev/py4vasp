@@ -102,7 +102,9 @@ class VelocityHandler:
 
     def to_view(self, supercell=None):
         """Plot the velocities as vectors in the structure."""
-        structure = StructureHandler.from_data(self._raw_velocity.structure)
+        structure = StructureHandler.from_data(
+            self._raw_velocity.structure, steps=self._steps
+        )
         viewer = structure.to_view(supercell)
         velocities = self.velocity_rescale * self.to_numpy()
         if velocities.ndim == 2:

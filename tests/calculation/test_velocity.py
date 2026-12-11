@@ -45,7 +45,7 @@ def test_read(velocities, steps, Assert):
 
 @pytest.mark.parametrize("supercell", [None, 2, (3, 2, 1)])
 def test_plot(velocities, steps, supercell, Assert):
-    structure_view = velocities.ref.structure.plot(supercell)
+    structure_view = velocities.ref.structure[steps].plot(supercell)
     plot_method = velocities.plot if steps == -1 else velocities[steps].plot
     view = plot_method(supercell) if supercell else plot_method()
     Assert.same_structure_view(view, structure_view)

@@ -53,7 +53,7 @@ def test_read_default_selection(Sr2TiO4, method, Assert):
 
 @pytest.mark.parametrize("supercell", [None, 2, (3, 2, 1)])
 def test_plot(forces, steps, supercell, Assert):
-    structure_view = forces.ref.structure.plot(supercell)
+    structure_view = forces.ref.structure[steps].plot(supercell)
     plot_method = forces[steps].plot if steps != -1 else forces.plot
     view = plot_method(supercell) if supercell else plot_method()
     Assert.same_structure_view(view, structure_view)
