@@ -13,6 +13,8 @@ stored under `input/incar`. Left open:
 - **Types without a run.** The source `"file"` returns every value as a string, because
   VASP decides the type only when a routine reads the tag. Typing them needs a table of
   the type of every tag; `/setup` of any vaspout.h5 holds one for the tags VASP knows.
+  The same table would let `read("file")` warn about a misspelled tag before the run,
+  which a user checking an INCAR expects (found by the user simulation).
 - **Corners ported from the Fortran but not tested** (VASP's unit tests do not cover
   them either, so check against a real run first):
   - a tab around a key makes the key invalid, and a tab before a number fails VASP's
