@@ -374,7 +374,9 @@ class Kpoint:
         Returns
         -------
         -
-            The number of points used to sample the Brillouin zone.
+            The number of points VASP computed, which is NKPTS of VASP for the default
+            k points. For an automatic grid these are the points in the irreducible
+            part of the Brillouin zone; in line mode, the points along all lines.
 
         Examples
         --------
