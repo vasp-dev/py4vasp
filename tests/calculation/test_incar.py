@@ -6,7 +6,7 @@ import warnings
 import numpy as np
 import pytest
 
-from py4vasp import raw
+from py4vasp import exception, raw
 from py4vasp._calculation.incar import Incar
 
 
@@ -84,6 +84,30 @@ def test_read_ignores_tags_vasp_wrote_but_the_user_did_not():
     assert actual == {"ISMEAR": 0}
 
 
+def test_read_finds_tags_vasp_stored_in_lowercase():
+    # some parts of VASP store the tags they read in lowercase, e.g., electron phonon
+    content = "ELPH_RUN = T\nELPH { MODE = 1 }\nISMEAR = 0"
+    tags = {"elph_run": True, "elph": {"mode": 1}, "ISMEAR": 0, "ismear": 0}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        actual = Incar.from_data(raw.INCAR(content, tags)).read()
+    assert actual == {"ELPH_RUN": True, "ELPH": {"MODE": 1}, "ISMEAR": 0}
+
+
+def test_read_without_content_uses_uppercase_tags():
+    tags = {"ISMEAR": 0, "ismear": 1, "elph_run": True}
+    actual = Incar.from_data(raw.INCAR(content=None, tags=tags)).read()
+    assert actual == {"ISMEAR": 0, "ELPH_RUN": True}
+
+
+def test_read_without_stored_incar_raises():
+    incar = Incar.from_data(raw.INCAR(content=None))
+    with pytest.raises(exception.NoData):
+        incar.read()
+    with pytest.raises(exception.NoData):
+        incar.print()
+
+
 def test_read_file_keeps_strings():
     raw_incar = raw.INCAR(content="ENCUT = 520\nLWAVE = F")
     with warnings.catch_warnings():
@@ -94,7 +118,7 @@ def test_read_file_keeps_strings():
 
 def test_read_without_content_returns_the_tags_vasp_read():
     tags = {"ENCUT": 520.0, "MAGMOM": np.array([1.0, -1.0])}
-    actual = Incar.from_data(raw.INCAR(content="", tags=tags)).read()
+    actual = Incar.from_data(raw.INCAR(content=None, tags=tags)).read()
     assert actual == {"ENCUT": 520.0, "MAGMOM": [1.0, -1.0]}
 
 

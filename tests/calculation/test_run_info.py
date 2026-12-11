@@ -428,7 +428,9 @@ def test_read_does_not_contain_incar(raw_data):
     assert "incar" not in RunInfo.from_data(raw_data.run_info("Sr2TiO4")).read()
 
 
-@pytest.mark.parametrize("missing_incar", [None, raw.VaspData(None)])
+@pytest.mark.parametrize(
+    "missing_incar", [None, raw.VaspData(None), raw.INCAR(content=None)]
+)
 def test_to_database_without_incar_is_empty(raw_data, missing_incar):
     raw_run_info = raw_data.run_info("Sr2TiO4")
     raw_run_info.incar = missing_incar

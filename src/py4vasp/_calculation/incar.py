@@ -2,7 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import warnings
 
-from py4vasp import raw
+from py4vasp import exception, raw
 from py4vasp._calculation.dispatch import (
     DataSource,
     merge_default,
@@ -24,8 +24,10 @@ class IncarHandler:
 
     def to_dict(self) -> dict:
         """Combine the tags the user wrote with the types VASP read them as."""
-        typed_tags = self._raw_incar.tags
-        if not self._raw_incar.content:  # older VASP versions store only the tags
+        typed_tags = _uppercase_tags(self._raw_incar.tags)
+        if self._raw_incar.content is None:  # older VASP versions store only the tags
+            if not typed_tags:
+                raise exception.NoData(_NOT_STORED)
             return _plain_json_tags(typed_tags)
         unused_tags = []
         written_tags = parse.INCAR(self._raw_incar.content)
@@ -38,7 +40,25 @@ written. Please check their spelling and whether they apply to this calculation.
         return result
 
     def __str__(self) -> str:
+        if self._raw_incar.content is None:
+            raise exception.NoData(_NOT_STORED)
         return self._raw_incar.content
+
+
+_NOT_STORED = """\
+VASP did not store the INCAR file in this calculation. If the INCAR file is still in \
+the directory of the calculation, you can read it with the selection "file"."""
+
+
+def _uppercase_tags(tags):
+    "Some parts of VASP store the tags they read in lowercase; uppercase ones win."
+    result = {}
+    for key, value in tags.items():
+        name = key.upper()
+        if name in result and key != name:
+            continue
+        result[name] = _uppercase_tags(value) if isinstance(value, dict) else value
+    return result
 
 
 def _merge_tags(written_tags, typed_tags, prefix, unused_tags):
@@ -122,14 +142,17 @@ class Incar:
 
         A tag VASP did not read keeps the string you wrote and py4vasp warns about
         it, because a misspelled tag is silently ignored by VASP. An INCAR file that
-        VASP did not run yet (selection "file") has only strings.
+        VASP did not run yet (selection "file") has only strings, and py4vasp cannot
+        tell a misspelled tag in it apart, because only VASP knows its tags.
 
         Parameters
         ----------
         selection : str | None
             Select the source of the INCAR. By default py4vasp reads the INCAR stored
             in the vaspout.h5 file; select "file" to read the INCAR file in the
-            directory of the calculation instead.
+            directory of the calculation instead. To read a file with another name,
+            create the calculation from that file, e.g.,
+            ``Calculation.from_file("run/INCAR.hse").incar.read("file")``.
 
         Returns
         -------

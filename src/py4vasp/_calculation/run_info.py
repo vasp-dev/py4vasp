@@ -269,7 +269,10 @@ class RunInfoHandler:
         incar = getattr(self._raw_run_info, "incar", None)
         if check.is_none(incar):
             return {}
-        return IncarHandler.from_data(incar).to_dict()
+        try:
+            return IncarHandler.from_data(incar).to_dict()
+        except exception.NoData:  # the file stores no INCAR
+            return {}
 
     def _dict_additional_collection(self) -> dict:
         return {
