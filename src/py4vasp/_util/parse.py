@@ -364,7 +364,9 @@ file is part of that line."""
 
     def _add_tag(self, line):
         if "" in line.key.split(_INCAR_SEPARATOR):  # VASP stores it, but cannot read it
-            message = f"Tag {line.key!r} is ignored, because a part of its name is empty."
+            message = (
+                f"Tag {line.key!r} is ignored, because a part of its name is empty."
+            )
             self.errors.append(f"In line {line.line_number}: {message}")
             return
         conflict = self._conflicting_key(line.key)
