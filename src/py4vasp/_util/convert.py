@@ -32,6 +32,7 @@ def to_plain_json(value):
         return None
     return str(value)
 
+
 # Conversion factors for an energy in eV, the unit every py4vasp quantity reports. VASP
 # reports a vibrational frequency in THz and spectroscopy uses cm-1, so a plot or a
 # printed table converts at the point where it labels the number. These are the values

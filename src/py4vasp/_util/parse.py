@@ -310,7 +310,9 @@ def INCAR(incar_string):
     parser = _IncarParser()
     tags = parser.parse(incar_string)
     if parser.errors:
-        message = "Found issues when parsing the INCAR file:\n" + "\n".join(parser.errors)
+        message = "Found issues when parsing the INCAR file:\n" + "\n".join(
+            parser.errors
+        )
         warnings.warn(message, UserWarning, stacklevel=2)
     return tags
 
@@ -353,7 +355,9 @@ class _IncarParser:
         if conflict is not None:
             reason = "it is" if conflict == line.key else f"{conflict} is"
             message = f"Tag {line.key} is ignored, because {reason} already set in line"
-            message = f"In line {line.line_number}: {message} {self._line_numbers[conflict]}."
+            message = (
+                f"In line {line.line_number}: {message} {self._line_numbers[conflict]}."
+            )
             self.errors.append(message)
             return
         self._line_numbers[line.key] = line.line_number
@@ -532,7 +536,9 @@ def _remove_escape_characters(text):
 def _should_remove_escape_character(text):
     "The next character is special, or only spaces separate the \\ from a line break."
     positions = [text.find(char) for char in _INCAR_ESCAPABLE]
-    next_special = min((position for position in positions if position >= 0), default=-1)
+    next_special = min(
+        (position for position in positions if position >= 0), default=-1
+    )
     if next_special == text.find("\n"):
         first_non_space = len(text) - len(text.lstrip(" ")) if text.strip(" ") else -1
         return next_special == first_non_space
