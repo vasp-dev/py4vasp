@@ -242,12 +242,17 @@ class Combination(TypedDict):
         The arguments this routine shares with the other one by name, e.g. the
         supercell or the cut plane, with their values in the other one. The selection
         is not shared, and the routine takes its defaults for the arguments not given.
+    missing : list[str]
+        The required fields the shared arguments leave empty, named as :func:`call`
+        names them in ``field``: the argument, or the exclusive group, e.g. "cut" for
+        the cut plane. Ask the user for them before calling the routine.
     """
 
     quantity: str
     method: str
     source: str
     arguments: dict
+    missing: list[str]
 
 
 def routine_schema_version() -> str:
@@ -769,11 +774,27 @@ def _combination(description, source, arguments):
     with_data = [
         entry["name"] for entry in description["sources"] if entry["available"]
     ]
+    shared = {name: value for name, value in arguments.items() if name in fields}
     return {
         "quantity": description["quantity"],
         "method": description["method"],
         "source": source if source in with_data else with_data[0],
-        "arguments": {
-            name: value for name, value in arguments.items() if name in fields
-        },
+        "arguments": shared,
+        "missing": _missing(description, shared),
     }
+
+
+def _missing(description, arguments):
+    "The required fields and exclusive groups that *arguments* leave empty."
+    fields = [
+        field["name"]
+        for field in description["fields"]
+        if field["required"] and field["name"] not in arguments
+    ]
+    groups = [
+        name
+        for name, group in description["groups"].items()
+        if group["required"]
+        and all(arguments.get(member) is None for member in group["fields"])
+    ]
+    return fields + groups

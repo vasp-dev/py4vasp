@@ -3,7 +3,7 @@
 import pytest
 
 from py4vasp import demo, exception
-from py4vasp._util.describe import Combination, combinable
+from py4vasp._util.describe import Combination, _missing, combinable
 
 
 @pytest.fixture(scope="module")
@@ -123,3 +123,25 @@ def test_unknown_source(calculation):
     with pytest.raises(exception.IncorrectUsage, match="kpoints_opt") as error:
         combinable(calculation, "density", "to_contour", source="kpoints_opt")
     assert error.value.field == "source"
+
+
+def test_fields_the_shared_arguments_leave_empty_are_missing(calculation):
+    actual = by_routine(combinable(calculation, "partial_density", "to_stm"))
+    assert actual["density", "to_contour"]["missing"] == ["cut"]
+
+
+def test_shared_arguments_fill_the_fields(calculation):
+    arguments = {"c": 0.5}
+    for entry in combinable(calculation, "density", "to_contour", arguments=arguments):
+        assert entry["missing"] == []
+
+
+def test_required_argument_is_missing_by_its_name():
+    fields = [
+        {"name": "laser", "required": True},
+        {"name": "width", "required": False},
+        {"name": "selection", "required": True},
+    ]
+    description = {"fields": fields, "groups": {}}
+    assert _missing(description, {}) == ["laser", "selection"]
+    assert _missing(description, {"laser": 2.0}) == ["selection"]
