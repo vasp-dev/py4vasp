@@ -29,6 +29,7 @@ from py4vasp._calculation.dispatch import (
     _result_has_data,
     _substitute_remaining_selection,
     check_single_step,
+    count_steps,
     data_available,
     merge_default,
     merge_graphs,
@@ -908,6 +909,20 @@ class TestSliceSteps:
             slice_steps(data, steps=7, default_ndim=2)
         assert "7" in str(error.value)
         assert "3" in str(error.value)
+
+
+class TestCountSteps:
+    def test_length_of_the_step_dimension(self):
+        # VaspData reads from the file when it is converted, so only its shape may be
+        # used to count the steps of a history
+        data = _SpyData(np.arange(12).reshape(3, 2, 2))
+        assert count_steps(data, default_ndim=2) == 3
+        assert not data.converted
+
+    def test_no_step_dimension_holds_a_single_step(self):
+        data = _SpyData(np.arange(6).reshape(2, 3))
+        assert count_steps(data, default_ndim=2) == 1
+        assert not data.converted
 
 
 class TestCheckSingleStep:

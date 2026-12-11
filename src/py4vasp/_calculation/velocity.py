@@ -9,6 +9,7 @@ from py4vasp._calculation import slice_
 from py4vasp._calculation.dispatch import (
     DataSource,
     _dispatch,
+    count_steps,
     merge_default,
     merge_strings,
     merge_to_database,
@@ -120,7 +121,7 @@ class VelocityHandler:
 
     def number_steps(self) -> int:
         """Return the number of velocities in the trajectory."""
-        n = len(np.array(self._raw_velocity.velocities))
+        n = count_steps(self._raw_velocity.velocities, default_ndim=2)
         return len(range(n)[self._to_slice])
 
     @property

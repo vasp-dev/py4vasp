@@ -9,6 +9,7 @@ from py4vasp._calculation import slice_
 from py4vasp._calculation.dispatch import (
     DataSource,
     _dispatch,
+    count_steps,
     is_available_raw,
     merge_default,
     merge_strings,
@@ -138,7 +139,7 @@ class LocalMomentHandler:
         return result
 
     def number_steps(self) -> int:
-        n = len(np.array(self._raw_local_moment.spin_moments))
+        n = count_steps(self._raw_local_moment.spin_moments, default_ndim=3)
         return len(range(n)[self._to_slice])
 
     @property
