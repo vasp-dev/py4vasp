@@ -338,8 +338,8 @@ class _IncarParser:
         self._line_numbers = {}
 
     def parse(self, text):
-        if not _find_unescaped(text, "="):
-            return self.tags
+        # VASP does not parse a file without any =, which gives no tags either; the
+        # lines are parsed anyway to report them
         line = _IncarLine()
         for string, line_number in _incar_lines(text):
             line = _IncarLine.from_string(string, line_number, line)
@@ -348,9 +348,25 @@ class _IncarParser:
                 self._add_tag(line)
         if line.group != _INCAR_SEPARATOR:
             self.errors.append(f"Group {line.group} never closed.")
+        self._check_quotes_closed(text)
         return self.tags
 
+    def _check_quotes_closed(self, text):
+        "VASP silently reads everything after an unclosed quotation mark as one line."
+        position = _unclosed_quote(text)
+        if position is None:
+            return
+        line_breaks = _find_unescaped(text[:position], newline=True, special=False)
+        message = f"""\
+The quotation mark in line {len(line_breaks) + 1} is never closed, so the rest of the \
+file is part of that line."""
+        self.errors.append(message)
+
     def _add_tag(self, line):
+        if "" in line.key.split(_INCAR_SEPARATOR):  # VASP stores it, but cannot read it
+            message = f"Tag {line.key!r} is ignored, because a part of its name is empty."
+            self.errors.append(f"In line {line.line_number}: {message}")
+            return
         conflict = self._conflicting_key(line.key)
         if conflict is not None:
             reason = "it is" if conflict == line.key else f"{conflict} is"
@@ -543,6 +559,17 @@ def _should_remove_escape_character(text):
         first_non_space = len(text) - len(text.lstrip(" ")) if text.strip(" ") else -1
         return next_special == first_non_space
     return next_special == 0
+
+
+def _unclosed_quote(text):
+    "The position of a quotation mark that opens a value which is never closed."
+    opening = None
+    active_escape = False
+    for position, char in enumerate(text):
+        if char == _INCAR_QUOTE and not active_escape:
+            opening = position if opening is None else None
+        active_escape = char == _INCAR_ESCAPE and not active_escape
+    return opening
 
 
 def _find_unescaped(text, search="", newline=False, special=True):

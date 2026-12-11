@@ -473,6 +473,33 @@ In line 2: Tag FIRST is ignored, because it is already set in line 1.""",
             {"ISMEAR": "0"},
             "In line 1: ENCUT 400 is ignored, because it does not contain =.",
         ),
+        (  # VASP does not parse a file without any = at all
+            "ENCUT 400\nISMEAR 0",
+            {},
+            """\
+In line 1: ENCUT 400 is ignored, because it does not contain =.
+In line 2: ISMEAR 0 is ignored, because it does not contain =.""",
+        ),
+        (  # VASP reads everything after an unclosed quotation mark as one line
+            "# don't \"quote\nENCUT = 500\nISMEAR = 0",
+            {},
+            "The quotation mark in line 1 is never closed, so the rest of the file "
+            "is part of that line.",
+        ),
+        (  # VASP drops the last character assuming it is the closing quotation mark
+            'SYSTEM = "abc\nX = 1',
+            {"SYSTEM": "abc\nX = "},
+            "The quotation mark in line 1 is never closed, so the rest of the file "
+            "is part of that line.",
+        ),
+        (  # VASP stores these tags, but nothing can read them
+            "= 5\nA//B = 1\n/C = 2\nD = 3",
+            {"D": "3"},
+            """\
+In line 1: Tag '' is ignored, because a part of its name is empty.
+In line 2: Tag 'A//B' is ignored, because a part of its name is empty.
+In line 3: Tag '/C' is ignored, because a part of its name is empty.""",
+        ),
         (  # VASP stores both, but a dict can hold only one of them
             "A = 1\nA/B = 2\nC { D = 3 }\nC = 4",
             {"A": "1", "C": {"D": "3"}},
