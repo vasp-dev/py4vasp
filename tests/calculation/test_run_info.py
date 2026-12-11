@@ -79,6 +79,7 @@ CORE_BOOLS = (
     "LHFCALC",
     "LDIPOL",
     "LEPSILON",
+    "LUSE_VDW",
     "build_gpu",
     "build_openmp",
 )
@@ -111,6 +112,7 @@ CORE_SCALARS = (
     "ISIF",
     "NSW",
     "EDIFFG",
+    "PSTRESS",
     "ENCUT",
     "EDIFF",
     "NBANDS",
@@ -133,8 +135,14 @@ CORE_SCALARS = (
 def _expected_core_settings(setup):
     return {
         **{field: getattr(setup, field) for field in CORE_SCALARS},
-        **{field: bool(getattr(setup, field)) for field in CORE_BOOLS},
+        **{
+            field: bool(getattr(setup, field))
+            for field in CORE_BOOLS
+            if field != "LUSE_VDW"
+        },
         **{field: _decode(getattr(setup, field)) for field in CORE_STRINGS},
+        # like VASP, the demo writes LUSE_VDW only if it is set
+        "LUSE_VDW": False,
     }
 
 
@@ -153,7 +161,6 @@ def test_read(run_info):
     actual = run_info.read()
     expected = _expected_core_settings(run_info.ref.setup)
     assert {key: actual[key] for key in expected} == expected
-    actual.pop("extensions")  # checked separately, not part of the database model
     _check_dict(RunInfoModel(**actual), run_info.ref)
 
 
@@ -198,6 +205,28 @@ def test_lreal_keeps_vasp_spelling(raw_data, lreal):
         RunInfo.from_data(raw_run_info)._to_database()["run_info"]["default"].LREAL
         == actual
     )
+
+
+def test_luse_vdw_is_false_if_vasp_wrote_the_section_without_it(raw_data):
+    # VASP writes LUSE_VDW only if it is set, but LHFCALC of the same section always
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.LUSE_VDW = raw.VaspData(None)
+    actual = RunInfo.from_data(raw_run_info).read()
+    assert actual["LUSE_VDW"] is False
+    assert "LUSE_VDW" not in actual["extensions"]["exchange_correlation"]
+
+
+def test_luse_vdw_is_true_if_vasp_wrote_it(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.LUSE_VDW = True
+    assert RunInfo.from_data(raw_run_info).read()["LUSE_VDW"] is True
+
+
+def test_luse_vdw_is_unknown_without_the_section(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.LUSE_VDW = raw.VaspData(None)
+    raw_run_info.LHFCALC = raw.VaspData(None)
+    assert RunInfo.from_data(raw_run_info).read()["LUSE_VDW"] is None
 
 
 def test_core_settings_without_setup_are_none(raw_data):
@@ -359,10 +388,29 @@ def test_read_without_extension_is_empty(raw_data, missing_extension):
     assert RunInfo.from_data(raw_run_info).read()["extensions"] == {}
 
 
-def test_to_database_excludes_extensions(run_info_handler):
+def test_to_database_keeps_extensions(run_info_handler):
+    # the database stores every setting VASP wrote as one JSON column
     model = run_info_handler.to_database()
-    assert not hasattr(model, "extensions")
-    assert "extensions" in run_info_handler.to_dict()
+    assert model.extensions == run_info_handler.to_dict()["extensions"]
+    assert model.extensions["exchange_correlation"]["functional_1/NAME"] == "PBE"
+    json.dumps(model.extensions, allow_nan=False)
+
+
+def test_to_database_of_nan_extension_is_json(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.extension.sections["brand_new"] = raw.SetupSection(
+        values={"REAL": np.nan, "LIST": np.array([1.0, np.inf])}
+    )
+    model = RunInfoHandler.from_data(raw_run_info).to_database()
+    assert model.extensions["brand_new"] == {"REAL": None, "LIST": [1.0, None]}
+    json.dumps(model.extensions, allow_nan=False)
+
+
+@pytest.mark.parametrize("missing_extension", [None, raw.VaspData(None)])
+def test_to_database_without_extension_is_empty(raw_data, missing_extension):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.extension = missing_extension
+    assert RunInfoHandler.from_data(raw_run_info).to_database().extensions == {}
 
 
 def test_no_messages_is_empty_list(raw_data):
@@ -598,6 +646,7 @@ run info for Sr2TiO4:
         ISIF: 3
         NSW: 40
         EDIFFG: -0.01
+        PSTRESS: 0.0 kB
         POTIM: 0.5 fs
         TEBEG: 300.0 K
         TEEND: 300.0 K
@@ -632,6 +681,7 @@ run info for Sr2TiO4:
         LHFCALC: False
         AEXX: 0.0
         HFSCREEN: 0.0
+        LUSE_VDW: False
     vdw:
         IVDW: 0
     dipole:

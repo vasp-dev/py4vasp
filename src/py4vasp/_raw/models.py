@@ -1,12 +1,13 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
+import math
 import numbers
 import re
 import types
 import typing
 from dataclasses import dataclass, fields
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -30,7 +31,7 @@ VoigtMatrix = Tuple[Voigt, Voigt, Voigt, Voigt, Voigt, Voigt]
 # series, e.g. "0.11". Increment it whenever any model below changes between releases
 # (a test enforces this, see tests/raw/test_schema_version.py); the version then reads
 # "0.11+db.1", "0.11+db.2", ... Reset it back to 0 on every new py4vasp minor release.
-__DB_SCHEMA__ = 2
+__DB_SCHEMA__ = 3
 # Fields that changed their meaning, keyed by the first value of the counter above from
 # which the new meaning holds. The fingerprint cannot see a field change its meaning,
 # e.g. its unit, so a bump without a changed field name or type is only accepted with a
@@ -164,11 +165,14 @@ def _coerce_field(value, annotation, name):
     numpy scalars become ``float``/``int``/``bool``, ``np.ndarray`` becomes nested
     ``tuple``/``list``, so the stored model is JSON-serializable. Fixed-size ``Tuple``
     aliases enforce their length; ``List[...]`` allows a variable number of elements.
-    Raises :class:`exception.DataMismatch` (naming the field) on any mismatch.
+    ``Dict[...]`` checks its keys and values; ``Any`` takes a JSON scalar or a (nested)
+    list of them, but no object and no NaN or Infinity, which a JSON column refuses. Raises :class:`exception.DataMismatch` (naming the field) on any mismatch.
     """
     inner, is_optional = _strip_optional(annotation)
     if isinstance(value, VaspData):
         value = None if value.is_none() else value._data
+    if inner is typing.Any:
+        return _coerce_json(value, name)
     if value is None:
         if is_optional:
             return None
@@ -178,6 +182,8 @@ def _coerce_field(value, annotation, name):
         return _coerce_sequence(value, typing.get_args(inner), name, fixed=True)
     if origin is list:
         return _coerce_sequence(value, typing.get_args(inner), name, fixed=False)
+    if origin is dict:
+        return _coerce_dict(value, typing.get_args(inner), name)
     if origin is None:
         return _coerce_scalar(value, inner, name)
     raise exception.DataMismatch(
@@ -208,6 +214,41 @@ def _coerce_sequence(value, args, name, *, fixed):
         _coerce_field(element, element_type, f"{name}[{index}]")
         for index, element in enumerate(elements)
     ]
+
+
+def _coerce_dict(value, args, name):
+    key_type, value_type = args
+    if not isinstance(value, dict):
+        raise exception.DataMismatch(
+            f"Field '{name}' expected a dict but got '{type(value).__name__}'."
+        )
+    return {
+        _coerce_field(key, key_type, f"{name} key {key!r}"): _coerce_field(
+            element, value_type, f"{name}[{key!r}]"
+        )
+        for key, element in value.items()
+    }
+
+
+def _coerce_json(value, name):
+    """Coerce a value of a JSON column; the database refuses NaN and Infinity."""
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [
+            _coerce_json(element, f"{name}[{index}]")
+            for index, element in enumerate(value)
+        ]
+    if isinstance(value, float) and not math.isfinite(value):
+        raise exception.DataMismatch(
+            f"Field '{name}' must be finite to be stored as JSON but got {value}."
+        )
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    raise exception.DataMismatch(
+        f"Field '{name}' cannot be stored as JSON because it is a "
+        f"'{type(value).__name__}'."
+    )
 
 
 def _coerce_scalar(value, target, name):
@@ -1115,6 +1156,8 @@ class RunInfoModel(_DatabaseModel):
     """The maximum number of ionic steps (NSW)."""
     EDIFFG: Optional[float] = None
     """The stopping criterion of the ionic relaxation (EDIFFG), in eV for the energy (positive) or in eV/Å for the forces (negative)."""
+    PSTRESS: Optional[float] = None
+    """The external pressure (PSTRESS), in kB like the INCAR tag; note that the stress fields of the database are in GPa (1 GPa = 10 kB)."""
     ENCUT: Optional[float] = None
     """The cutoff energy of the plane-wave basis (ENCUT), in eV."""
     EDIFF: Optional[float] = None
@@ -1131,6 +1174,8 @@ class RunInfoModel(_DatabaseModel):
     """The fraction of exact exchange (AEXX)."""
     HFSCREEN: Optional[float] = None
     """The range-separation parameter of screened hybrid functionals (HFSCREEN), in 1/Å."""
+    LUSE_VDW: Optional[bool] = None
+    """Whether VASP uses a nonlocal van der Waals density functional such as vdW-DF (LUSE_VDW); IVDW selects the other van der Waals corrections."""
     IVDW: Optional[int] = None
     """Which van der Waals correction VASP applies (IVDW); 0 means none."""
     NUPDOWN: Optional[float] = None
@@ -1186,6 +1231,9 @@ class RunInfoModel(_DatabaseModel):
     """The text of every distinct message of severity "error" or "bug" VASP reported."""
     error_message_counts: Optional[List[int]] = None
     """How often VASP reported each of the error messages."""
+
+    extensions: Optional[Dict[str, Dict[str, Any]]] = None
+    """Every setting and metadata entry VASP wrote, as plain JSON grouped by section: {section: {KEY: value}}, e.g., extensions["ldau"]["LDAUU"]. The sections of /metadata carry the prefix "metadata/". Arrays are lists. The values must be finite: run_info's read() already turns NaN and Infinity into null, while the model refuses them. The extensions contain the core settings, too, but only the core fields can be filtered."""
 
 
 @dataclass

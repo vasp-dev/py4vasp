@@ -852,6 +852,8 @@ class RunInfo:
     "Maximum number of ionic steps."
     EDIFFG: VaspData = NONE()
     "Stopping criterion of the ionic relaxation."
+    PSTRESS: VaspData = NONE()
+    "External pressure in kB, e.g., for a relaxation at constant pressure."
     ENCUT: VaspData = NONE()
     "Cutoff energy of the plane-wave basis in eV."
     EDIFF: VaspData = NONE()
@@ -868,6 +870,8 @@ class RunInfo:
     "Fraction of exact exchange."
     HFSCREEN: VaspData = NONE()
     "Range-separation parameter of screened hybrid functionals in 1/Å."
+    LUSE_VDW: VaspData = NONE()
+    "Whether VASP uses a nonlocal van der Waals density functional (vdW-DF)."
     IVDW: VaspData = NONE()
     "Which van der Waals correction VASP applies."
     NUPDOWN: VaspData = NONE()

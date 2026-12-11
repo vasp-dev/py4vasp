@@ -45,6 +45,7 @@ _SETUP = {
         "ISIF": (3, None, "stress and relaxation"),
         "NSW": (40, None, "number of ionic steps"),
         "EDIFFG": (-0.01, None, "stopping criterion of the ionic relaxation"),
+        "PSTRESS": (0.0, "kB", "external pressure"),
     },
     "dos": {
         "ISMEAR": (0, None, "smearing method"),
@@ -173,6 +174,7 @@ def run_setup():
         "ISIF": ("ionic", "ISIF"),
         "NSW": ("ionic", "NSW"),
         "EDIFFG": ("ionic", "EDIFFG"),
+        "PSTRESS": ("ionic", "PSTRESS"),
         "POTIM": ("ionic", "POTIM"),
         "TEBEG": ("ionic", "TEBEG"),
         "TEEND": ("ionic", "TEEND"),

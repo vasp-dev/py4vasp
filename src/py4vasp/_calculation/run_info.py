@@ -42,6 +42,7 @@ _CORE_SETTINGS = (
     "ISIF",
     "NSW",
     "EDIFFG",
+    "PSTRESS",
     "ENCUT",
     "EDIFF",
     "NBANDS",
@@ -69,6 +70,7 @@ _CORE_LOGICALS = (
     "LHFCALC",
     "LDIPOL",
     "LEPSILON",
+    "LUSE_VDW",
     "build_gpu",
     "build_openmp",
 )
@@ -92,6 +94,7 @@ _PRINTED_GROUPS = (
             "ISIF",
             "NSW",
             "EDIFFG",
+            "PSTRESS",
             "POTIM",
             "TEBEG",
             "TEEND",
@@ -113,7 +116,7 @@ _PRINTED_GROUPS = (
     (
         "exchange_correlation",
         "exchange_correlation",
-        ("XC", "LDAU", "LHFCALC", "AEXX", "HFSCREEN"),
+        ("XC", "LDAU", "LHFCALC", "AEXX", "HFSCREEN", "LUSE_VDW"),
     ),
     ("vdw", "vdw", ("IVDW",)),
     ("dipole", "dipole", ("LDIPOL", "IDIPOL")),
@@ -254,10 +257,9 @@ class RunInfoHandler:
         return "collinear" if data["ISPIN"] == 2 else "nonpolarized"
 
     def to_database(self) -> dict:
-        """Serialize run info for the database; only the core settings are stored."""
-        data = self.to_dict()
-        data.pop("extensions")
-        return RunInfoModel(**data)
+        """Serialize run info for the database: the core settings, which can be
+        filtered, and the extensions as one JSON field."""
+        return RunInfoModel(**self.to_dict())
 
     def _dict_additional_collection(self) -> dict:
         return {
@@ -285,6 +287,7 @@ class RunInfoHandler:
             **{key: self._setup_value(key) for key in _CORE_SETTINGS},
             **{key: self._setup_bool(key) for key in _CORE_LOGICALS},
             **{key: self._setup_string(key) for key in _CORE_STRINGS},
+            "LUSE_VDW": self._luse_vdw(),
         }
 
     def _dict_from_messages(self) -> dict:
@@ -314,6 +317,14 @@ class RunInfoHandler:
             "error_messages": [text for text, _ in errors],
             "error_message_counts": [count for _, count in errors],
         }
+
+    def _luse_vdw(self):
+        """VASP writes LUSE_VDW only if it is set. LHFCALC of the same section is always
+        written, so if it exists the run did not use a vdW density functional."""
+        luse_vdw = self._setup_bool("LUSE_VDW")
+        if luse_vdw is None and self._setup_bool("LHFCALC") is not None:
+            return False
+        return luse_vdw
 
     def _setup_bool(self, key):
         "VASP stores logicals as integers 0/1."
@@ -468,18 +479,21 @@ class RunInfo:
         of the dispersion. If VASP records how the run was set up, it also contains
 
         - the core settings of the run under the name of their INCAR tag: the kind
-          of run (``"IBRION"``, ``"ISIF"``, ``"NSW"``, ``"EDIFFG"``), the basis
+          of run (``"IBRION"``, ``"ISIF"``, ``"NSW"``, ``"EDIFFG"``,
+          ``"PSTRESS"``), the basis
           and accuracy (``"ENCUT"`` in eV, ``"PREC"``, ``"EDIFF"`` in eV,
           ``"ALGO"``, ``"NBANDS"``, ``"nkpts"``, ``"NELECT"``, ``"LASPH"``), the
           smearing and Fermi level (``"ISMEAR"``, ``"SIGMA"`` in eV,
           ``"EFERMI"``), the Hamiltonian (``"XC"``, ``"LHFCALC"``, ``"AEXX"``,
-          ``"HFSCREEN"``, ``"IVDW"``, ``"NUPDOWN"``, ``"LDIPOL"``, ``"IDIPOL"``,
+          ``"HFSCREEN"``, ``"LUSE_VDW"``, ``"IVDW"``, ``"NUPDOWN"``, ``"LDIPOL"``, ``"IDIPOL"``,
           ``"LEPSILON"``), and further ones like ``"ISPIN"`` or ``"NELM"``.
           ``"POTIM"`` is the time step in fs for molecular dynamics but the
           displacement in Å for finite differences (IBRION = 5 or 6), and the
           unit print shows is the one VASP attached. ``"TEBEG"`` and
           ``"TEEND"`` are in K, and
           ``"EDIFFG"`` is in eV if positive (energy) or eV/Å if negative (forces).
+          ``"PSTRESS"`` is the external pressure in kB like the INCAR tag and the
+          stress quantity.
           Logical tags are Python bools; string tags keep VASP's spelling, e.g.,
           ``"LREAL"`` is "Auto", "On", "T", or "F" and ``"XC"`` is a name such
           as "pbe", "hse06", "CA", or "mixture". ``"ALGO"`` is the value as
@@ -530,7 +544,9 @@ class RunInfo:
             every entry VASP wrote as ``{section: {key: value}}``, including sections
             py4vasp does not know about. The sections of the /setup group keep their
             name (e.g. ``"dos"``, ``"electronic"``) and their keys keep VASP's
-            spelling, i.e., upper-case INCAR tags. The sections ``"metadata/build"``,
+            spelling, i.e., upper-case INCAR tags. VASP chooses the section, e.g.,
+            ``"LUSE_VDW"`` is in ``"exchange_correlation"`` but ``"IVDW"`` in
+            ``"vdw"``. The sections ``"metadata/build"``,
             ``"metadata/resources"``, and ``"metadata/performance"`` describe the
             executable, the resources, and the performance of the run with lower-case
             keys. Nested groups are flattened into keys like ``"functional_1/NAME"``.

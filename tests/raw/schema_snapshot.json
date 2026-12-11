@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0+db.2",
+  "schema_version": "1.0+db.3",
   "models": {
     "BandModel": [
       [
@@ -1223,6 +1223,10 @@
         "Optional[bool]"
       ],
       [
+        "LUSE_VDW",
+        "Optional[bool]"
+      ],
+      [
         "MDALGO",
         "Optional[int]"
       ],
@@ -1257,6 +1261,10 @@
       [
         "PREC",
         "Optional[str]"
+      ],
+      [
+        "PSTRESS",
+        "Optional[float]"
       ],
       [
         "SIGMA",
@@ -1301,6 +1309,10 @@
       [
         "exit_status",
         "Optional[str]"
+      ],
+      [
+        "extensions",
+        "Optional[dict[str, dict[str, Any]]]"
       ],
       [
         "fermi_energy",
