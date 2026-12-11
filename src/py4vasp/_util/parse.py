@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import itertools
+import warnings
 from dataclasses import dataclass
 from typing import List
 
@@ -285,10 +286,16 @@ def INCAR(incar_string):
     and # or ! start a comment. A \\ escapes the next special character, and before a
     line break it continues the line. A value starting with " runs until the closing "
     and keeps its line breaks. Tags are case insensitive and returned in uppercase.
-    VASP uses the first occurrence of a tag, so later ones are skipped.
+    Tags inside a group, ``NAME { TAG = value }`` or ``NAME/TAG = value``, are returned
+    as a nested dictionary.
 
     VASP decides the type of a value only when a routine reads the tag, so the values
     are returned as the strings VASP would pass to that routine.
+
+    Malformed lines are skipped with a single warning that lists them all. Besides
+    the issues VASP reports, the warning lists issues VASP passes over silently: a tag
+    set more than once (VASP uses the first one), a line without =, and a tag that is
+    also the name of a group, which a dictionary cannot hold.
 
     Parameters
     ----------
@@ -298,16 +305,13 @@ def INCAR(incar_string):
     Returns
     -------
     dict
-        Maps every tag to its value as a string.
+        Maps every tag to its value as a string, or every group to its tags.
     """
-    if not _find_unescaped(incar_string, "="):
-        return {}
-    tags = {}
-    previous_line = _IncarLine()
-    for line in _incar_lines(incar_string):
-        previous_line = _IncarLine.from_string(line, previous_line)
-        if previous_line.has_tag:
-            tags.setdefault(previous_line.key, previous_line.value)
+    parser = _IncarParser()
+    tags = parser.parse(incar_string)
+    if parser.errors:
+        message = "Found issues when parsing the INCAR file:\n" + "\n".join(parser.errors)
+        warnings.warn(message, UserWarning, stacklevel=2)
     return tags
 
 
@@ -316,24 +320,78 @@ _INCAR_QUOTE = '"'
 _INCAR_END_INLINE = ";"
 _INCAR_COMMENTS = "#!"
 _INCAR_ESCAPABLE = '\n;{}=\\#!"'
+_INCAR_SEPARATOR = "/"
+_INCAR_VALID_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789/")
 _INCAR_UPPERCASE = str.maketrans(
     "abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 )
 
 
+class _IncarParser:
+    "Port of incar_from_string, collecting the tags into a nested dictionary."
+
+    def __init__(self):
+        self.tags = {}
+        self.errors = []
+        self._line_numbers = {}
+
+    def parse(self, text):
+        if not _find_unescaped(text, "="):
+            return self.tags
+        line = _IncarLine()
+        for string, line_number in _incar_lines(text):
+            line = _IncarLine.from_string(string, line_number, line)
+            self.errors.extend(line.errors)
+            if line.has_tag:
+                self._add_tag(line)
+        if line.group != _INCAR_SEPARATOR:
+            self.errors.append(f"Group {line.group} never closed.")
+        return self.tags
+
+    def _add_tag(self, line):
+        conflict = self._conflicting_key(line.key)
+        if conflict is not None:
+            reason = "it is" if conflict == line.key else f"{conflict} is"
+            message = f"Tag {line.key} is ignored, because {reason} already set in line"
+            message = f"In line {line.line_number}: {message} {self._line_numbers[conflict]}."
+            self.errors.append(message)
+            return
+        self._line_numbers[line.key] = line.line_number
+        *groups, name = line.key.split(_INCAR_SEPARATOR)
+        target = self.tags
+        for group in groups:
+            target = target.setdefault(group, {})
+        target[name] = line.value
+
+    def _conflicting_key(self, key):
+        "A key set before that is the same as this one, or a group or tag within it."
+        for other in self._line_numbers:
+            if other == key or _is_group_of(other, key) or _is_group_of(key, other):
+                return other
+        return None
+
+
+def _is_group_of(group, key):
+    return key.startswith(group + _INCAR_SEPARATOR)
+
+
 @dataclass
 class _IncarLine:
+    line_number: int = 0
+    group: str = _INCAR_SEPARATOR
     is_comment: bool = False
     trailing_comment: bool = False
     termination: str = ""
     key: str = ""
     value: str = ""
     has_tag: bool = False
+    errors: list = None
 
     @classmethod
-    def from_string(cls, line, previous_line):
+    def from_string(cls, line, line_number, previous_line):
         "Port of parse_line, VASP's interpretation of one line of the INCAR file."
-        result = cls(termination=_termination(line))
+        result = cls(line_number, previous_line.group, termination=_termination(line))
+        result.errors = []
         is_comment_line = line.startswith(tuple(_INCAR_COMMENTS))
         result.is_comment = previous_line.ends_with_comment() or is_comment_line
         if result.is_comment:
@@ -342,7 +400,10 @@ class _IncarLine:
         trimmed_line = line[: comments[0]] + result.termination if comments else line
         # Fortran compares strings padded with blanks
         result.trailing_comment = trimmed_line.rstrip(" ") != line.rstrip(" ")
-        result._split_at_assignment(trimmed_line)
+        result._parse_open_group(trimmed_line)
+        result._parse_tag(trimmed_line)
+        result._parse_close_group(trimmed_line)
+        result._check_assignment_present(trimmed_line)
         return result
 
     def ends_with_comment(self):
@@ -350,26 +411,84 @@ class _IncarLine:
         comment = self.is_comment or self.trailing_comment
         return comment and self.termination == _INCAR_END_INLINE
 
-    def _split_at_assignment(self, line):
+    def _parse_open_group(self, line):
+        self._first = 0
+        for index in _find_unescaped(line, "{"):
+            name = line[self._first : index].strip(" ").translate(_INCAR_UPPERCASE)
+            self._first = index + 1
+            self.group += name + _INCAR_SEPARATOR
+            if not name:
+                self._append_error("Missing group name before {.")
+            if not _is_valid_name(name):
+                message = f"Groupname {self.group} contains invalid characters."
+                self._append_error(message)
+        double_separator = 2 * _INCAR_SEPARATOR
+        self._valid_group = _is_valid_name(self.group)
+        self._valid_group = self._valid_group and double_separator not in self.group
+
+    def _parse_tag(self, line):
+        "Port of split_at_assignment, format_key, and check_key_val_correct."
         assignment = line.find("=")
-        last = len(line) - len(self.termination.rstrip(" "))
-        self.has_tag = 0 <= assignment < last
-        if self.has_tag:
-            self.key = line[:assignment].strip(" ").translate(_INCAR_UPPERCASE)
-            self.value = _format_value(line[assignment + 1 : last].strip(" "))
+        closing = _find_unescaped(line, "}")
+        if closing:
+            last = closing[0]
+        else:
+            last = len(line) - len(self.termination.rstrip(" "))
+        if assignment >= last:
+            self._append_error("Found = after closing }.")
+        self.has_tag = 0 <= assignment < last and self._valid_group
+        if not self.has_tag:
+            return
+        key = line[self._first : assignment].strip(" ").translate(_INCAR_UPPERCASE)
+        self.key = self.group[1:] + key
+        self.value = _format_value(line[assignment + 1 : last].strip(" "))
+        if not _is_valid_name(self.key):
+            self._append_error(f"Tagname {self.key} contains invalid characters.")
+            self.has_tag = False
+        if not self.value:
+            self._append_error(f"Tag {self.key} is not assigned.")
+            self.has_tag = False
+
+    def _parse_close_group(self, line):
+        for _ in _find_unescaped(line, "}"):
+            position = self.group[:-1].rfind(_INCAR_SEPARATOR)
+            if position < 0:
+                self._append_error("Found unmatched closing }.")
+                self.group = _INCAR_SEPARATOR
+                return
+            self.group = self.group[: position + 1]
+
+    def _check_assignment_present(self, line):
+        "VASP silently skips a statement without =; we report it."
+        statement = line[: len(line) - len(self.termination)].strip(" ")
+        if not statement or "=" in statement or _find_unescaped(statement, "{}"):
+            return
+        self._append_error(f"{statement} is ignored, because it does not contain =.")
+
+    def _append_error(self, message):
+        self.errors.append(f"In line {self.line_number}: {message}")
+
+
+def _is_valid_name(name):
+    return all(char in _INCAR_VALID_CHARS for char in name)
 
 
 def _incar_lines(text):
-    "Port of setup_parser and next_line: split at unescaped line breaks and ;."
+    """Port of setup_parser and next_line: split at unescaped line breaks and ; and
+    return every statement together with the number of the line it starts in."""
     line_ends = _find_unescaped(text, _INCAR_END_INLINE, newline=True)
+    line_breaks = _find_unescaped(text, newline=True, special=False)
     first = 0
+    line_number = 1
     for last in line_ends:
+        next_line_number = sum(line_break <= last for line_break in line_breaks) + 1
         if text.startswith("\r\n", last):  # windows line break has two characters
             last += 1
-        yield text[first : last + 1].strip(" ")
+        yield text[first : last + 1].strip(" "), line_number
         first = last + 1
+        line_number = next_line_number
     if first < len(text):
-        yield text[first:].strip(" ")
+        yield text[first:].strip(" "), line_number
 
 
 def _termination(line):

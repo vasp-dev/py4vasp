@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -308,8 +309,6 @@ def test_first_char(string, expected):
         ("comment # = in middle ; of = line", {}),
         ("SYSTEM = Hello World!", {"SYSTEM": "Hello World"}),
         ("A = B = C", {"A": "B = C"}),
-        ("ENCUT 400\nISMEAR = 0", {"ISMEAR": "0"}),
-        ("first = 1\nFIRST = 2\nFirst = 3", {"FIRST": "1"}),
         ("MAGMOM = 2*1.0 -1 ; PREC = Accurate", {"MAGMOM": "2*1.0 -1", "PREC": "Accurate"}),
         ("FOOTAG = \\  \n value", {"FOOTAG": "value"}),
         ("line = continuation\\\ncharacter", {"LINE": "continuation character"}),
@@ -358,6 +357,124 @@ will # still ! be ! removed \\.""",
 def test_incar_line_break(line_break):
     text = line_break.join(("! comment", "FIRST = 1", "", "SECOND = line", ""))
     assert parse.INCAR(text) == {"FIRST": "1", "SECOND": "line"}
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    (
+        ("nested/tag=set inline", {"NESTED": {"TAG": "set inline"}}),
+        (
+            "nested { tag = with inline delimiters }\n"
+            "two { layers { of = nesting }}\n"
+            "global = tag",
+            {
+                "NESTED": {"TAG": "with inline delimiters"},
+                "TWO": {"LAYERS": {"OF": "nesting"}},
+                "GLOBAL": "tag",
+            },
+        ),
+        (
+            """\
+single {
+   group = with
+   more = than
+   one = tag
+}
+nested {
+   group = with
+   multiple {
+       layers = and
+       tags { defined = within }
+       inline = statements ; are = possible
+}}""",
+            {
+                "SINGLE": {"GROUP": "with", "MORE": "than", "ONE": "tag"},
+                "NESTED": {
+                    "GROUP": "with",
+                    "MULTIPLE": {
+                        "LAYERS": "and",
+                        "TAGS": {"DEFINED": "within"},
+                        "INLINE": "statements",
+                        "ARE": "possible",
+                    },
+                },
+            },
+        ),
+        ("ignore { ! comment\n   after = open\n} # or = close", {"IGNORE": {"AFTER": "open"}}),
+        ("group { a = 1 }\nGROUP/b = 2", {"GROUP": {"A": "1", "B": "2"}}),
+    ),
+)
+def test_incar_groups(text, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert parse.INCAR(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected, errors",
+    (
+        (  # from VASP's test_parse_tag_errors
+            """\
+missing = # value
+correct = tag is parsed
+tag with = space
+two errors = # in the same line""",
+            {"CORRECT": "tag is parsed"},
+            """\
+In line 1: Tag MISSING is not assigned.
+In line 3: Tagname TAG WITH contains invalid characters.
+In line 4: Tagname TWO ERRORS contains invalid characters.
+In line 4: Tag TWO ERRORS is not assigned.""",
+        ),
+        (  # from VASP's test_parse_group_errors
+            """\
+! close without open
+}
+{
+   missing = group name ; tags = ignored
+} tag = after close
+group with { wrong = format }
+unmatched {
+   open = delimiter""",
+            {"UNMATCHED": {"OPEN": "delimiter"}},
+            """\
+In line 2: Found unmatched closing }.
+In line 3: Missing group name before {.
+In line 5: Found = after closing }.
+In line 6: Groupname /GROUP WITH/ contains invalid characters.
+Group /UNMATCHED/ never closed.""",
+        ),
+        (  # VASP opens two levels at once, but } closes only one of them
+            "open/two { levels = at; the = same time }",
+            {"OPEN": {"TWO": {"LEVELS": "at", "THE": "same time"}}},
+            "Group /OPEN/ never closed.",
+        ),
+        (  # VASP silently uses the first occurrence
+            "first = 1\nFIRST = 2 ; First = 3",
+            {"FIRST": "1"},
+            """\
+In line 2: Tag FIRST is ignored, because it is already set in line 1.
+In line 2: Tag FIRST is ignored, because it is already set in line 1.""",
+        ),
+        (  # VASP silently skips a line without =
+            "ENCUT 400\nISMEAR = 0",
+            {"ISMEAR": "0"},
+            "In line 1: ENCUT 400 is ignored, because it does not contain =.",
+        ),
+        (  # VASP stores both, but a dict can hold only one of them
+            "A = 1\nA/B = 2\nC { D = 3 }\nC = 4",
+            {"A": "1", "C": {"D": "3"}},
+            """\
+In line 2: Tag A/B is ignored, because A is already set in line 1.
+In line 4: Tag C is ignored, because C/D is already set in line 3.""",
+        ),
+    ),
+)
+def test_incar_malformed(text, expected, errors):
+    message = f"Found issues when parsing the INCAR file:\n{errors}"
+    with pytest.warns(UserWarning) as record:
+        assert parse.INCAR(text) == expected
+    assert [str(warning.message) for warning in record] == [message]
 
 
 def test_incar_written_by_user():
