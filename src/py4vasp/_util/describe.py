@@ -238,6 +238,10 @@ class Combination(TypedDict):
     source : str
         The source to read from: the source of the other routine if this one reads a
         source of that name with data, otherwise its first source with data.
+    steps : str | None
+        The steps to select, in the notation of the steps of :func:`call`: the steps of
+        the other routine if this one shows the same steps with them, otherwise "-1",
+        its last step. None if the routine has no steps.
     arguments : dict
         The arguments this routine shares with the other one by name, e.g. the
         supercell or the cut plane, with their values in the other one. The selection
@@ -246,13 +250,20 @@ class Combination(TypedDict):
         The required fields the shared arguments leave empty, named as :func:`call`
         names them in ``field``: the argument, or the exclusive group, e.g. "cut" for
         the cut plane. Ask the user for them before calling the routine.
+    current_steps : str | None
+        None if the result adds to the result of the other routine as it is. "-1" if
+        the two would show different steps, e.g. a range of a trajectory and a density,
+        which holds only the final structure. Then only their last steps combine, so
+        the other routine has to select its last step instead.
     """
 
     quantity: str
     method: str
     source: str
+    steps: str | None
     arguments: dict
     missing: list[str]
+    current_steps: str | None
 
 
 def routine_schema_version() -> str:
@@ -596,7 +607,11 @@ def _source_entry(source, sources):
 def _index_steps(instance, kind, steps, number_steps):
     if steps is None:
         return instance
-    name = type(instance).__name__
+    return instance[_checked_steps(type(instance).__name__, kind, steps, number_steps)]
+
+
+def _checked_steps(name, kind, steps, number_steps):
+    "Parse the *steps* of the quantity *name*, which must hold and take them."
     if kind is None:
         raise _invalid("steps", f"{name} has no steps to select from.")
     parsed = _parse_steps(steps)
@@ -616,7 +631,7 @@ def _index_steps(instance, kind, steps, number_steps):
                 "source holds, counted from 0."
             )
             raise _invalid("steps", message)
-    return instance[parsed]
+    return parsed
 
 
 def _parse_steps(steps):
@@ -696,6 +711,7 @@ def combinable(
     method: str,
     *,
     source: str | None = None,
+    steps: int | str | None = None,
     arguments: dict | None = None,
 ) -> list[Combination]:
     """List the routines whose result adds to the result of *method* of *quantity*.
@@ -714,6 +730,8 @@ def combinable(
         The routine whose result the others add to, as for :func:`describe`.
     source : str | None
         The source it reads, a name or an alias; None for the default source.
+    steps : int | str | None
+        The steps it selects, as for :func:`call`; None for its default steps.
     arguments : dict | None
         The arguments it is called with, as for :func:`call`.
 
@@ -725,12 +743,20 @@ def combinable(
     Raises
     ------
     IncorrectUsage
-        If the quantity, the routine, or the source does not exist.
+        If the quantity, the routine, or the source does not exist, or if the steps do
+        not fit the source, as for :func:`call`.
     """
     instance = _resolve_quantity(calculation, quantity)
     current = _called_routine(instance, method)
-    sources = describe(calculation, quantity, current)["sources"]
-    shared_source = _source_entry(source, sources)["name"]
+    description = describe(calculation, quantity, current)
+    shown = _source_entry(source, description["sources"])
+    if steps is None:
+        shown_steps = description["default_steps"]
+    else:
+        name = type(instance).__name__
+        _checked_steps(name, description["steps"], steps, shown["steps"])
+        shown_steps = str(steps)
+    frames = _frames(description["steps"], shown_steps, shown["steps"])
     result = _combined_result(instance, current)
     if result is None:
         return []
@@ -743,7 +769,7 @@ def combinable(
         if (name, routine) != (quantity, current)
     )
     return [
-        _combination(description, shared_source, arguments or {})
+        _combination(description, shown["name"], shown_steps, frames, arguments or {})
         for description in descriptions
         if description["available"]
     ]
@@ -769,19 +795,62 @@ def _routines_with_result(instance, result):
     )
 
 
-def _combination(description, source, arguments):
+def _combination(description, source, steps, frames, arguments):
     fields = {field["name"] for field in description["fields"]} - {"selection"}
     with_data = [
         entry["name"] for entry in description["sources"] if entry["available"]
     ]
+    own_source = source if source in with_data else with_data[0]
+    number_steps = _source_entry(own_source, description["sources"])["steps"]
+    own_steps, current_steps = _combined_steps(description, number_steps, steps, frames)
     shared = {name: value for name, value in arguments.items() if name in fields}
     return {
         "quantity": description["quantity"],
         "method": description["method"],
-        "source": source if source in with_data else with_data[0],
+        "source": own_source,
+        "steps": own_steps,
         "arguments": shared,
         "missing": _missing(description, shared),
+        "current_steps": current_steps,
     }
+
+
+# a routine without steps shows the final structure, the last step
+_LAST_STEP = (-1,)
+
+
+def _combined_steps(description, number_steps, steps, frames):
+    """The steps the routine selects, and those the current routine switches to.
+
+    The routine takes the *steps* of the current routine if it has steps. If the two
+    then show different steps, both select their last step.
+    """
+    kind = description["steps"]
+    if kind is None:
+        own = None
+    else:
+        own = steps if steps is not None else description["default_steps"]
+    if frames is not None and _frames(kind, own, number_steps) == frames:
+        return own, None
+    own = "-1" if kind is not None else None
+    return own, None if frames == _LAST_STEP else "-1"
+
+
+def _frames(kind, steps, number_steps):
+    """The steps a routine shows, counted back from the last one, which is -1.
+
+    None if the routine cannot select *steps* or the number of steps is unknown.
+    """
+    if kind is None:
+        return _LAST_STEP
+    parsed = _parse_steps(steps)
+    if number_steps is None or (kind == "single" and isinstance(parsed, slice)):
+        return None
+    try:
+        selected = range(-number_steps, 0)[parsed]
+    except IndexError:
+        return None  # the step does not exist in the source
+    return (selected,) if isinstance(selected, int) else tuple(selected) or None
 
 
 def _missing(description, arguments):
