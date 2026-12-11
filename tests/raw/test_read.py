@@ -72,8 +72,26 @@ def test_read_incar_from_h5(setup_file, Assert):
 
 def test_read_incar_from_h5_without_incar(setup_file):
     incar = read.incar(setup_file({}))
-    assert incar.content == ""
+    assert incar.content is None
     assert incar.tags == {}
+
+
+# VASP reads the INCAR as bytes, so a comment written by an editor in another encoding
+# is valid; only tag names and values matter, and they are ASCII
+NON_UTF8_INCAR = b"# K\xf6rper\nENCUT = 520\n"
+REPLACED_INCAR = "# K�rper\nENCUT = 520\n"
+
+
+def test_read_incar_from_h5_not_in_utf8(setup_file):
+    content = np.bytes_(NON_UTF8_INCAR)
+    incar = read.incar(setup_file({"/original/incar/content": content}))
+    assert incar.content == REPLACED_INCAR
+
+
+def test_read_incar_file_not_in_utf8(tmp_path):
+    filename = tmp_path / "INCAR"
+    filename.write_bytes(NON_UTF8_INCAR)
+    assert read.incar_file(filename).content == REPLACED_INCAR
 
 
 @pytest.fixture

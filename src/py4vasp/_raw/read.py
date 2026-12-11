@@ -19,25 +19,29 @@ def CONTCAR(filename):
 
 
 def incar_file(filename):
-    "Read an INCAR text file; VASP did not read it yet, so there are no typed tags."
-    with open(filename, "r", newline="") as file:
+    """Read an INCAR text file; VASP did not read it yet, so there are no typed tags.
+    VASP reads the file as bytes, so characters that are not UTF-8, e.g., in a comment,
+    are replaced instead of failing."""
+    with open(filename, "r", encoding="utf-8", errors="replace", newline="") as file:
         return data.INCAR(content=file.read())
 
 
 def incar(filename):
     """Read the INCAR VASP stored in the file: the content as the user wrote it and the
     group of the tags VASP read with their types. The data is read eagerly so that the
-    file can be closed before returning. Files without these groups give empty data."""
+    file can be closed before returning. The content is None if VASP did not store it,
+    e.g., in older versions, and the tags are empty if VASP did not store them."""
     with h5py.File(filename, "r") as h5f:
         content = h5f.get("original/incar/content")
-        content = "" if content is None else _decode(content[()])
+        content = None if content is None else _decode(content[()])
         group = h5f.get("input/incar")
         tags = {} if group is None else _read_incar_group(group)
     return data.INCAR(content=content, tags=tags)
 
 
 def _decode(text):
-    return text.decode() if isinstance(text, bytes) else text
+    "VASP stores the bytes of the file; characters that are not UTF-8 are replaced."
+    return text.decode(errors="replace") if isinstance(text, bytes) else text
 
 
 def _read_incar_group(group):

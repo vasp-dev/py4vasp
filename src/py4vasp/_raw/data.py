@@ -123,8 +123,8 @@ class INCAR:
 
     Only a calculation stores the tags; an INCAR read from a text file has none."""
 
-    content: str = ""
-    "The content of the INCAR file."
+    content: Optional[str] = ""
+    "The content of the INCAR file; None if VASP did not store it."
     tags: dict = dataclasses.field(default_factory=dict)
     """The value of every tag some part of VASP read, with the type VASP read it as.
     Tags of a group are nested in a dictionary of the group."""
