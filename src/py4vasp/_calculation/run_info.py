@@ -535,7 +535,9 @@ class RunInfo:
             every entry VASP wrote as ``{section: {key: value}}``, including sections
             py4vasp does not know about. The sections of the /setup group keep their
             name (e.g. ``"dos"``, ``"electronic"``) and their keys keep VASP's
-            spelling, i.e., upper-case INCAR tags. The sections ``"metadata/build"``,
+            spelling, i.e., upper-case INCAR tags. VASP chooses the section, e.g.,
+            ``"LUSE_VDW"`` is in ``"exchange_correlation"`` but ``"IVDW"`` in
+            ``"vdw"``. The sections ``"metadata/build"``,
             ``"metadata/resources"``, and ``"metadata/performance"`` describe the
             executable, the resources, and the performance of the run with lower-case
             keys. Nested groups are flattened into keys like ``"functional_1/NAME"``.
