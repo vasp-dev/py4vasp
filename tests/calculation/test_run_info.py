@@ -135,8 +135,14 @@ CORE_SCALARS = (
 def _expected_core_settings(setup):
     return {
         **{field: getattr(setup, field) for field in CORE_SCALARS},
-        **{field: bool(getattr(setup, field)) for field in CORE_BOOLS},
+        **{
+            field: bool(getattr(setup, field))
+            for field in CORE_BOOLS
+            if field != "LUSE_VDW"
+        },
         **{field: _decode(getattr(setup, field)) for field in CORE_STRINGS},
+        # like VASP, the demo writes LUSE_VDW only if it is set
+        "LUSE_VDW": False,
     }
 
 
@@ -199,6 +205,28 @@ def test_lreal_keeps_vasp_spelling(raw_data, lreal):
         RunInfo.from_data(raw_run_info)._to_database()["run_info"]["default"].LREAL
         == actual
     )
+
+
+def test_luse_vdw_is_false_if_vasp_wrote_the_section_without_it(raw_data):
+    # VASP writes LUSE_VDW only if it is set, but LHFCALC of the same section always
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.LUSE_VDW = raw.VaspData(None)
+    actual = RunInfo.from_data(raw_run_info).read()
+    assert actual["LUSE_VDW"] is False
+    assert "LUSE_VDW" not in actual["extensions"]["exchange_correlation"]
+
+
+def test_luse_vdw_is_true_if_vasp_wrote_it(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.LUSE_VDW = True
+    assert RunInfo.from_data(raw_run_info).read()["LUSE_VDW"] is True
+
+
+def test_luse_vdw_is_unknown_without_the_section(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.LUSE_VDW = raw.VaspData(None)
+    raw_run_info.LHFCALC = raw.VaspData(None)
+    assert RunInfo.from_data(raw_run_info).read()["LUSE_VDW"] is None
 
 
 def test_core_settings_without_setup_are_none(raw_data):

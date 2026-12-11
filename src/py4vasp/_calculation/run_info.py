@@ -287,6 +287,7 @@ class RunInfoHandler:
             **{key: self._setup_value(key) for key in _CORE_SETTINGS},
             **{key: self._setup_bool(key) for key in _CORE_LOGICALS},
             **{key: self._setup_string(key) for key in _CORE_STRINGS},
+            "LUSE_VDW": self._luse_vdw(),
         }
 
     def _dict_from_messages(self) -> dict:
@@ -316,6 +317,14 @@ class RunInfoHandler:
             "error_messages": [text for text, _ in errors],
             "error_message_counts": [count for _, count in errors],
         }
+
+    def _luse_vdw(self):
+        """VASP writes LUSE_VDW only if it is set. LHFCALC of the same section is always
+        written, so if it exists the run did not use a vdW density functional."""
+        luse_vdw = self._setup_bool("LUSE_VDW")
+        if luse_vdw is None and self._setup_bool("LHFCALC") is not None:
+            return False
+        return luse_vdw
 
     def _setup_bool(self, key):
         "VASP stores logicals as integers 0/1."
