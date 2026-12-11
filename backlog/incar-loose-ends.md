@@ -1,4 +1,4 @@
-# INCAR: input side and untested parser corners
+# INCAR: input side and keeping the parser in sync with VASP
 
 `calculation.incar` reads the INCAR after a run: `parse.INCAR` (`src/py4vasp/_util/parse.py`)
 ports VASP's reader (`incar_reader.F`), and `read()` types the values with what VASP
@@ -15,10 +15,9 @@ stored under `input/incar`. Left open:
   the type of every tag; `/setup` of any vaspout.h5 holds one for the tags VASP knows.
   The same table would let `read("file")` warn about a misspelled tag before the run,
   which a user checking an INCAR expects (found by the user simulation).
-- **Corners ported from the Fortran but not tested** (VASP's unit tests do not cover
-  them either, so check against a real run first):
-  - a tab around a key makes the key invalid, and a tab before a number fails VASP's
-    type check (VASP trims only blanks);
-  - in a CRLF file, `\` before the line break does not continue the line: VASP keeps the
-    `\` and the line break;
-  - classic Mac line breaks (CR only).
+- **Follow VASP's reader.** `parse.INCAR` ports the fixes of the VASP branch
+  `incar-h5-uppercase` (commits ddb7f4f8b..807dccafd: comments before quotes, missing
+  or misplaced closing quotation marks, `A/B {`, text after `}`, empty tag names, tabs,
+  continuation before CRLF/CR). If that merge request changes before it lands, port the
+  changes; its unit tests in `unit-test/test_incar.pf` are mirrored in
+  `tests/util/test_parse.py`.
