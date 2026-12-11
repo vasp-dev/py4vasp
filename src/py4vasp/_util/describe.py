@@ -29,7 +29,7 @@ from py4vasp._util import database, docstring, form, slicing, tree
 # whenever routine_schema_fingerprint changes (tests/util/test_describe_version.py
 # enforces this); the version then reads "1.0+routine.1", "1.0+routine.2", ... Reset it
 # to 0 on every new py4vasp minor release and record the snapshot again.
-__ROUTINE_SCHEMA__ = 0
+__ROUTINE_SCHEMA__ = 1
 # Changes of meaning the fingerprint cannot see, e.g. a key that keeps its name and type
 # but holds something else, keyed by the first value of the counter above from which the
 # new meaning holds. Empty it together with resetting the counter on a minor release.
@@ -280,16 +280,17 @@ def routine_schema_fingerprint() -> dict:
     """The layout of the description, which a committed snapshot pins to the version.
 
     The fingerprint records the keys and types of the typed dictionaries, the
-    parameters of :func:`call`, and the vocabularies a tool switches on: the kinds of
+    parameters of :func:`call` and :func:`combinable`, and the vocabularies a tool switches on: the kinds of
     types and axes with their keys, the keys of a token, and the operators of a
     selection. It records the layout, not the content, so a new routine or parameter
     does not change it. ``"changes"`` carries :data:`__ROUTINE_SEMANTIC_CHANGES__`.
     """
     layout = {
         typed_dict.__name__: _keys_and_types(typed_dict)
-        for typed_dict in (Field, Group, Return, Routine, Source)
+        for typed_dict in (Combination, Field, Group, Return, Routine, Source)
     }
     layout["call"] = _keys_and_types(call)
+    layout["combinable"] = _keys_and_types(combinable)
     layout["kind"] = _vocabulary(form.KINDS)
     layout["axis"] = _vocabulary(form.AXIS_KINDS)
     layout["token"] = [[key, ""] for key in sorted(form.TOKEN_KEYS)]
