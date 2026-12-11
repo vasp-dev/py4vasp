@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from py4vasp import _demo, exception, raw
+from py4vasp._calculation.incar import Incar
 from py4vasp._calculation.run_info import RunInfo, RunInfoHandler
 from py4vasp._raw.models import RunInfoModel
 from py4vasp._util import check
@@ -411,6 +412,29 @@ def test_to_database_without_extension_is_empty(raw_data, missing_extension):
     raw_run_info = raw_data.run_info("Sr2TiO4")
     raw_run_info.extension = missing_extension
     assert RunInfoHandler.from_data(raw_run_info).to_database().extensions == {}
+
+
+def test_to_database_stores_incar(raw_data):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    model = RunInfoHandler.from_data(raw_run_info).to_database()
+    assert model.incar == Incar.from_data(raw_data.incar("Sr2TiO4")).read()
+    assert model.incar["ENCUT"] == 520.0
+    assert model.incar["LDAU"] is False
+    json.dumps(model.incar, allow_nan=False)
+
+
+def test_read_does_not_contain_incar(raw_data):
+    # the INCAR is a quantity of its own; only the database stores it with run_info
+    assert "incar" not in RunInfo.from_data(raw_data.run_info("Sr2TiO4")).read()
+
+
+@pytest.mark.parametrize(
+    "missing_incar", [None, raw.VaspData(None), raw.INCAR(content=None)]
+)
+def test_to_database_without_incar_is_empty(raw_data, missing_incar):
+    raw_run_info = raw_data.run_info("Sr2TiO4")
+    raw_run_info.incar = missing_incar
+    assert RunInfoHandler.from_data(raw_run_info).to_database().incar == {}
 
 
 def test_no_messages_is_empty_list(raw_data):

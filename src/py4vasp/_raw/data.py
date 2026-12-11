@@ -118,6 +118,19 @@ class CONTCAR:
 
 
 @dataclasses.dataclass
+class INCAR:
+    """The INCAR file as the user wrote it and the tags VASP read from it.
+
+    Only a calculation stores the tags; an INCAR read from a text file has none."""
+
+    content: Optional[str] = ""
+    "The content of the INCAR file; None if VASP did not store it."
+    tags: dict = dataclasses.field(default_factory=dict)
+    """The value of every tag some part of VASP read, with the type VASP read it as.
+    Tags of a group are nested in a dictionary of the group."""
+
+
+@dataclasses.dataclass
 class CurrentDensity(mapping.Mapping):
     """The current density evaluated on a grid in the unit cell.
 
@@ -946,6 +959,8 @@ class RunInfo:
     "How often VASP reported every message."
     extension: Optional[RunInfoExtension] = None
     "All settings VASP wrote into the /setup and /metadata groups."
+    incar: Optional[INCAR] = None
+    "The INCAR file as the user wrote it and the tags VASP read from it."
 
 
 @dataclasses.dataclass
