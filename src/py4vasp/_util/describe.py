@@ -235,10 +235,19 @@ class Combination(TypedDict):
         The name of the quantity, e.g. "force" or "phonon.mode".
     method : str
         The routine, e.g. "to_view".
+    source : str
+        The source to read from: the source of the other routine if this one reads a
+        source of that name with data, otherwise its first source with data.
+    arguments : dict
+        The arguments this routine shares with the other one by name, e.g. the
+        supercell or the cut plane, with their values in the other one. The selection
+        is not shared, and the routine takes its defaults for the arguments not given.
     """
 
     quantity: str
     method: str
+    source: str
+    arguments: dict
 
 
 def routine_schema_version() -> str:
@@ -552,8 +561,8 @@ def call(
     description = describe(calculation, quantity, method)
     instance = _quantity_object(calculation, quantity)
     fields = {field["name"]: field for field in description["fields"]}
-    combined = _combine(source, selection, description["sources"], fields)
-    number_steps = _number_steps_of(source, description["sources"])
+    combined = _combine(source, selection, fields)
+    number_steps = _source_entry(source, description["sources"])["steps"]
     target = _index_steps(instance, description["steps"], steps, number_steps)
     hints = _hints(getattr(instance, _called_routine(instance, method)))
     kwargs = _arguments(arguments or {}, fields, description["groups"], hints)
@@ -569,11 +578,14 @@ def _invalid(field, message):
     return exception.IncorrectUsage(message, field=field)
 
 
-def _number_steps_of(source, sources):
+def _source_entry(source, sources):
+    "The source of this name or alias; without a name, the first one, the default."
     for entry in sources:
         if source is None or source in (entry["name"], *entry["aliases"]):
-            return entry["steps"]  # without a source, the first one is the default
-    return None
+            return entry
+    known = [name for entry in sources for name in (entry["name"], *entry["aliases"])]
+    message = f"The source '{source}' does not exist; use one of {known}."
+    raise _invalid("source", message)
 
 
 def _index_steps(instance, kind, steps, number_steps):
@@ -655,7 +667,7 @@ def _convert(name, value, annotation):
         raise _invalid(name, f"The argument '{name}': {error}") from None
 
 
-def _combine(source, selection, sources, fields):
+def _combine(source, selection, fields):
     if source is None and not selection:
         if fields.get("selection", {}).get("required"):
             raise _invalid("selection", "The routine requires a selection.")
@@ -663,13 +675,6 @@ def _combine(source, selection, sources, fields):
     if "selection" not in fields:
         field = "source" if source is not None else "selection"
         raise _invalid(field, "The routine takes neither source nor selection.")
-    if source is not None:
-        known = [
-            name for entry in sources for name in (entry["name"], *entry["aliases"])
-        ]
-        if source not in known:
-            message = f"The source '{source}' does not exist; use one of {known}."
-            raise _invalid("source", message)
     if source is not None and selection:
         return f"{source}({selection})"
     return source if source is not None else selection
@@ -680,13 +685,21 @@ def _combine(source, selection, sources, fields):
 _PLANE_GRAPHS = ("to_contour", "to_quiver", "to_stm")
 
 
-def combinable(calculation, quantity: str, method: str) -> list[Combination]:
+def combinable(
+    calculation,
+    quantity: str,
+    method: str,
+    *,
+    source: str | None = None,
+    arguments: dict | None = None,
+) -> list[Combination]:
     """List the routines whose result adds to the result of *method* of *quantity*.
 
     A view adds to a view, and a contour, quiver, or STM plot to another one of them,
     also of the same quantity. Other graphs, the line plots, are not combined. The
     routine itself and routines without data are left out; ``plot`` is offered as the
-    routine it calls.
+    routine it calls. The settings both routines take are shared, as
+    :class:`Combination` describes.
 
     Parameters
     ----------
@@ -694,6 +707,10 @@ def combinable(calculation, quantity: str, method: str) -> list[Combination]:
         The calculation whose quantities are combined.
     quantity, method : str
         The routine whose result the others add to, as for :func:`describe`.
+    source : str | None
+        The source it reads, a name or an alias; None for the default source.
+    arguments : dict | None
+        The arguments it is called with, as for :func:`call`.
 
     Returns
     -------
@@ -703,10 +720,12 @@ def combinable(calculation, quantity: str, method: str) -> list[Combination]:
     Raises
     ------
     IncorrectUsage
-        If the quantity or the routine does not exist.
+        If the quantity, the routine, or the source does not exist.
     """
     instance = _resolve_quantity(calculation, quantity)
     current = _called_routine(instance, method)
+    sources = describe(calculation, quantity, current)["sources"]
+    shared_source = _source_entry(source, sources)["name"]
     result = _combined_result(instance, current)
     if result is None:
         return []
@@ -719,7 +738,7 @@ def combinable(calculation, quantity: str, method: str) -> list[Combination]:
         if (name, routine) != (quantity, current)
     )
     return [
-        _combination(description)
+        _combination(description, shared_source, arguments or {})
         for description in descriptions
         if description["available"]
     ]
@@ -745,5 +764,16 @@ def _routines_with_result(instance, result):
     )
 
 
-def _combination(description):
-    return {"quantity": description["quantity"], "method": description["method"]}
+def _combination(description, source, arguments):
+    fields = {field["name"] for field in description["fields"]} - {"selection"}
+    with_data = [
+        entry["name"] for entry in description["sources"] if entry["available"]
+    ]
+    return {
+        "quantity": description["quantity"],
+        "method": description["method"],
+        "source": source if source in with_data else with_data[0],
+        "arguments": {
+            name: value for name, value in arguments.items() if name in fields
+        },
+    }

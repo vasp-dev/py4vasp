@@ -78,3 +78,48 @@ def test_every_combination_has_the_keys_of_its_typed_dictionary(calculation):
     for entry in combinable(calculation, "structure", "to_view"):
         keys = set(entry)
         assert Combination.__required_keys__ <= keys <= set(Combination.__annotations__)
+
+
+def by_routine(combinations):
+    return {(entry["quantity"], entry["method"]): entry for entry in combinations}
+
+
+def test_arguments_both_routines_take_are_shared(calculation):
+    arguments = {"c": 0.5, "supercell": 2, "normal": "x"}
+    combinations = combinable(calculation, "density", "to_contour", arguments=arguments)
+    actual = by_routine(combinations)
+    assert actual["current_density", "to_quiver"]["arguments"] == arguments
+    assert actual["partial_density", "to_stm"]["arguments"] == {"supercell": 2}
+
+
+def test_arguments_only_the_current_routine_takes_are_not_shared(calculation):
+    arguments = {"ion_types": ["Ba", "Ti", "O"], "supercell": [2, 1, 1]}
+    combinations = combinable(calculation, "structure", "to_view", arguments=arguments)
+    actual = by_routine(combinations)
+    assert actual["density", "to_view"]["arguments"] == {"supercell": [2, 1, 1]}
+
+
+def test_without_arguments_none_are_shared(calculation):
+    for entry in combinable(calculation, "structure", "to_view"):
+        assert entry["arguments"] == {}
+
+
+@pytest.mark.parametrize("source", ("tau", "kinetic_energy"))
+def test_source_of_the_same_name_is_shared(tmp_path, source):
+    calculation = demo.calculation(tmp_path / "data", selection="noncollinear")
+    combinations = combinable(calculation, "density", "to_contour", source=source)
+    actual = by_routine(combinations)
+    assert actual["density", "to_quiver"]["source"] == "tau"
+    assert actual["potential", "to_quiver"]["source"] == "default"
+
+
+def test_without_the_source_the_first_one_with_data_is_read(calculation):
+    actual = by_routine(combinable(calculation, "density", "to_contour"))
+    assert actual["current_density", "to_quiver"]["source"] == "nmr"
+    assert actual["potential", "to_contour"]["source"] == "default"
+
+
+def test_unknown_source(calculation):
+    with pytest.raises(exception.IncorrectUsage, match="kpoints_opt") as error:
+        combinable(calculation, "density", "to_contour", source="kpoints_opt")
+    assert error.value.field == "source"
