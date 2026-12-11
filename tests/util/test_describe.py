@@ -268,7 +268,8 @@ def test_annotations_that_cannot_be_resolved_are_taken_as_anything():
     def routine(first: "NotDefinedAnywhere", second: int) -> "pd.DataFrame":
         pass
 
-    assert _hints(routine) == {"first": typing.Any, "second": int}
+    expected = {"first": typing.Any, "second": int, "return": typing.Any}
+    assert _hints(routine) == expected
 
 
 def test_neighbor_list_takes_a_single_step(calculation):

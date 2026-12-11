@@ -6,6 +6,7 @@ The description is built from plain JSON types, so it can be passed on to a brow
 it is. :func:`describe` documents its layout; :mod:`py4vasp._util.form` the types of
 the fields. Missing data never raises: the routine is then reported as unavailable.
 :func:`call` checks JSON arguments against the same description and calls the routine.
+:func:`combinable` lists the routines whose results add to the result of a routine.
 """
 
 import inspect
@@ -225,6 +226,21 @@ class Routine(TypedDict):
     groups: dict[str, Group]
 
 
+class Combination(TypedDict):
+    """A routine whose result adds to the result of another routine with ``+``.
+
+    Attributes
+    ----------
+    quantity : str
+        The name of the quantity, e.g. "force" or "phonon.mode".
+    method : str
+        The routine, e.g. "to_view".
+    """
+
+    quantity: str
+    method: str
+
+
 def routine_schema_version() -> str:
     """The version of the layout of the description of a routine.
 
@@ -342,7 +358,7 @@ def describe(calculation, quantity: str, method: str) -> Routine:
 
 
 def _hints(routine):
-    """The annotations of the parameters of *routine*, resolved one by one.
+    """The annotations of *routine*, resolved one by one; "return" is its result.
 
     A parameter without an annotation, or with one that cannot be resolved, e.g.
     because it names an optional package that is not installed, takes anything.
@@ -351,8 +367,6 @@ def _hints(routine):
     annotations = getattr(function, "__annotations__", {})
     hints = {}
     for name, annotation in annotations.items():
-        if name == "return":
-            continue
         holder = lambda: None
         holder.__annotations__ = {name: annotation}
         try:
@@ -659,3 +673,77 @@ def _combine(source, selection, sources, fields):
     if source is not None and selection:
         return f"{source}({selection})"
     return source if source is not None else selection
+
+
+# Graph + Graph refuses axes labeled differently, as line plots of different quantities
+# are, so only the graphs of a plane combine until py4vasp can reconcile the labels.
+_PLANE_GRAPHS = ("to_contour", "to_quiver", "to_stm")
+
+
+def combinable(calculation, quantity: str, method: str) -> list[Combination]:
+    """List the routines whose result adds to the result of *method* of *quantity*.
+
+    A view adds to a view, and a contour, quiver, or STM plot to another one of them,
+    also of the same quantity. Other graphs, the line plots, are not combined. The
+    routine itself and routines without data are left out; ``plot`` is offered as the
+    routine it calls.
+
+    Parameters
+    ----------
+    calculation : Calculation
+        The calculation whose quantities are combined.
+    quantity, method : str
+        The routine whose result the others add to, as for :func:`describe`.
+
+    Returns
+    -------
+    list[Combination]
+        One entry per routine, in the order of the quantities.
+
+    Raises
+    ------
+    IncorrectUsage
+        If the quantity or the routine does not exist.
+    """
+    instance = _resolve_quantity(calculation, quantity)
+    current = _called_routine(instance, method)
+    result = _combined_result(instance, current)
+    if result is None:
+        return []
+    descriptions = (
+        describe(calculation, name, routine)
+        for name, _ in _public_quantities()
+        for routine in _routines_with_result(
+            _quantity_object(calculation, name), result
+        )
+        if (name, routine) != (quantity, current)
+    )
+    return [
+        _combination(description)
+        for description in descriptions
+        if description["available"]
+    ]
+
+
+def _combined_result(instance, routine):
+    "The type of the result of *routine* if it adds to results of the same type."
+    result = _hints(getattr(instance, routine)).get("return")
+    if result == view.View or (result == graph.Graph and routine in _PLANE_GRAPHS):
+        return result
+    return None
+
+
+def _routines_with_result(instance, result):
+    cls = type(instance)
+    public = (name for name in dir(cls) if not name.startswith("_"))
+    functions = (
+        name for name in public if inspect.isfunction(inspect.getattr_static(cls, name))
+    )
+    routines = {_called_routine(instance, name) for name in functions}
+    return sorted(
+        routine for routine in routines if _combined_result(instance, routine) == result
+    )
+
+
+def _combination(description):
+    return {"quantity": description["quantity"], "method": description["method"]}
