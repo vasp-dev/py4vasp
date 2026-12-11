@@ -1,0 +1,22 @@
+# INCAR: input side and untested parser corners
+
+`calculation.incar` reads the INCAR after a run: `parse.INCAR` (`src/py4vasp/_util/parse.py`)
+ports VASP's reader (`incar_reader.F`), and `read()` types the values with what VASP
+stored under `input/incar`. Left open:
+
+- **Set up the input before a run.** The agreed shape is `calc.input.INCAR` (and
+  `POSCAR`, `KPOINTS`) bound to the directory of the calculation, built on
+  `py4vasp.control`, e.g. `calc.input.INCAR["ENCUT"] = 520`. `calc.incar` stays the
+  read-only record of what VASP used. Writing needs the inverse of `parse.INCAR`;
+  VASP's `incar_to_string` (`incar_reader.F:365`) shows how it quotes and escapes, and
+  a round trip through `parse.INCAR` is the natural test.
+- **Types without a run.** The source `"file"` returns every value as a string, because
+  VASP decides the type only when a routine reads the tag. Typing them needs a table of
+  the type of every tag; `/setup` of any vaspout.h5 holds one for the tags VASP knows.
+- **Corners ported from the Fortran but not tested** (VASP's unit tests do not cover
+  them either, so check against a real run first):
+  - a tab around a key makes the key invalid, and a tab before a number fails VASP's
+    type check (VASP trims only blanks);
+  - in a CRLF file, `\` before the line break does not continue the line: VASP keeps the
+    `\` and the line break;
+  - classic Mac line breaks (CR only).
