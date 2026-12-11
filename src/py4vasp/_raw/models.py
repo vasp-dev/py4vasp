@@ -165,9 +165,8 @@ def _coerce_field(value, annotation, name):
     numpy scalars become ``float``/``int``/``bool``, ``np.ndarray`` becomes nested
     ``tuple``/``list``, so the stored model is JSON-serializable. Fixed-size ``Tuple``
     aliases enforce their length; ``List[...]`` allows a variable number of elements.
-    ``Dict[...]`` checks its keys and values; ``Any`` takes any plain JSON value (lists
-    of numbers, logicals, or strings included) but no NaN or Infinity, which a JSON
-    column refuses. Raises :class:`exception.DataMismatch` (naming the field) on any mismatch.
+    ``Dict[...]`` checks its keys and values; ``Any`` takes a JSON scalar or a (nested)
+    list of them, but no object and no NaN or Infinity, which a JSON column refuses. Raises :class:`exception.DataMismatch` (naming the field) on any mismatch.
     """
     inner, is_optional = _strip_optional(annotation)
     if isinstance(value, VaspData):
@@ -1234,7 +1233,7 @@ class RunInfoModel(_DatabaseModel):
     """How often VASP reported each of the error messages."""
 
     extensions: Optional[Dict[str, Dict[str, Any]]] = None
-    """Every setting and metadata entry VASP wrote, as plain JSON grouped by section: {section: {KEY: value}}, e.g., extensions["ldau"]["LDAUU"]. The sections of /metadata carry the prefix "metadata/". Arrays are lists, and values that are not finite (NaN or Infinity) are null. Only the core fields can be filtered; the extensions keep every other tag."""
+    """Every setting and metadata entry VASP wrote, as plain JSON grouped by section: {section: {KEY: value}}, e.g., extensions["ldau"]["LDAUU"]. The sections of /metadata carry the prefix "metadata/". Arrays are lists. The values must be finite: run_info's read() already turns NaN and Infinity into null, while the model refuses them. The extensions contain the core settings, too, but only the core fields can be filtered."""
 
 
 @dataclass

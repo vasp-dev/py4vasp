@@ -492,8 +492,8 @@ class RunInfo:
           unit print shows is the one VASP attached. ``"TEBEG"`` and
           ``"TEEND"`` are in K, and
           ``"EDIFFG"`` is in eV if positive (energy) or eV/Å if negative (forces).
-          ``"PSTRESS"`` is in kB like the INCAR tag, whereas the stress quantity
-          reports GPa (1 GPa = 10 kB).
+          ``"PSTRESS"`` is the external pressure in kB like the INCAR tag and the
+          stress quantity.
           Logical tags are Python bools; string tags keep VASP's spelling, e.g.,
           ``"LREAL"`` is "Auto", "On", "T", or "F" and ``"XC"`` is a name such
           as "pbe", "hse06", "CA", or "mixture". ``"ALGO"`` is the value as
