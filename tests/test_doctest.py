@@ -72,6 +72,7 @@ def _all_calculation_examples():
         + find_examples(_calculation.energy)
         + find_examples(_calculation.force)
         + find_examples(_calculation.force_constant)
+        + find_examples(_calculation.incar)
         + find_examples(_calculation.kpoint)
         + find_examples(_calculation.local_moment)
         + find_examples(_calculation.mass)

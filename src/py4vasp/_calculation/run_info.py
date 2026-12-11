@@ -2,7 +2,6 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 from contextlib import contextmanager
 
-import h5py
 import numpy as np
 
 from py4vasp import raw
@@ -169,7 +168,7 @@ class RunInfoHandler:
         if check.is_none(extension):
             return {}
         return {
-            name: {key: _plain_json(value) for key, value in section.values.items()}
+            name: {key: convert.to_plain_json(value) for key, value in section.values.items()}
             for name, section in extension.sections.items()
         }
 
@@ -386,26 +385,6 @@ class RunInfoHandler:
         }
 
 
-def _plain_json(value):
-    """Convert a value of the extensions to plain JSON. The conversion is total, so
-    that a database can always ingest the result: arrays become lists, numpy scalars
-    Python scalars, bytes strings, complex numbers [real, imaginary], NaN, Infinity,
-    and empty datasets None, and any other type its string representation."""
-    if isinstance(value, (np.ndarray, np.generic)):
-        value = value.tolist()
-    if isinstance(value, (list, tuple)):
-        return [_plain_json(element) for element in value]
-    if isinstance(value, complex):
-        return [_plain_json(value.real), _plain_json(value.imag)]
-    if isinstance(value, float):
-        return value if np.isfinite(value) else None
-    if isinstance(value, bytes):
-        return convert.fortran_text_to_string(value)
-    if value is None or isinstance(value, (str, int)):  # bool is a subclass of int
-        return value
-    if isinstance(value, h5py.Empty):
-        return None
-    return str(value)
 
 
 def _unwrap(data):
