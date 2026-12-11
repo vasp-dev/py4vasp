@@ -18,6 +18,39 @@ def CONTCAR(filename):
         return parse.POSCAR(file.read())
 
 
+def incar_file(filename):
+    "Read an INCAR text file; VASP did not read it yet, so there are no typed tags."
+    with open(filename, "r", newline="") as file:
+        return data.INCAR(content=file.read())
+
+
+def incar(filename):
+    """Read the INCAR VASP stored in the file: the content as the user wrote it and the
+    group of the tags VASP read with their types. The data is read eagerly so that the
+    file can be closed before returning. Files without these groups give empty data."""
+    with h5py.File(filename, "r") as h5f:
+        content = h5f.get("original/incar/content")
+        content = "" if content is None else _decode(content[()])
+        group = h5f.get("input/incar")
+        tags = {} if group is None else _read_incar_group(group)
+    return data.INCAR(content=content, tags=tags)
+
+
+def _decode(text):
+    return text.decode() if isinstance(text, bytes) else text
+
+
+def _read_incar_group(group):
+    return {
+        key: (
+            _read_incar_group(item)
+            if isinstance(item, h5py.Group)
+            else _read_setup_value(item)
+        )
+        for key, item in group.items()
+    }
+
+
 def run_info_extension(filename):
     """Read every section of the /setup and /metadata groups VASP wrote into the file.
 

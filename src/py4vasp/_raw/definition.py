@@ -161,6 +161,10 @@ schema.add(
 )
 schema.add(raw.CONTCAR, name="CONTCAR", file="CONTCAR", data_factory=read.CONTCAR)
 #
+# The group of the INCAR tags has no index of its tags, so a data factory walks it.
+schema.add(raw.INCAR, data_factory=read.incar)
+schema.add(raw.INCAR, name="file", file="INCAR", data_factory=read.incar_file)
+#
 schema.add(
     raw.CurrentDensity,
     name="nmr",
