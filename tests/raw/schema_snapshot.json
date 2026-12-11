@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0+db.3",
+  "schema_version": "1.0+db.4",
   "models": {
     "BandModel": [
       [
@@ -1333,6 +1333,10 @@
       [
         "has_selective_dynamics",
         "Optional[bool]"
+      ],
+      [
+        "incar",
+        "Optional[dict[str, Any]]"
       ],
       [
         "mpi_ranks",

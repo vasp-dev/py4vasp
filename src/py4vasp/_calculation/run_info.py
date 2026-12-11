@@ -14,6 +14,7 @@ from py4vasp._calculation.dispatch import (
     merge_to_database,
     quantity,
 )
+from py4vasp._calculation.incar import IncarHandler
 from py4vasp._raw.data_wrapper import VaspData
 from py4vasp._raw.models import RunInfoModel
 from py4vasp._util import check, convert
@@ -168,7 +169,10 @@ class RunInfoHandler:
         if check.is_none(extension):
             return {}
         return {
-            name: {key: convert.to_plain_json(value) for key, value in section.values.items()}
+            name: {
+                key: convert.to_plain_json(value)
+                for key, value in section.values.items()
+            }
             for name, section in extension.sections.items()
         }
 
@@ -257,8 +261,15 @@ class RunInfoHandler:
 
     def to_database(self) -> dict:
         """Serialize run info for the database: the core settings, which can be
-        filtered, and the extensions as one JSON field."""
-        return RunInfoModel(**self.to_dict())
+        filtered, and the extensions and the tags of the INCAR file as one JSON field
+        each. The INCAR is a quantity of its own, so only the database adds it here."""
+        return RunInfoModel(**self.to_dict(), incar=self._incar_tags())
+
+    def _incar_tags(self) -> dict:
+        incar = getattr(self._raw_run_info, "incar", None)
+        if check.is_none(incar):
+            return {}
+        return IncarHandler.from_data(incar).to_dict()
 
     def _dict_additional_collection(self) -> dict:
         return {
@@ -383,8 +394,6 @@ class RunInfoHandler:
             "phonon_num_qpoints": qpoints,
             "phonon_num_branches": branches,
         }
-
-
 
 
 def _unwrap(data):

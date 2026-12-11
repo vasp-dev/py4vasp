@@ -846,6 +846,7 @@ schema.add(
     message_severity="messages/severity",
     message_count="messages/count",
     extension=Link("run_info_extension", DEFAULT_SOURCE),
+    incar=Link("incar", DEFAULT_SOURCE),
 )
 # The /setup group has no index of its sections, so a data factory walks the whole
 # group. Access skips the version check of a data factory, so the factory checks the

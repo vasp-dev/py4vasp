@@ -31,7 +31,7 @@ VoigtMatrix = Tuple[Voigt, Voigt, Voigt, Voigt, Voigt, Voigt]
 # series, e.g. "0.11". Increment it whenever any model below changes between releases
 # (a test enforces this, see tests/raw/test_schema_version.py); the version then reads
 # "0.11+db.1", "0.11+db.2", ... Reset it back to 0 on every new py4vasp minor release.
-__DB_SCHEMA__ = 3
+__DB_SCHEMA__ = 4
 # Fields that changed their meaning, keyed by the first value of the counter above from
 # which the new meaning holds. The fingerprint cannot see a field change its meaning,
 # e.g. its unit, so a bump without a changed field name or type is only accepted with a
@@ -1234,6 +1234,9 @@ class RunInfoModel(_DatabaseModel):
 
     extensions: Optional[Dict[str, Dict[str, Any]]] = None
     """Every setting and metadata entry VASP wrote, as plain JSON grouped by section: {section: {KEY: value}}, e.g., extensions["ldau"]["LDAUU"]. The sections of /metadata carry the prefix "metadata/". Arrays are lists. The values must be finite: run_info's read() already turns NaN and Infinity into null, while the model refuses them. The extensions contain the core settings, too, but only the core fields can be filtered."""
+
+    incar: Optional[Dict[str, Any]] = None
+    """Every tag the user wrote in the INCAR file, as plain JSON: {TAG: value}, with the tags of a group nested in a dictionary of the group, e.g., incar["ENCUT"]. The values have the type VASP read them as; a tag VASP did not read keeps the string the user wrote. Tags the user did not set are missing, see the extensions for the values VASP used."""
 
 
 @dataclass

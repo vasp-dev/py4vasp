@@ -959,6 +959,8 @@ class RunInfo:
     "How often VASP reported every message."
     extension: Optional[RunInfoExtension] = None
     "All settings VASP wrote into the /setup and /metadata groups."
+    incar: Optional[INCAR] = None
+    "The INCAR file as the user wrote it and the tags VASP read from it."
 
 
 @dataclasses.dataclass
