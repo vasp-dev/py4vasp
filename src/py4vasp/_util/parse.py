@@ -2,7 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import itertools
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List
 
 import numpy as np
@@ -285,17 +285,24 @@ def INCAR(incar_string):
     name the Fortran routine they port. Tags are separated by line breaks and by ;,
     and # or ! start a comment. A \\ escapes the next special character, and before a
     line break it continues the line. A value starting with " runs until the closing "
-    and keeps its line breaks. Tags are case insensitive and returned in uppercase.
-    Tags inside a group, ``NAME { TAG = value }`` or ``NAME/TAG = value``, are returned
-    as a nested dictionary.
+    and keeps its line breaks. Blanks and tabs around tags and values are removed.
+    Tags are case insensitive and returned in uppercase. Tags inside a group,
+    ``NAME { TAG = value }`` or ``NAME/TAG = value``, are returned as a nested
+    dictionary.
 
     VASP decides the type of a value only when a routine reads the tag, so the values
     are returned as the strings VASP would pass to that routine.
 
+    The rules include the fixes of VASP's reader that report malformed input, e.g., a
+    missing closing quotation mark or text after a closing }. Older versions of VASP
+    read some of this input differently without notice, e.g., a quotation mark in a
+    comment hid the rest of the file from them.
+
     Malformed lines are skipped with a single warning that lists them all. Besides
     the issues VASP reports, the warning lists issues VASP passes over silently: a tag
-    set more than once (VASP uses the first one), a line without =, and a tag that is
-    also the name of a group, which a dictionary cannot hold.
+    set more than once (VASP uses the first one), a line without =, a quotation mark
+    outside of a value that is never closed, and a tag that is also the name of a
+    group, which a dictionary cannot hold.
 
     Parameters
     ----------
@@ -310,9 +317,8 @@ def INCAR(incar_string):
     parser = _IncarParser()
     tags = parser.parse(incar_string)
     if parser.errors:
-        message = "Found issues when parsing the INCAR file:\n" + "\n".join(
-            parser.errors
-        )
+        errors = "\n".join(parser.errors)
+        message = f"Found issues when parsing the INCAR file:\n{errors}"
         warnings.warn(message, UserWarning, stacklevel=2)
     return tags
 
@@ -322,6 +328,7 @@ _INCAR_QUOTE = '"'
 _INCAR_END_INLINE = ";"
 _INCAR_COMMENTS = "#!"
 _INCAR_ESCAPABLE = '\n;{}=\\#!"'
+_INCAR_BLANKS = " \t"
 _INCAR_SEPARATOR = "/"
 _INCAR_VALID_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789/")
 _INCAR_UPPERCASE = str.maketrans(
@@ -341,42 +348,38 @@ class _IncarParser:
         # VASP does not parse a file without any =, which gives no tags either; the
         # lines are parsed anyway to report them
         line = _IncarLine()
+        reported_quote = False
         for string, line_number in _incar_lines(text):
             line = _IncarLine.from_string(string, line_number, line)
             self.errors.extend(line.errors)
+            reported_quote = reported_quote or line.missing_quote
             if line.has_tag:
                 self._add_tag(line)
         if line.group != _INCAR_SEPARATOR:
             self.errors.append(f"Group {line.group} never closed.")
-        self._check_quotes_closed(text)
+        if not reported_quote:
+            self._check_quotes_closed(text)
         return self.tags
 
     def _check_quotes_closed(self, text):
-        "VASP silently reads everything after an unclosed quotation mark as one line."
-        position = _unclosed_quote(text)
+        """VASP reports a value whose quotation mark is never closed, but not a
+        quotation mark elsewhere, which hides the rest of the file just the same."""
+        position = _scan(text)[1]
         if position is None:
             return
-        line_breaks = _find_unescaped(text[:position], newline=True, special=False)
+        line_breaks = _find_line_breaks(text[:position])
         message = f"""\
 The quotation mark in line {len(line_breaks) + 1} is never closed, so the rest of the \
 file is part of that line."""
         self.errors.append(message)
 
     def _add_tag(self, line):
-        if "" in line.key.split(_INCAR_SEPARATOR):  # VASP stores it, but cannot read it
-            message = (
-                f"Tag {line.key!r} is ignored, because a part of its name is empty."
-            )
-            self.errors.append(f"In line {line.line_number}: {message}")
-            return
         conflict = self._conflicting_key(line.key)
         if conflict is not None:
             reason = "it is" if conflict == line.key else f"{conflict} is"
             message = f"Tag {line.key} is ignored, because {reason} already set in line"
-            message = (
-                f"In line {line.line_number}: {message} {self._line_numbers[conflict]}."
-            )
-            self.errors.append(message)
+            line_number = self._line_numbers[conflict]
+            self.errors.append(f"In line {line.line_number}: {message} {line_number}.")
             return
         self._line_numbers[line.key] = line.line_number
         *groups, name = line.key.split(_INCAR_SEPARATOR)
@@ -401,19 +404,26 @@ def _is_group_of(group, key):
 class _IncarLine:
     line_number: int = 0
     group: str = _INCAR_SEPARATOR
+    # length of the group before every { that is not closed yet
+    opened: list = field(default_factory=list)
     is_comment: bool = False
     trailing_comment: bool = False
     termination: str = ""
     key: str = ""
     value: str = ""
     has_tag: bool = False
-    errors: list = None
+    missing_quote: bool = False
+    errors: list = field(default_factory=list)
 
     @classmethod
     def from_string(cls, line, line_number, previous_line):
         "Port of parse_line, VASP's interpretation of one line of the INCAR file."
-        result = cls(line_number, previous_line.group, termination=_termination(line))
-        result.errors = []
+        result = cls(
+            line_number,
+            previous_line.group,
+            list(previous_line.opened),
+            termination=_termination(line),
+        )
         is_comment_line = line.startswith(tuple(_INCAR_COMMENTS))
         result.is_comment = previous_line.ends_with_comment() or is_comment_line
         if result.is_comment:
@@ -422,6 +432,7 @@ class _IncarLine:
         trimmed_line = line[: comments[0]] + result.termination if comments else line
         # Fortran compares strings padded with blanks
         result.trailing_comment = trimmed_line.rstrip(" ") != line.rstrip(" ")
+        trimmed_line = result._ignore_text_after_close_group(trimmed_line)
         result._parse_open_group(trimmed_line)
         result._parse_tag(trimmed_line)
         result._parse_close_group(trimmed_line)
@@ -433,11 +444,28 @@ class _IncarLine:
         comment = self.is_comment or self.trailing_comment
         return comment and self.termination == _INCAR_END_INLINE
 
+    def _ignore_text_after_close_group(self, line):
+        "Only further closing braces may follow a closing brace on the same line."
+        closing = _find_unescaped(line, "}")
+        if not closing:
+            return line
+        end = len(line) - len(self.termination)
+        last = closing[0]
+        while last + 1 < end and line[last + 1] in _INCAR_BLANKS + "}":
+            last += 1
+        rest = line[last + 1 : end].strip(_INCAR_BLANKS)
+        if not rest:
+            return line
+        self._append_error(f"Ignored text after closing }}: {rest}")
+        return line[: last + 1] + self.termination
+
     def _parse_open_group(self, line):
         self._first = 0
         for index in _find_unescaped(line, "{"):
-            name = line[self._first : index].strip(" ").translate(_INCAR_UPPERCASE)
+            name = line[self._first : index].strip(_INCAR_BLANKS)
+            name = name.translate(_INCAR_UPPERCASE)
             self._first = index + 1
+            self.opened.append(len(self.group))
             self.group += name + _INCAR_SEPARATOR
             if not name:
                 self._append_error("Missing group name before {.")
@@ -449,21 +477,51 @@ class _IncarLine:
         self._valid_group = self._valid_group and double_separator not in self.group
 
     def _parse_tag(self, line):
-        "Port of split_at_assignment, format_key, and check_key_val_correct."
+        "Port of parse_tag_if_present and split_at_assignment."
         assignment = line.find("=")
         closing = _find_unescaped(line, "}")
         if closing:
             last = closing[0]
         else:
             last = len(line) - len(self.termination.rstrip(" "))
-        if assignment >= last:
-            self._append_error("Found = after closing }.")
         self.has_tag = 0 <= assignment < last and self._valid_group
         if not self.has_tag:
             return
-        key = line[self._first : assignment].strip(" ").translate(_INCAR_UPPERCASE)
-        self.key = self.group[1:] + key
-        self.value = _format_value(line[assignment + 1 : last].strip(" "))
+        key = line[self._first : assignment].strip(_INCAR_BLANKS)
+        self.key = self.group[1:] + key.translate(_INCAR_UPPERCASE)
+        value = line[assignment + 1 : last].strip(_INCAR_BLANKS)
+        self._check_quotes(value)
+        if not self.has_tag:
+            return
+        self.value = _format_value(value)
+        self._check_key_and_value()
+
+    def _check_quotes(self, value):
+        "Port of check_quotes: a quoted value must end with the closing quote."
+        if value[:1] != _INCAR_QUOTE:
+            return
+        closing = _find_unescaped(value[1:], _INCAR_QUOTE, quotes=False, comments=False)
+        if not closing:
+            self.missing_quote = True
+            message = f'Missing closing " in value of tag {self.key}.'
+        elif closing[0] + 2 != len(value):
+            message = f'Found text after closing " in value of tag {self.key}.'
+        else:
+            return
+        self._append_error(message)
+        self.has_tag = False
+
+    def _check_key_and_value(self):
+        "Port of check_key_val_correct."
+        if not self.key or self.key.endswith(_INCAR_SEPARATOR):
+            self._append_error("Missing tag name before =.")
+            self.has_tag = False
+            return
+        double_separator = 2 * _INCAR_SEPARATOR
+        if self.key.startswith(_INCAR_SEPARATOR) or double_separator in self.key:
+            self._append_error(f"Tagname {self.key} contains an empty group name.")
+            self.has_tag = False
+            return
         if not _is_valid_name(self.key):
             self._append_error(f"Tagname {self.key} contains invalid characters.")
             self.has_tag = False
@@ -472,17 +530,17 @@ class _IncarLine:
             self.has_tag = False
 
     def _parse_close_group(self, line):
+        "Close all levels opened by the matching {, e.g., for A/B {."
         for _ in _find_unescaped(line, "}"):
-            position = self.group[:-1].rfind(_INCAR_SEPARATOR)
-            if position < 0:
+            if not self.opened:
                 self._append_error("Found unmatched closing }.")
                 self.group = _INCAR_SEPARATOR
                 return
-            self.group = self.group[: position + 1]
+            self.group = self.group[: self.opened.pop()]
 
     def _check_assignment_present(self, line):
         "VASP silently skips a statement without =; we report it."
-        statement = line[: len(line) - len(self.termination)].strip(" ")
+        statement = line[: len(line) - len(self.termination)].strip(_INCAR_BLANKS)
         if not statement or "=" in statement or _find_unescaped(statement, "{}"):
             return
         self._append_error(f"{statement} is ignored, because it does not contain =.")
@@ -499,18 +557,18 @@ def _incar_lines(text):
     """Port of setup_parser and next_line: split at unescaped line breaks and ; and
     return every statement together with the number of the line it starts in."""
     line_ends = _find_unescaped(text, _INCAR_END_INLINE, newline=True)
-    line_breaks = _find_unescaped(text, newline=True, special=False)
+    line_breaks = _find_line_breaks(text)
     first = 0
     line_number = 1
     for last in line_ends:
         next_line_number = sum(line_break <= last for line_break in line_breaks) + 1
         if text.startswith("\r\n", last):  # windows line break has two characters
             last += 1
-        yield text[first : last + 1].strip(" "), line_number
+        yield text[first : last + 1].strip(_INCAR_BLANKS), line_number
         first = last + 1
         line_number = next_line_number
     if first < len(text):
-        yield text[first:].strip(" "), line_number
+        yield text[first:].strip(_INCAR_BLANKS), line_number
 
 
 def _termination(line):
@@ -525,13 +583,19 @@ def _format_value(value):
     value = _remove_escape_characters(value)
     if is_quoted:
         return value[1 : len(value) - 1]
-    return _replace_newline_with_space(value).strip(" ")
+    return _replace_newline_with_space(value).strip(_INCAR_BLANKS)
 
 
 def _replace_newline_with_space(text):
-    for index in _find_unescaped(text, newline=True, special=False):
-        text = text[:index] + " " + text[index + 1 :]
-    return text
+    "A windows line break, which has two characters, becomes a single space, too."
+    result = ""
+    position = 0
+    for index in _find_line_breaks(text):
+        result += text[position:index] + " "
+        position = index + 1
+        if text.startswith("\r\n", index):
+            position += 1
+    return result + text[position:]
 
 
 def _remove_escape_characters(text):
@@ -552,47 +616,59 @@ def _remove_escape_characters(text):
 
 
 def _should_remove_escape_character(text):
-    "The next character is special, or only spaces separate the \\ from a line break."
-    positions = [text.find(char) for char in _INCAR_ESCAPABLE]
-    next_special = min(
-        (position for position in positions if position >= 0), default=-1
+    "Only blanks separate the \\ from a line break, or the next character is special."
+    first_nonblank = text.lstrip(" ")[:1]
+    if first_nonblank and first_nonblank in "\n\r":
+        return True
+    return text[:1] != "" and text[0] in _INCAR_ESCAPABLE
+
+
+def _find_line_breaks(text):
+    return _find_unescaped(
+        text, newline=True, escape=False, quotes=False, comments=False
     )
-    if next_special == text.find("\n"):
-        first_non_space = len(text) - len(text.lstrip(" ")) if text.strip(" ") else -1
-        return next_special == first_non_space
-    return next_special == 0
 
 
-def _unclosed_quote(text):
-    "The position of a quotation mark that opens a value which is never closed."
-    opening = None
-    active_escape = False
-    for position, char in enumerate(text):
-        if char == _INCAR_QUOTE and not active_escape:
-            opening = position if opening is None else None
-        active_escape = char == _INCAR_ESCAPE and not active_escape
-    return opening
-
-
-def _find_unescaped(text, search="", newline=False, special=True):
+def _find_unescaped(
+    text, search="", newline=False, escape=True, quotes=True, comments=True
+):
     """Port of VASP's indexer: the positions of the characters in search, and of the
     line breaks if requested, that are neither escaped by \\ nor inside quotes. A line
-    break is also escaped if only spaces separate it from the \\. Without the special
-    flag, \\ and quotes have no meaning."""
+    break is also escaped if only blanks separate it from the \\. A quotation mark in
+    a comment does not start a quote, but matches inside a comment are reported. The
+    flags turn off the meaning of \\, quotes, and comments."""
+    return _scan(text, search, newline, escape, quotes, comments)[0]
+
+
+def _scan(text, search="", newline=False, escape=True, quotes=True, comments=True):
+    """The matches of _find_unescaped and the position of a quotation mark that is
+    never closed (None if all are closed)."""
     indices = []
-    active_escape = escape_with_whitespace = active_ignore = newline_dos = False
+    opening_quote = None
+    active_escape = escape_with_whitespace = False
+    active_ignore = active_comment = previous_carriage_return = False
     for position, char in enumerate(text):
-        is_ignore = special and char == _INCAR_QUOTE and not active_escape
-        is_escape = special and char == _INCAR_ESCAPE and not active_escape
+        is_comment = comments and char in _INCAR_COMMENTS
+        is_comment = is_comment and not (
+            active_comment or active_ignore or active_escape
+        )
+        is_ignore = quotes and char == _INCAR_QUOTE and not active_escape
+        is_ignore = is_ignore and not (active_comment or is_comment)
+        is_escape = escape and char == _INCAR_ESCAPE and not active_escape
         # the second character of a windows line break is not a separate line break
-        is_newline_unix = not newline_dos and char == "\n"
-        newline_dos = text.startswith("\r\n", position) and not escape_with_whitespace
+        is_newline_unix = not previous_carriage_return and char == "\n"
         is_newline = (is_newline_unix or char == "\r") and not escape_with_whitespace
+        previous_carriage_return = char == "\r"
         is_match = (char in search and not active_escape) or (newline and is_newline)
         if is_match and not active_ignore:
             indices.append(position)
         if is_ignore:
             active_ignore = not active_ignore
+            opening_quote = position if active_ignore else None
+        if is_comment:
+            active_comment = True
+        if is_newline:
+            active_comment = False
         escape_with_whitespace = is_escape or (escape_with_whitespace and char == " ")
         active_escape = is_escape
-    return indices
+    return indices, opening_quote

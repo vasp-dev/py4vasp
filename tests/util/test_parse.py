@@ -414,12 +414,56 @@ nested {
             {"IGNORE": {"AFTER": "open"}},
         ),
         ("group { a = 1 }\nGROUP/b = 2", {"GROUP": {"A": "1", "B": "2"}}),
+        (  # a closing brace closes all levels opened by the matching open brace
+            "open/two { a = 1 }\nx/y {\n   z { b = 2 }\n   c = 3\n}\nd = 4",
+            {
+                "OPEN": {"TWO": {"A": "1"}},
+                "X": {"Y": {"Z": {"B": "2"}, "C": "3"}},
+                "D": "4",
+            },
+        ),
     ),
 )
 def test_incar_groups(text, expected):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert parse.INCAR(text) == expected
+
+
+# VASP's unit tests of the fixes of the INCAR reader in the branch incar-h5-uppercase
+@pytest.mark.parametrize(
+    "text, expected",
+    (
+        (  # a quotation mark in a comment does not hide the rest of the file
+            '# 15" monitor\nENCUT = 500\nSYSTEM = name ! 2" pipe\nISMEAR = 0\n'
+            'QUOTED = "keep # this" ; AFTER = 1',
+            {
+                "ENCUT": "500",
+                "SYSTEM": "name",
+                "ISMEAR": "0",
+                "QUOTED": "keep # this",
+                "AFTER": "1",
+            },
+        ),
+        (  # tabs are whitespace
+            "\tENCUT\t=\t400\t\nGROUP\t{\n\tARRAY = 1 2\t3\n\t# comment = ignored\n}",
+            {"ENCUT": "400", "GROUP": {"ARRAY": "1 2\t3"}},
+        ),
+        ("A = \\\n   x", {"A": "x"}),  # a continued value is trimmed
+    ),
+)
+def test_incar_fixed_in_vasp(text, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert parse.INCAR(text) == expected
+
+
+@pytest.mark.parametrize("line_break", ("\n", "\r\n", "\r"))
+def test_incar_line_continuation(line_break):
+    text = f"A = 1\\{line_break}2{line_break}B = \\  {line_break}3{line_break}C = 4"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert parse.INCAR(text) == {"A": "1 2", "B": "3", "C": "4"}
 
 
 @pytest.mark.parametrize(
@@ -452,14 +496,56 @@ unmatched {
             """\
 In line 2: Found unmatched closing }.
 In line 3: Missing group name before {.
-In line 5: Found = after closing }.
+In line 5: Ignored text after closing }: tag = after close
 In line 6: Groupname /GROUP WITH/ contains invalid characters.
 Group /UNMATCHED/ never closed.""",
         ),
-        (  # VASP opens two levels at once, but } closes only one of them
-            "open/two { levels = at; the = same time }",
-            {"OPEN": {"TWO": {"LEVELS": "at", "THE": "same time"}}},
-            "Group /OPEN/ never closed.",
+        (  # from VASP's test_unclosed_quote
+            'SYSTEM = "abc\nX = 1',
+            {},
+            'In line 1: Missing closing " in value of tag SYSTEM.',
+        ),
+        (
+            'SYSTEM = "abc\\"',
+            {},
+            'In line 1: Missing closing " in value of tag SYSTEM.',
+        ),
+        (  # from VASP's test_text_after_closing_quote
+            'A = "x" y\nB = "a \\" b" ; C = "c" # comment\nG { D = "d" }',
+            {"B": 'a " b', "C": "c", "G": {"D": "d"}},
+            'In line 1: Found text after closing " in value of tag A.',
+        ),
+        (  # from VASP's test_tag_after_closing_group
+            "g { a = 1 } b = 2",
+            {"G": {"A": "1"}},
+            "In line 1: Ignored text after closing }: b = 2",
+        ),
+        (
+            """\
+g { a = 1 } h { b = 2 }
+two { layers { c = 3 }} # comment { = }
+x { d = 4 } } ; e = 5
+f = 6""",
+            {
+                "G": {"A": "1"},
+                "TWO": {"LAYERS": {"C": "3"}},
+                "X": {"D": "4"},
+                "E": "5",
+                "F": "6",
+            },
+            """\
+In line 1: Ignored text after closing }: h { b = 2 }
+In line 3: Found unmatched closing }.""",
+        ),
+        (  # from VASP's test_empty_tag_name
+            "= 5\na//b = 1\n/c = 2\nd/ = 3\ng { = 4 }",
+            {},
+            """\
+In line 1: Missing tag name before =.
+In line 2: Tagname A//B contains an empty group name.
+In line 3: Tagname /C contains an empty group name.
+In line 4: Missing tag name before =.
+In line 5: Missing tag name before =.""",
         ),
         (  # VASP silently uses the first occurrence
             "first = 1\nFIRST = 2 ; First = 3",
@@ -480,25 +566,11 @@ In line 2: Tag FIRST is ignored, because it is already set in line 1.""",
 In line 1: ENCUT 400 is ignored, because it does not contain =.
 In line 2: ISMEAR 0 is ignored, because it does not contain =.""",
         ),
-        (  # VASP reads everything after an unclosed quotation mark as one line
-            "# don't \"quote\nENCUT = 500\nISMEAR = 0",
-            {},
+        (  # VASP silently reads everything after a quotation mark outside of a value
+            'SYSTEM = 15" monitor\nENCUT = 500',
+            {"SYSTEM": '15" monitor ENCUT = 500'},
             "The quotation mark in line 1 is never closed, so the rest of the file "
             "is part of that line.",
-        ),
-        (  # VASP drops the last character assuming it is the closing quotation mark
-            'SYSTEM = "abc\nX = 1',
-            {"SYSTEM": "abc\nX = "},
-            "The quotation mark in line 1 is never closed, so the rest of the file "
-            "is part of that line.",
-        ),
-        (  # VASP stores these tags, but nothing can read them
-            "= 5\nA//B = 1\n/C = 2\nD = 3",
-            {"D": "3"},
-            """\
-In line 1: Tag '' is ignored, because a part of its name is empty.
-In line 2: Tag 'A//B' is ignored, because a part of its name is empty.
-In line 3: Tag '/C' is ignored, because a part of its name is empty.""",
         ),
         (  # VASP stores both, but a dict can hold only one of them
             "A = 1\nA/B = 2\nC { D = 3 }\nC = 4",
