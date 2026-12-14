@@ -38,6 +38,62 @@ def test_read_contcar(raw_data, tmp_path, Assert):
     Assert.same_raw_contcar(contcar, raw_contcar)
 
 
+def test_read_incar_file(tmp_path):
+    content = "PREC = Accurate\r\nENCUT = 520 ; ISMEAR = 0\r\n"
+    filename = tmp_path / "INCAR"
+    with open(filename, "w", newline="") as file:
+        file.write(content)
+    incar = read.incar_file(filename)
+    assert incar.content == content
+    assert incar.tags == {}
+
+
+def test_read_incar_from_h5(setup_file, Assert):
+    content = "PREC = Accurate\nLDAU = .TRUE.\nML { MODE = train }\n"
+    filename = setup_file(
+        {
+            "/original/incar/content": np.bytes_(content.encode()),
+            "/input/incar/PREC": np.bytes_(b"Accurate"),
+            "/input/incar/ENCUT": 520.0,
+            "/input/incar/LDAU": (1, {"dtype": "bool"}),
+            "/input/incar/MAGMOM": np.array([1.0, -1.0]),
+            "/input/incar/ML/MODE": np.bytes_(b"train"),
+        }
+    )
+    incar = read.incar(filename)
+    assert incar.content == content
+    assert incar.tags.keys() == {"PREC", "ENCUT", "LDAU", "MAGMOM", "ML"}
+    assert incar.tags["PREC"] == "Accurate"
+    assert incar.tags["ENCUT"] == 520.0
+    assert incar.tags["LDAU"] is True
+    Assert.allclose(incar.tags["MAGMOM"], [1.0, -1.0])
+    assert incar.tags["ML"] == {"MODE": "train"}
+
+
+def test_read_incar_from_h5_without_incar(setup_file):
+    incar = read.incar(setup_file({}))
+    assert incar.content is None
+    assert incar.tags == {}
+
+
+# VASP reads the INCAR as bytes, so a comment written by an editor in another encoding
+# is valid; only tag names and values matter, and they are ASCII
+NON_UTF8_INCAR = b"# K\xf6rper\nENCUT = 520\n"
+REPLACED_INCAR = "# K�rper\nENCUT = 520\n"
+
+
+def test_read_incar_from_h5_not_in_utf8(setup_file):
+    content = np.bytes_(NON_UTF8_INCAR)
+    incar = read.incar(setup_file({"/original/incar/content": content}))
+    assert incar.content == REPLACED_INCAR
+
+
+def test_read_incar_file_not_in_utf8(tmp_path):
+    filename = tmp_path / "INCAR"
+    filename.write_bytes(NON_UTF8_INCAR)
+    assert read.incar_file(filename).content == REPLACED_INCAR
+
+
 @pytest.fixture
 def setup_file(tmp_path):
     return lambda setup, **kwargs: write_setup_file(

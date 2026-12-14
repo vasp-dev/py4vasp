@@ -161,6 +161,10 @@ schema.add(
 )
 schema.add(raw.CONTCAR, name="CONTCAR", file="CONTCAR", data_factory=read.CONTCAR)
 #
+# The group of the INCAR tags has no index of its tags, so a data factory walks it.
+schema.add(raw.INCAR, data_factory=read.incar)
+schema.add(raw.INCAR, name="file", file="INCAR", data_factory=read.incar_file)
+#
 schema.add(
     raw.CurrentDensity,
     name="nmr",
@@ -842,6 +846,7 @@ schema.add(
     message_severity="messages/severity",
     message_count="messages/count",
     extension=Link("run_info_extension", DEFAULT_SOURCE),
+    incar=Link("incar", DEFAULT_SOURCE),
 )
 # The /setup group has no index of its sections, so a data factory walks the whole
 # group. Access skips the version check of a data factory, so the factory checks the

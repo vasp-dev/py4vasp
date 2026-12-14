@@ -23,6 +23,7 @@ from py4vasp._demo import (
     exciton,
     force,
     force_constant,
+    incar,
     internal_strain,
     kpoint,
     local_moment,

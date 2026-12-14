@@ -389,6 +389,31 @@ def test_run_info_extension_outdated_version_is_none(tmp_path, version):
         assert run_info.extension.is_none()
 
 
+def test_access_incar(tmp_path):
+    content = "ENCUT = 520"
+    setup = {"/original/incar/content": content.encode(), "/input/incar/ENCUT": 520.0}
+    write_setup_file(tmp_path / DEFAULT_FILE, setup)
+    with raw.access("incar", path=tmp_path) as incar:
+        assert incar.content == content
+        assert incar.tags == {"ENCUT": 520.0}
+    (tmp_path / "INCAR").write_text("ISMEAR = 0")
+    with raw.access("incar", selection="file", path=tmp_path) as incar:
+        assert incar.content == "ISMEAR = 0"
+        assert incar.tags == {}
+
+
+def test_access_incar_the_demo_writes(tmp_path, raw_data):
+    from py4vasp import _demo
+    from py4vasp._util import parse
+
+    with h5py.File(tmp_path / DEFAULT_FILE, "w") as h5f:
+        _demo.incar.write_to_h5(h5f)
+    expected = raw_data.incar("Sr2TiO4")
+    with raw.access("incar", path=tmp_path) as incar:
+        assert incar == expected
+    assert parse.INCAR(expected.content).keys() == expected.tags.keys()
+
+
 def test_run_info_extension_without_setup_group_is_empty(tmp_path):
     write_setup_file(tmp_path / DEFAULT_FILE, {})
     with raw.access("run_info_extension", path=tmp_path) as extension:

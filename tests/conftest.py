@@ -359,6 +359,13 @@ class RawDataFactory:
             raise exception.NotImplemented()
 
     @staticmethod
+    def incar(selection):
+        if selection == "Sr2TiO4":
+            return _demo.incar.Sr2TiO4()
+        else:
+            raise exception.NotImplemented()
+
+    @staticmethod
     def internal_strain(selection):
         if selection == "Sr2TiO4":
             return _demo.internal_strain.Sr2TiO4()

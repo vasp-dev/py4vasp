@@ -124,6 +124,7 @@ def Sr2TiO4():
         phonon_frequencies=_demo.phonon.band.Sr2TiO4().dispersion.eigenvalues,
         **run_setup(),
         extension=extension(),
+        incar=_demo.incar.Sr2TiO4(),
     )
 
 

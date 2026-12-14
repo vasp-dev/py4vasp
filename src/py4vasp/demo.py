@@ -183,6 +183,8 @@ def _generate_default_data(h5f, waveh5f=None):
     write(h5f, _demo.potential.Sr2TiO4("all"))
     # the settings, metadata, and messages that run_info reports
     _demo.run_info.write_to_h5(h5f)
+    # the INCAR as the user wrote it and the tags VASP read from it
+    _demo.incar.write_to_h5(h5f)
 
 
 def _generate_collinear_data(h5f, waveh5f=None):

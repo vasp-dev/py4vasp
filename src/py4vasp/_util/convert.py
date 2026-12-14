@@ -4,10 +4,34 @@ import fractions
 import re
 import unicodedata
 
+import h5py
 import numpy as np
 
 from py4vasp import exception
 from py4vasp._raw.data_wrapper import VaspData
+
+
+def to_plain_json(value):
+    """Convert a value VASP wrote to plain JSON. The conversion is total, so that a
+    database can always ingest the result: arrays become lists, numpy scalars Python
+    scalars, bytes strings, complex numbers [real, imaginary], NaN, Infinity, and
+    empty datasets None, and any other type its string representation."""
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [to_plain_json(element) for element in value]
+    if isinstance(value, complex):
+        return [to_plain_json(value.real), to_plain_json(value.imag)]
+    if isinstance(value, float):
+        return value if np.isfinite(value) else None
+    if isinstance(value, bytes):
+        return fortran_text_to_string(value)
+    if value is None or isinstance(value, (str, int)):  # bool is a subclass of int
+        return value
+    if isinstance(value, h5py.Empty):
+        return None
+    return str(value)
+
 
 # Conversion factors for an energy in eV, the unit every py4vasp quantity reports. VASP
 # reports a vibrational frequency in THz and spectroscopy uses cm-1, so a plot or a
