@@ -19,6 +19,9 @@ values a user entered through `backend.call`, which checks them against that des
 Each description carries the version of its layout as `schema_version`;
 `backend.routine_schema_version()` returns the one the installed py4vasp produces, so a
 tool can check in its CI that it reads the layout it was written for.
+To show more along with a routine on screen, `backend.combinable` lists the routines whose
+results add to its result with `+`, with the settings they share and the fields they still
+need.
 The data a routine reads comes back as dictionaries of numpy arrays and scalars, so a tool
 can send the arrays on as raw bytes; `backend.to_tree` brings other data, such as the
 records of `backend.to_database`, into the same form.

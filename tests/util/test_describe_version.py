@@ -37,6 +37,8 @@ def test_fingerprint_records_the_layout_of_the_description():
     assert ["steps", "Optional[Literal[slice, single]]"] in layout["Routine"]
     assert ["default", "NotRequired[Any]"] in layout["Field"]
     assert ["arguments", "Optional[dict]"] in layout["call"]
+    assert ["current_steps", "Optional[str]"] in layout["Combination"]
+    assert ["steps", "Optional[Union[int, str]]"] in layout["combinable"]
     assert json.loads(json.dumps(fingerprint)) == fingerprint
 
 

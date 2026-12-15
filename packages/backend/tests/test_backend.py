@@ -161,3 +161,35 @@ def test_all_database_keys_covers_the_extracted_quantities(calculation):
 
 def _flat_name(group, member):
     return f"{group}_{member}"
+
+
+@pytest.mark.parametrize(
+    "shown, added, steps, arguments",
+    (
+        (("structure", "to_view"), ("force", "to_view"), "2:8", {"supercell": 2}),
+        (("structure", "to_view"), ("density", "to_view"), "2:8", {"supercell": 2}),
+        (("density", "to_view"), ("structure", "to_view"), None, {"supercell": 2}),
+        (("density", "to_contour"), ("current_density", "to_quiver"), None, {"c": 0.5}),
+    ),
+)
+def test_combinable_routine_adds_to_the_routine_on_screen(
+    calculation, shown, added, steps, arguments
+):
+    combinations = backend.combinable(
+        calculation, *shown, steps=steps, arguments=arguments
+    )
+    entry = next(
+        entry for entry in combinations if (entry["quantity"], entry["method"]) == added
+    )
+    assert entry["missing"] == []
+    steps = entry["current_steps"] or steps
+    on_screen = backend.call(calculation, *shown, steps=steps, arguments=arguments)
+    result = backend.call(
+        calculation,
+        entry["quantity"],
+        entry["method"],
+        source=entry["source"],
+        steps=entry["steps"],
+        arguments=entry["arguments"],
+    )
+    on_screen + result
