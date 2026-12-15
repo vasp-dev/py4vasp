@@ -447,10 +447,26 @@ def test_unknown_interpolation_raises(parabola):
         Graph(parabola).to_plotly()
 
 
-@pytest.mark.parametrize("weight_mode", ("size", "color"))
-def test_spline_interpolation_of_markers_raises(sine, weight_mode):
+def test_spline_interpolation_area_has_straight_ends(fatband, Assert):
+    # repeating the points where the outline turns around keeps the spline from
+    # bulging past the last data point
     pytest.importorskip("plotly")
-    series = dataclasses.replace(sine, weight=sine.y, weight_mode=weight_mode)
+    fatband.interpolation = "spline"
+    fig = Graph(fatband).to_plotly()
+    x, y, weight = fatband.x, fatband.y, fatband.weight
+    lower = np.append(y - weight, (y - weight)[-1])
+    upper = np.append(y + weight, (y + weight)[-1])
+    x = np.append(x, x[-1])
+    Assert.allclose(fig.data[0].x, np.concatenate((x, x[::-1])))
+    Assert.allclose(fig.data[0].y, np.concatenate((lower, upper[::-1])))
+
+
+@pytest.mark.parametrize("weighted", (False, True))
+@pytest.mark.parametrize("weight_mode", ("size", "color"))
+def test_spline_interpolation_of_markers_raises(sine, weighted, weight_mode):
+    pytest.importorskip("plotly")
+    weight = sine.y if weighted else None
+    series = dataclasses.replace(sine, weight=weight, weight_mode=weight_mode)
     series.interpolation = "spline"
     with pytest.raises(exception.IncorrectUsage, match="marker"):
         Graph(series).to_plotly()

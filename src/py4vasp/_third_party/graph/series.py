@@ -264,13 +264,19 @@ class Series(trace.Trace):
         }
 
     def _options_area(self, y, weight):
+        x = self.x
         upper = y + weight
         lower = y - weight
+        line_shape = self._line_shape()
+        if line_shape == "spline":
+            # The band is a single outline, so the spline would also round the edge at
+            # the last data point. Repeating the points there keeps that edge straight.
+            x, lower, upper = (np.append(edge, edge[-1:]) for edge in (x, lower, upper))
         return {
-            "x": np.concatenate((self.x, self.x[::-1])),
+            "x": np.concatenate((x, x[::-1])),
             "y": np.concatenate((lower, upper[::-1])),
             "mode": "none",
-            "line": {"shape": self._line_shape()},
+            "line": {"shape": line_shape},
             "fill": "toself",
             "fillcolor": self.color,
             "opacity": 0.5,
