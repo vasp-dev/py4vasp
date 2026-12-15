@@ -19,6 +19,14 @@ The database dropped `RunInfoModel.nkpts` (read from `setup/dimensions/NKPTS`) b
     reduce only `KPOINTS%NKPTS_NON_ZERO` (`mkpoints.F:892`).
   - `KPOINTS_OPT`: it is read into a copy (`linear_response.F:1719`) and written only to
     `electron_eigenvalues_kpoints_opt`; the default group stays the regular set.
+  - Linear response (LEPSILON/LRPA, IBRION = 7/8, LCALCEPS/LCALCPOL/EFIELD_PEAD,
+    LCHIMAG, LOPTICS): each path that lowers the symmetry for a field or a
+    displacement direction re-reads the k points with the original symmetry before
+    it returns (e.g., `linear_response.F:852-869`, `pead.F:2198`/`2573`,
+    `linear_response_NMR.F:528-544`). `REALLOCATE_WAVE` reshapes the eigenvalues to
+    match the k points. LOPTICS changes no k points; `FOCK_K_DER`, which would, is
+    never called. The restore returns to the set the run started from, so after an
+    IBRION = 5/6 displacement it is that displacement's set (see below).
 
 ## Open: IBRION = 5/6 with ISYM > 0
 
