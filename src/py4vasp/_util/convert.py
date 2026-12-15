@@ -9,6 +9,7 @@ import numpy as np
 
 from py4vasp import exception
 from py4vasp._raw.data_wrapper import VaspData
+from py4vasp._util import check
 
 
 def to_plain_json(value):
@@ -63,6 +64,20 @@ def text_to_string(text):
 def fortran_text_to_string(text):
     "Like text_to_string, but strips the blanks Fortran pads fixed-length strings with."
     return text_to_string(text).strip()
+
+
+def optional_text(data):
+    "A string VASP wrote as fixed-length Fortran text, None if VASP did not write it."
+    return None if check.is_none(data) else fortran_text_to_string(_unwrap(data))
+
+
+def optional_integer(data):
+    "A scalar VASP wrote as an integer, None if VASP did not write it."
+    return None if check.is_none(data) else int(_unwrap(data))
+
+
+def _unwrap(data):
+    return data[()] if isinstance(data, VaspData) else data
 
 
 def _attempt_str_conversion(string) -> str:

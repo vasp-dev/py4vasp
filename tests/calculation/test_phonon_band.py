@@ -166,6 +166,35 @@ def test_to_database(phonon_band):
     assert db_data.eigenvalue_max == dispersion.eigenvalue_max / convert.EV_TO_THZ
 
 
+def test_to_database_stores_the_phonon_setup(raw_data):
+    raw_band = raw_data.phonon_band("default")
+    # VASP pads fixed-length strings with blanks; the setup differs from the shape
+    # of the dispersion, so the test sees which one is read
+    raw_band.method = VaspData(np.array(b"linear response   "))
+    raw_band.num_qpoints = VaspData(np.array(164))
+    raw_band.num_branches = VaspData(np.array(6))
+    db_data = PhononBandHandler.from_data(raw_band).to_database()
+    assert db_data.method == "linear response"
+    assert db_data.num_qpoints == 164
+    assert db_data.num_branches == 6
+    assert type(db_data.num_qpoints) is int
+    assert type(db_data.num_branches) is int
+
+
+def test_to_database_falls_back_to_the_shape_of_the_dispersion(raw_data):
+    # VASP versions without the setup of the phonons only write the dispersion
+    raw_band = raw_data.phonon_band("default")
+    raw_band.method = VaspData(None)
+    raw_band.num_qpoints = VaspData(None)
+    raw_band.num_branches = VaspData(None)
+    db_data = PhononBandHandler.from_data(raw_band).to_database()
+    number_qpoints, number_branches = raw_band.dispersion.eigenvalues.shape
+    assert db_data.method is None
+    assert db_data.num_qpoints == number_qpoints
+    assert db_data.num_branches == number_branches
+    assert type(db_data.num_qpoints) is int
+
+
 def test_band_and_mode_agree_on_the_same_dataset(raw_data, Assert):
     # phonon.band and phonon.mode("dispersion") read the very same HDF5 dataset. They
     # represent an unstable mode differently -- negative here, imaginary there -- but

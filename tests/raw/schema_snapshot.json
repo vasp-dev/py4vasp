@@ -849,6 +849,18 @@
       [
         "eigenvalue_min",
         "Optional[float]"
+      ],
+      [
+        "method",
+        "Optional[str]"
+      ],
+      [
+        "num_branches",
+        "Optional[int]"
+      ],
+      [
+        "num_qpoints",
+        "Optional[int]"
       ]
     ],
     "PhononDosModel": [

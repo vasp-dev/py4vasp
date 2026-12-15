@@ -924,6 +924,12 @@ class PhononBandModel(_DatabaseModel):
     """The minimum phonon energy across all modes and q-points, in eV."""
     eigenvalue_max: Optional[float] = None
     """The maximum phonon energy across all modes and q-points, in eV."""
+    method: Optional[str] = None
+    """How the force constants are computed, "finite differences" or "linear response"."""
+    num_qpoints: Optional[int] = None
+    """The number of q-points of the phonon dispersion. Until schema 6 it was RunInfoModel.phonon_num_qpoints."""
+    num_branches: Optional[int] = None
+    """The number of phonon frequencies per q-point of the dispersion, i.e., the modes of the primitive cell. Until schema 6 it was RunInfoModel.phonon_num_branches."""
 
 
 @dataclass
