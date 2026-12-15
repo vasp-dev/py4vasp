@@ -17,4 +17,7 @@ def Sr2TiO4():
         dispersion=dispersion,
         stoichiometry=_demo.stoichiometry.Sr2TiO4(),
         eigenvectors=np.linspace(0, 1, np.prod(shape)).reshape(shape),
+        method="finite differences",
+        num_qpoints=shape[0],
+        num_branches=shape[1],
     )

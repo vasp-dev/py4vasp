@@ -13,6 +13,8 @@ def Sr2TiO4():
         structure=_demo.structure.Sr2TiO4(),
         frequencies=frequencies.view(np.float64).reshape(-1, 2),
         eigenvectors=_make_unitary_matrix(_demo.NUMBER_MODES),  # (mode, atom, xyz)
+        method="finite differences",
+        num_modes=_demo.NUMBER_MODES,
     )
 
 
@@ -38,6 +40,7 @@ def dispersion():
         frequencies=_demo.wrap_data(frequencies.reshape(shape[:2])),
         eigenvectors=_demo.wrap_data(np.linspace(0, 1, np.prod(shape)).reshape(shape)),
         qpoints=qpoints,
+        method="finite differences",
     )
 
 

@@ -670,6 +670,12 @@ class PhononBand:
     "The atom types in the crystal."
     eigenvectors: VaspData
     "The eigenvectors of the phonon modes."
+    method: VaspData = NONE()
+    'How the force constants are computed, "finite differences" or "linear response".'
+    num_qpoints: VaspData = NONE()
+    "The number of **q** points of the dispersion."
+    num_branches: VaspData = NONE()
+    "The number of phonon frequencies per **q** point of the dispersion."
 
 
 @dataclasses.dataclass
@@ -703,6 +709,10 @@ class PhononMode:
     "The displacement patterns associated with the phonon modes."
     qpoints: Kpoint = NONE()
     "The **q** points at which the modes are evaluated, absent at the zone centre."
+    method: VaspData = NONE()
+    'How the force constants are computed, "finite differences" or "linear response".'
+    num_modes: VaspData = NONE()
+    "The number of phonon modes at the Gamma point of the supercell."
 
 
 @dataclasses.dataclass

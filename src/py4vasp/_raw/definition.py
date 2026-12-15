@@ -666,6 +666,9 @@ schema.add(
     dispersion=Link("dispersion", "phonon"),
     stoichiometry=Link("stoichiometry", "phonon"),
     eigenvectors=f"{group}/eigenvectors",
+    method="setup/phonons/method",
+    num_qpoints="setup/phonons/num_qpoints",
+    num_branches="setup/phonons/num_branches",
 )
 schema.add(
     raw.PhononDos,
@@ -683,6 +686,8 @@ schema.add(
     structure=Link("structure", "default"),
     frequencies=f"{group}/eigenvalues",
     eigenvectors=f"{group}/eigenvectors",
+    method="setup/phonons/method",
+    num_modes="setup/phonons/num_modes",
 )
 # The same modes resolved along a path. VASP reports them in a different unit and on the
 # primitive cell, which is why they need a source of their own; the datasets are the ones
@@ -695,6 +700,8 @@ schema.add(
     frequencies="results/phonons/frequencies",
     eigenvectors="results/phonons/eigenvectors",
     qpoints=Link("kpoint", "phonon"),
+    # num_modes counts the modes of the supercell, which do not match these
+    method="setup/phonons/method",
 )
 #
 group = "results/linear_response"
