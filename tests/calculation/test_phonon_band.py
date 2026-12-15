@@ -195,6 +195,16 @@ def test_to_database_falls_back_to_the_shape_of_the_dispersion(raw_data):
     assert type(db_data.num_qpoints) is int
 
 
+@pytest.mark.parametrize("missing", ("num_qpoints", "num_branches"))
+def test_to_database_fills_a_missing_count_from_the_dispersion(raw_data, missing):
+    raw_band = raw_data.phonon_band("default")
+    setattr(raw_band, missing, VaspData(None))
+    db_data = PhononBandHandler.from_data(raw_band).to_database()
+    number_qpoints, number_branches = raw_band.dispersion.eigenvalues.shape
+    assert db_data.num_qpoints == number_qpoints
+    assert db_data.num_branches == number_branches
+
+
 def test_band_and_mode_agree_on_the_same_dataset(raw_data, Assert):
     # phonon.band and phonon.mode("dispersion") read the very same HDF5 dataset. They
     # represent an unstable mode differently -- negative here, imaginary there -- but

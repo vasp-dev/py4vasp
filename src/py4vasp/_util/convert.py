@@ -77,7 +77,9 @@ def optional_integer(data):
 
 
 def _unwrap(data):
-    return data[()] if isinstance(data, VaspData) else data
+    "VASP may write a scalar as a dataset of one element."
+    value = data[()] if isinstance(data, VaspData) else data
+    return value.item() if hasattr(value, "item") else value
 
 
 def _attempt_str_conversion(string) -> str:

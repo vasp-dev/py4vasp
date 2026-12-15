@@ -927,9 +927,9 @@ class PhononBandModel(_DatabaseModel):
     method: Optional[str] = None
     """How the force constants are computed, "finite differences" or "linear response"."""
     num_qpoints: Optional[int] = None
-    """The number of q-points of the phonon dispersion. Until schema 6 it was RunInfoModel.phonon_num_qpoints."""
+    """The number of q-points of the phonon dispersion. Before schema 6 it was RunInfoModel.phonon_num_qpoints."""
     num_branches: Optional[int] = None
-    """The number of phonon frequencies per q-point of the dispersion, i.e., the modes of the primitive cell. Until schema 6 it was RunInfoModel.phonon_num_branches."""
+    """The number of phonon frequencies per q-point of the dispersion, i.e., the modes of the primitive cell. Before schema 6 it was RunInfoModel.phonon_num_branches."""
 
 
 @dataclass
@@ -943,7 +943,7 @@ class PhononModeModel(_DatabaseModel):
     method: Optional[str] = None
     """How the force constants are computed, "finite differences" or "linear response"."""
     num_modes: Optional[int] = None
-    """The number of phonon modes at the Gamma point of the supercell. Until schema 6 it was RunInfoModel.phonon_num_modes. The modes of a phonon dispersion leave it empty, because they are defined on the primitive cell."""
+    """The number of phonon modes at the Gamma point of the supercell. Before schema 6 it was RunInfoModel.phonon_num_modes. The modes of a phonon dispersion leave it empty, because they are defined on the primitive cell."""
 
 
 @dataclass

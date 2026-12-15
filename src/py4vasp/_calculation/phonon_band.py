@@ -63,9 +63,9 @@ class PhononBandHandler:
         whose shape gives the number of q points and branches."""
         num_qpoints = convert.optional_integer(self._raw_phonon_band.num_qpoints)
         num_branches = convert.optional_integer(self._raw_phonon_band.num_branches)
-        if num_qpoints is None and num_branches is None:
-            shape = np.shape(self._raw_phonon_band.dispersion.eigenvalues)
-            num_qpoints, num_branches = (int(length) for length in shape)
+        shape = np.shape(self._raw_phonon_band.dispersion.eigenvalues)
+        num_qpoints = int(shape[0]) if num_qpoints is None else num_qpoints
+        num_branches = int(shape[1]) if num_branches is None else num_branches
         return num_qpoints, num_branches
 
     def to_graph(self, selection=None, width=1.0) -> graph.Graph:

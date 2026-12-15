@@ -5,6 +5,7 @@ import fractions
 import numpy as np
 import pytest
 
+from py4vasp._raw.data_wrapper import VaspData
 from py4vasp._util import convert
 from py4vasp._util.convert import (
     Fraction,
@@ -117,3 +118,31 @@ def test_hbar_squared(Assert):
     # 1 amu = 1.66053906892e-27 kg, 1 Å = 1e-10 m
     expected = 1.054571817646e-34**2 / (1.602176634e-19 * 1.66053906892e-27 * 1e-20)
     Assert.allclose(convert.HBAR_SQUARED, expected, tolerance=100)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        VaspData(np.array(b"finite differences   ")),
+        # a scalar VASP writes as a dataset of one element
+        VaspData(np.array([b"finite differences   "])),
+        "finite differences",
+    ],
+)
+def test_optional_text(data):
+    assert convert.optional_text(data) == "finite differences"
+
+
+@pytest.mark.parametrize(
+    "data", [VaspData(np.array(21)), VaspData(np.array([21])), np.int64(21), 21]
+)
+def test_optional_integer(data):
+    actual = convert.optional_integer(data)
+    assert actual == 21
+    assert type(actual) is int
+
+
+@pytest.mark.parametrize("data", [VaspData(None), None])
+def test_optional_values_of_missing_data(data):
+    assert convert.optional_text(data) is None
+    assert convert.optional_integer(data) is None
