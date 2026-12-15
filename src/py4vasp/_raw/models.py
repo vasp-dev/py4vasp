@@ -925,7 +925,7 @@ class PhononBandModel(_DatabaseModel):
     eigenvalue_max: Optional[float] = None
     """The maximum phonon energy across all modes and q-points, in eV."""
     method: Optional[str] = None
-    """How the force constants are computed, "finite differences" or "linear response"."""
+    """How the force constants are computed, "finite differences" or "linear response". Empty when VASP reads the force constants from a file instead."""
     num_qpoints: Optional[int] = None
     """The number of q-points of the phonon dispersion. Before schema 6 it was RunInfoModel.phonon_num_qpoints."""
     num_branches: Optional[int] = None
@@ -943,7 +943,7 @@ class PhononModeModel(_DatabaseModel):
     method: Optional[str] = None
     """How the force constants are computed, "finite differences" or "linear response"."""
     num_modes: Optional[int] = None
-    """The number of phonon modes at the Gamma point of the supercell. Before schema 6 it was RunInfoModel.phonon_num_modes. The modes of a phonon dispersion leave it empty, because they are defined on the primitive cell."""
+    """The number of phonon modes at the Gamma point of the supercell: three per atom, or the free directions with selective dynamics. For IBRION = 6 with selective dynamics, VASP nevertheless computes all three per atom, so this may be fewer than the frequencies. Before schema 6 it was RunInfoModel.phonon_num_modes. The modes of a phonon dispersion leave it empty, because they are defined on the primitive cell."""
 
 
 @dataclass

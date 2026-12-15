@@ -1,21 +1,19 @@
-# Check on real files what `setup/phonons` holds
+# Check `setup/phonons` on a real file once VASP 6.7 writes it
 
-The database stores the setup of the phonons with the phonon quantities:
-`PhononModeModel.method` and `num_modes` (default source of `phonon_mode`, i.e.
-`results/linear_response/dynmat`), and `PhononBandModel.method`, `num_qpoints` and
-`num_branches`. They are read from `setup/phonons/*`; the band falls back to the shape of
-the dispersion when the setup is missing.
+The database stores the setup of the phonons with the phonon quantities
+(`PhononModeModel.method`/`num_modes`, `PhononBandModel.method`/`num_qpoints`/
+`num_branches`), read from `setup/phonons/*`. The writer, `WRITE_PHONON_SETUP` in
+`src/phonon.F` of VASP, exists only on the unmerged `hdf5-combined` branch (commit
+`fb2e1fe4b`, to become VASP 6.7.0). Its source was compared with py4vasp: the paths,
+the scalar int32 and trimmed string datasets, the two values of `method` and the order
+(q points first) of `results/phonons/frequencies` all match. No file written by such a
+build existed, so once one does, run a finite-difference and a linear-response
+calculation with a dispersion, and one that reads the force constants
+(`LPHON_READ_FORCE_CONSTANTS`), and check that `phonon.mode` and `phonon.band` store
+what `setup/phonons` holds.
 
-None of this was compared on output files: no VASP build that writes `setup/phonons` was
-available, and the VASP checkouts at hand do not contain its writer. Only
-`NUM_BRANCHES = 3 * NUM_PRIM_ATOMS` in `phonon.F` was confirmed. Once such a build exists,
-run a finite-difference (`IBRION = 6`) and a linear-response (`IBRION = 8`) calculation,
-each with and without a phonon dispersion, and check:
-
-- `method` is exactly "finite differences" or "linear response" (blank padding aside).
-- `num_modes` equals the number of eigenvalues in `results/linear_response/dynmat`, and
-  `dynmat` is written for finite differences too. If not, `PhononModeModel.num_modes`
-  should fall back to that length, or be documented as differing.
-- `num_qpoints` and `num_branches` equal the shape of `results/phonons/frequencies`.
-- Which of the datasets VASP writes when there is no dispersion; the band then has no
-  data at all, but the mode should still get `method`.
+Also report to VASP: for `IBRION = 6` with selective dynamics, `num_modes` counts the
+free directions, but `FINITE_DIFF_ID` (`finite_diff.F`) sets `DOF = 3 * NIONS` and writes
+that many eigenvalues to `results/linear_response/dynmat`. Either the setup writer or
+`IBRION = 6` should account for `LSDYN` the same way. py4vasp documents the difference
+in `PhononModeModel.num_modes` and does not compare the two.

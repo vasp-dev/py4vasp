@@ -712,7 +712,8 @@ class PhononMode:
     method: VaspData = NONE()
     'How the force constants are computed, "finite differences" or "linear response".'
     num_modes: VaspData = NONE()
-    "The number of phonon modes at the Gamma point of the supercell."
+    """The number of phonon modes at the Gamma point of the supercell: three per atom,
+    or the free directions with selective dynamics."""
 
 
 @dataclasses.dataclass

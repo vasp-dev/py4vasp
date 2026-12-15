@@ -205,6 +205,17 @@ def test_to_database_fills_a_missing_count_from_the_dispersion(raw_data, missing
     assert db_data.num_branches == number_branches
 
 
+def test_to_database_of_force_constants_read_from_a_file(raw_data):
+    # VASP writes only the counts of the dispersion if it reads the force constants
+    raw_band = raw_data.phonon_band("default")
+    raw_band.method = VaspData(None)
+    raw_band.num_qpoints = VaspData(np.array(164, dtype=np.int32))
+    raw_band.num_branches = VaspData(np.array(6, dtype=np.int32))
+    db_data = PhononBandHandler.from_data(raw_band).to_database()
+    assert db_data.method is None
+    assert (db_data.num_qpoints, db_data.num_branches) == (164, 6)
+
+
 def test_band_and_mode_agree_on_the_same_dataset(raw_data, Assert):
     # phonon.band and phonon.mode("dispersion") read the very same HDF5 dataset. They
     # represent an unstable mode differently -- negative here, imaginary there -- but
