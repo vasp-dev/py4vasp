@@ -1116,15 +1116,6 @@ class RunInfoModel(_DatabaseModel):
     has_selective_dynamics: Optional[bool] = None
     """Whether the calculation used selective dynamics."""
 
-    phonon_method: Optional[str] = None
-    """How the force constants were computed, "finite differences" or "linear response"."""
-    phonon_num_modes: Optional[int] = None
-    """The number of phonon modes at the Gamma point of the supercell."""
-    phonon_num_qpoints: Optional[int] = None
-    """The number of q-points of the phonon dispersion."""
-    phonon_num_branches: Optional[int] = None
-    """The number of phonon frequencies per q-point of the dispersion."""
-
     # core settings; a field that is exactly an INCAR tag is spelled like it
     SIGMA: Optional[float] = None
     """The width of the smearing (SIGMA), in eV."""

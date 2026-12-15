@@ -1379,22 +1379,6 @@
         "Optional[float]"
       ],
       [
-        "phonon_method",
-        "Optional[str]"
-      ],
-      [
-        "phonon_num_branches",
-        "Optional[int]"
-      ],
-      [
-        "phonon_num_modes",
-        "Optional[int]"
-      ],
-      [
-        "phonon_num_qpoints",
-        "Optional[int]"
-      ],
-      [
         "system_tag",
         "Optional[str]"
       ],
