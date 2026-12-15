@@ -31,7 +31,7 @@ VoigtMatrix = Tuple[Voigt, Voigt, Voigt, Voigt, Voigt, Voigt]
 # series, e.g. "0.11". Increment it whenever any model below changes between releases
 # (a test enforces this, see tests/raw/test_schema_version.py); the version then reads
 # "0.11+db.1", "0.11+db.2", ... Reset it back to 0 on every new py4vasp minor release.
-__DB_SCHEMA__ = 4
+__DB_SCHEMA__ = 5
 # Fields that changed their meaning, keyed by the first value of the counter above from
 # which the new meaning holds. The fingerprint cannot see a field change its meaning,
 # e.g. its unit, so a bump without a changed field name or type is only accepted with a
@@ -827,7 +827,7 @@ class KpointModel(_DatabaseModel):
     line_length: Optional[float] = None
     """The number of points used to sample a single line in the Brillouin zone."""
     num_kpoints_total: Optional[int] = None
-    """The total number of k-points in the calculation."""
+    """The number of k-points VASP computed the eigenvalues at; for the default k-point set it equals NKPTS of VASP. For an automatic grid, these are the k-points in the irreducible part of the Brillouin zone, so with symmetry there are fewer than the product of num_kpoints_grid. In line mode, it counts the k-points along all lines. The other k-point sets (kpoints_opt, kpoints_wan) count their own k-points, and the phonons count the q-points. Only a finite-difference run (IBRION = 5 or 6) stopped early, e.g., by STOPCAR, can differ from NKPTS: it holds the k-points of the last displaced structure, which has lower symmetry."""
     num_kpoints_grid: Optional[IntVector] = None
     """The number of k-points along each reciprocal lattice vector for grid sampling, in the order (kx, ky, kz)."""
     num_lines: Optional[int] = None
@@ -1164,8 +1164,6 @@ class RunInfoModel(_DatabaseModel):
     """The stopping criterion of the electronic self-consistency (EDIFF), in eV."""
     NBANDS: Optional[int] = None
     """The number of bands (NBANDS)."""
-    nkpts: Optional[int] = None
-    """The number of k points in the irreducible Brillouin zone (NKPTS)."""
     NELECT: Optional[float] = None
     """The number of electrons (NELECT)."""
     ISMEAR: Optional[int] = None

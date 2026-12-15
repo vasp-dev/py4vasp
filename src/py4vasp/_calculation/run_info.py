@@ -262,8 +262,11 @@ class RunInfoHandler:
     def to_database(self) -> dict:
         """Serialize run info for the database: the core settings, which can be
         filtered, and the extensions and the tags of the INCAR file as one JSON field
-        each. The INCAR is a quantity of its own, so only the database adds it here."""
-        return RunInfoModel(**self.to_dict(), incar=self._incar_tags())
+        each. The INCAR is a quantity of its own, so only the database adds it here.
+        The number of k points is stored with the k points, as num_kpoints_total."""
+        data = self.to_dict()
+        data.pop("nkpts")
+        return RunInfoModel(**data, incar=self._incar_tags())
 
     def _incar_tags(self) -> dict:
         incar = getattr(self._raw_run_info, "incar", None)

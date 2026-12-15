@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import dataclasses
 import json
 import types
 
@@ -66,9 +67,10 @@ def _check_dict(models: RunInfoModel, runinfo_ref):
     assert models.EFERMI == _decode(setup.efermi_method)
     assert models.fermi_energy == runinfo_ref.fermi_energy
 
-    # core settings
+    # core settings; nkpts is stored by the k points
     for field, expected in _expected_core_settings(setup).items():
-        assert getattr(models, field) == expected, field
+        if field != "nkpts":
+            assert getattr(models, field) == expected, field
 
 
 CORE_BOOLS = (
@@ -162,6 +164,8 @@ def test_read(run_info):
     actual = run_info.read()
     expected = _expected_core_settings(run_info.ref.setup)
     assert {key: actual[key] for key in expected} == expected
+    # read() keeps nkpts, but the database stores it with the k points
+    actual.pop("nkpts")
     _check_dict(RunInfoModel(**actual), run_info.ref)
 
 
@@ -421,6 +425,12 @@ def test_to_database_stores_incar(raw_data):
     assert model.incar["ENCUT"] == 520.0
     assert model.incar["LDAU"] is False
     json.dumps(model.incar, allow_nan=False)
+
+
+def test_to_database_omits_nkpts(run_info_handler):
+    # KpointModel.num_kpoints_total stores the same count, so only read() keeps it
+    assert run_info_handler.to_dict()["nkpts"] == 20
+    assert "nkpts" not in dataclasses.asdict(run_info_handler.to_database())
 
 
 def test_read_does_not_contain_incar(raw_data):

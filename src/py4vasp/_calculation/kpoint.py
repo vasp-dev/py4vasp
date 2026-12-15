@@ -369,16 +369,18 @@ class Kpoint:
         )
 
     def number_kpoints(self, selection=None) -> int:
-        """Get the number of points in the Brillouin zone.
+        """Get the number of k points VASP computed.
 
         Returns
         -------
         -
-            The number of points used to sample the Brillouin zone.
+            The number of points VASP computed, which is NKPTS of VASP for the default
+            k points. For an automatic grid these are the points in the irreducible
+            part of the Brillouin zone; in line mode, the points along all lines.
 
         Examples
         --------
-        Get the number of points in the Brillouin zone:
+        Get the number of k points VASP computed:
 
         >>> from py4vasp import demo
         >>> calculation = demo.calculation()
