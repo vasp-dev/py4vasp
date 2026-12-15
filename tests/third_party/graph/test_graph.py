@@ -419,6 +419,27 @@ def test_marker_string_shorthand(parabola):
     assert fig.data[0].marker.symbol == "circle"
 
 
+def test_default_interpolation_is_linear(parabola):
+    pytest.importorskip("plotly")
+    assert parabola.interpolation == "linear"
+    fig = Graph(parabola).to_plotly()
+    assert fig.data[0].line.shape == "linear"
+
+
+def test_spline_interpolation(two_lines):
+    pytest.importorskip("plotly")
+    two_lines.interpolation = "spline"
+    fig = Graph(two_lines).to_plotly()
+    assert [trace.line.shape for trace in fig.data] == ["spline", "spline"]
+
+
+def test_spline_does_not_change_exported_data(parabola, Assert):
+    pytest.importorskip("pandas")
+    expected = Graph(parabola).to_frame()
+    parabola.interpolation = "spline"
+    Assert.allclose(Graph(parabola).to_frame(), expected)
+
+
 def test_hide_legend_entry(parabola, sine):
     pytest.importorskip("plotly")
     hidden = dataclasses.replace(sine, show_legend=False)

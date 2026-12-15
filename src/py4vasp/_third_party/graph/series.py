@@ -24,6 +24,9 @@ _SYMBOL_ALIASES = {
     "+": "cross",
 }
 
+# Map py4vasp's interpolation names onto plotly line shapes for the same reason.
+_LINE_SHAPES = {"linear": "linear", "spline": "spline"}
+
 
 @dataclass
 class Marker:
@@ -78,6 +81,11 @@ class Series(trace.Trace):
     >>> series = Series(x=[0, 1, 2], y=y_multi, label="Multi-line")
     >>> py4vasp.graph.Graph(series).show()
 
+    Draw a smooth curve through the data points instead of straight segments:
+    >>> series = Series(x=[0, 1, 2, 3], y=[0, 1, 0, 1], label="Smooth")
+    >>> series.interpolation = "spline"
+    >>> py4vasp.graph.Graph(series).show()
+
     Create area plot with uncertainty:
     >>> series = Series(x=[1, 2, 3], y=[10, 20, 15], weight=[2, 3, 2.5],
     ...     color="rgba(255,0,0,0.3)")
@@ -117,6 +125,14 @@ class Series(trace.Trace):
     show_legend: bool = True
     """If False, this series is not given its own entry in the legend. Useful to let
     several series share a single legend entry."""
+    interpolation: str = "linear"
+    """How the line is drawn between consecutive data points:
+    - 'linear': straight segments, i.e., exactly the data (default)
+    - 'spline': a smooth curve through all data points
+
+    This only changes how the series looks. Exported data (to_frame, to_csv) is the
+    original data either way. Note that a spline may overshoot near sharp features,
+    e.g., a density of states can dip slightly below zero at a band edge."""
     _frozen = False
 
     def __post_init__(self):
@@ -236,7 +252,7 @@ class Series(trace.Trace):
         return {
             "x": self.x,
             "y": y,
-            "line": {"color": self.color},
+            "line": {"color": self.color, "shape": _LINE_SHAPES[self.interpolation]},
         }
 
     def _options_area(self, y, weight):
