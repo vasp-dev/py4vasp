@@ -447,6 +447,15 @@ def test_unknown_interpolation_raises(parabola):
         Graph(parabola).to_plotly()
 
 
+@pytest.mark.parametrize("weight_mode", ("size", "color"))
+def test_spline_interpolation_of_markers_raises(sine, weight_mode):
+    pytest.importorskip("plotly")
+    series = dataclasses.replace(sine, weight=sine.y, weight_mode=weight_mode)
+    series.interpolation = "spline"
+    with pytest.raises(exception.IncorrectUsage, match="marker"):
+        Graph(series).to_plotly()
+
+
 def test_spline_does_not_change_exported_data(parabola, Assert):
     pytest.importorskip("pandas")
     expected = Graph(parabola).to_frame()

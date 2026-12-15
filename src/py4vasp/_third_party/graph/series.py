@@ -131,7 +131,8 @@ class Series(trace.Trace):
     - 'spline': a smooth curve through all data points
 
     This only changes how the series looks. Exported data (to_frame, to_csv) is the
-    original data either way. Note that a spline may overshoot near sharp features,
+    original data either way. A series with a marker has no line, so it requires
+    'linear'. Note that a spline may overshoot near sharp features,
     e.g., a density of states can dip slightly below zero at a band edge."""
     _frozen = False
 
@@ -216,6 +217,7 @@ class Series(trace.Trace):
             first_trace = False
 
     def _make_trace(self, index, y, first_trace):
+        self._raise_error_if_markers_are_interpolated()
         weight = self._get_weight(index)
         if self._is_line():
             specific_options = self._options_line(y)
@@ -226,6 +228,12 @@ class Series(trace.Trace):
         else:
             specific_options = self._options_colored_points(y, weight)
         return go.Scatter(**self._common_options(first_trace), **specific_options)
+
+    def _raise_error_if_markers_are_interpolated(self):
+        if self.marker is None or self._line_shape() == "linear":
+            return
+        message = f"A series with a marker draws no line, so the interpolation '{self.interpolation}' cannot be applied. Please remove the marker or set the interpolation to 'linear'."
+        raise exception.IncorrectUsage(message)
 
     def _get_weight(self, index):
         if self.weight is None:
