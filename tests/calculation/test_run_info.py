@@ -53,12 +53,6 @@ def _check_dict(models: RunInfoModel, runinfo_ref):
 
     assert models.has_selective_dynamics is False
 
-    # from the setup of the phonon calculation
-    assert models.phonon_method == "finite differences"
-    assert models.phonon_num_modes == 21
-    assert models.phonon_num_qpoints == 164
-    assert models.phonon_num_branches == 21
-
     # extra collection
     setup = runinfo_ref.setup
     assert list(models.grid_coarse_shape) == [setup.NGX, setup.NGY, setup.NGZ]
@@ -164,8 +158,14 @@ def test_read(run_info):
     actual = run_info.read()
     expected = _expected_core_settings(run_info.ref.setup)
     assert {key: actual[key] for key in expected} == expected
-    # read() keeps nkpts, but the database stores it with the k points
-    actual.pop("nkpts")
+    # from the setup of the phonon calculation
+    assert actual["phonon_method"] == "finite differences"
+    assert actual["phonon_num_modes"] == 21
+    assert actual["phonon_num_qpoints"] == 164
+    assert actual["phonon_num_branches"] == 21
+    # read() keeps these, but the database stores them with other quantities
+    for key in STORED_BY_OTHER_QUANTITIES:
+        actual.pop(key)
     _check_dict(RunInfoModel(**actual), run_info.ref)
 
 
@@ -427,10 +427,21 @@ def test_to_database_stores_incar(raw_data):
     json.dumps(model.incar, allow_nan=False)
 
 
-def test_to_database_omits_nkpts(run_info_handler):
-    # KpointModel.num_kpoints_total stores the same count, so only read() keeps it
-    assert run_info_handler.to_dict()["nkpts"] == 20
-    assert "nkpts" not in dataclasses.asdict(run_info_handler.to_database())
+# the k points store nkpts as num_kpoints_total, the phonon mode and band the setup of
+# the phonons, so only read() keeps them
+STORED_BY_OTHER_QUANTITIES = {
+    "nkpts": "KpointModel.num_kpoints_total",
+    "phonon_method": "PhononModeModel.method and PhononBandModel.method",
+    "phonon_num_modes": "PhononModeModel.num_modes",
+    "phonon_num_qpoints": "PhononBandModel.num_qpoints",
+    "phonon_num_branches": "PhononBandModel.num_branches",
+}
+
+
+@pytest.mark.parametrize("key", STORED_BY_OTHER_QUANTITIES)
+def test_to_database_omits_what_other_quantities_store(run_info_handler, key):
+    assert run_info_handler.to_dict()[key] is not None
+    assert key not in dataclasses.asdict(run_info_handler.to_database())
 
 
 def test_read_does_not_contain_incar(raw_data):

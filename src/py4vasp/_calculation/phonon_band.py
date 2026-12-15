@@ -49,10 +49,24 @@ class PhononBandHandler:
 
     def to_database(self) -> PhononBandModel:
         dispersion = self._dispersion().to_database()
+        num_qpoints, num_branches = self._shape_of_dispersion()
         return PhononBandModel(
             eigenvalue_min=self._energies(dispersion.eigenvalue_min),
             eigenvalue_max=self._energies(dispersion.eigenvalue_max),
+            method=convert.optional_text(self._raw_phonon_band.method),
+            num_qpoints=num_qpoints,
+            num_branches=num_branches,
         )
+
+    def _shape_of_dispersion(self):
+        """VASP versions without the setup of the phonons only write the dispersion,
+        whose shape gives the number of q points and branches."""
+        num_qpoints = convert.optional_integer(self._raw_phonon_band.num_qpoints)
+        num_branches = convert.optional_integer(self._raw_phonon_band.num_branches)
+        shape = np.shape(self._raw_phonon_band.dispersion.eigenvalues)
+        num_qpoints = int(shape[0]) if num_qpoints is None else num_qpoints
+        num_branches = int(shape[1]) if num_branches is None else num_branches
+        return num_qpoints, num_branches
 
     def to_graph(self, selection=None, width=1.0) -> graph.Graph:
         # the dispersion draws VASP's THz branches; a phonon spectrum is a few tens of

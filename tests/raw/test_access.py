@@ -494,6 +494,57 @@ def test_run_info_reads_the_setup_of_the_phonons(tmp_path):
         assert run_info.phonon_frequencies.shape == (20, 6)
 
 
+PHONON_SETUP = {
+    # the default phonon mode is the dynamical matrix of the supercell at Gamma
+    ("phonon_mode", None): ("method", "num_modes"),
+    # the dispersion lives on the primitive cell, so the supercell count does not fit
+    ("phonon_mode", "dispersion"): ("method",),
+    ("phonon_band", None): ("method", "num_qpoints", "num_branches"),
+}
+
+
+def _write_phonon_demo(filename, quantity, selection):
+    from py4vasp import _demo
+    from py4vasp._raw.write import write
+
+    demo = {
+        ("phonon_mode", None): _demo.phonon.mode.Sr2TiO4,
+        ("phonon_mode", "dispersion"): _demo.phonon.mode.dispersion,
+        ("phonon_band", None): _demo.phonon.band.Sr2TiO4,
+    }[quantity, selection]()
+    with h5py.File(filename, "w") as h5f:
+        write(h5f, raw.Version(99, 99, 99))
+        write(h5f, demo, selection=selection)
+    return demo
+
+
+def _decode(data):
+    data = data[()] if isinstance(data, raw.VaspData) else data
+    return data.decode().strip() if isinstance(data, bytes) else data
+
+
+@pytest.mark.parametrize("quantity, selection", PHONON_SETUP)
+def test_phonon_quantity_reads_the_setup_of_the_phonons(tmp_path, quantity, selection):
+    demo = _write_phonon_demo(tmp_path / DEFAULT_FILE, quantity, selection)
+    with raw.access(quantity, selection=selection, path=tmp_path) as actual:
+        for field in PHONON_SETUP[quantity, selection]:
+            desired = getattr(demo, field)
+            assert not check.is_none(desired), field
+            assert _decode(getattr(actual, field)) == desired, field
+
+
+@pytest.mark.parametrize("quantity, selection", PHONON_SETUP)
+def test_phonon_quantity_without_setup_of_the_phonons(tmp_path, quantity, selection):
+    # VASP versions before the setup of the phonons only write the results
+    filename = tmp_path / DEFAULT_FILE
+    _write_phonon_demo(filename, quantity, selection)
+    with h5py.File(filename, "a") as h5f:
+        del h5f["setup/phonons"]
+    with raw.access(quantity, selection=selection, path=tmp_path) as actual:
+        for field in PHONON_SETUP[quantity, selection]:
+            assert check.is_none(getattr(actual, field)), field
+
+
 def test_run_info_without_algo_reports_it_as_missing(tmp_path):
     # VASP writes no ALGO if the INCAR sets only IALGO
     write_setup_file(tmp_path / DEFAULT_FILE, {"electronic/PREC": "accurate"})

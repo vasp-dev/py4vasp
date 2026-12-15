@@ -263,9 +263,11 @@ class RunInfoHandler:
         """Serialize run info for the database: the core settings, which can be
         filtered, and the extensions and the tags of the INCAR file as one JSON field
         each. The INCAR is a quantity of its own, so only the database adds it here.
-        The number of k points is stored with the k points, as num_kpoints_total."""
+        The number of k points is stored with the k points, as num_kpoints_total, and
+        the setup of the phonons with the phonon mode and band."""
         data = self.to_dict()
-        data.pop("nkpts")
+        for key in ("nkpts", *_PHONON_KEYS):
+            data.pop(key)
         return RunInfoModel(**data, incar=self._incar_tags())
 
     def _incar_tags(self) -> dict:

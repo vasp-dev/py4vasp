@@ -84,20 +84,16 @@ class PhononModeHandler:
         return result
 
     def to_database(self) -> dict:
-        frequencies = (
-            self.frequencies()
-            if not check.is_none(self._raw_phonon_mode.frequencies)
-            else None
-        )
-        frequencies_real_max = (
-            float(np.max(frequencies.real)) if frequencies is not None else None
-        )
-        frequencies_imag_max = (
-            float(np.max(frequencies.imag)) if frequencies is not None else None
-        )
+        # VASP writes the setup of the phonons even if this quantity is missing, e.g.
+        # without a dispersion; the setup alone does not make a record
+        if check.is_none(self._raw_phonon_mode.frequencies):
+            return PhononModeModel()
+        frequencies = self.frequencies()
         return PhononModeModel(
-            frequencies_real_max=frequencies_real_max,
-            frequencies_imag_max=frequencies_imag_max,
+            frequencies_real_max=float(np.max(frequencies.real)),
+            frequencies_imag_max=float(np.max(frequencies.imag)),
+            method=convert.optional_text(self._raw_phonon_mode.method),
+            num_modes=convert.optional_integer(self._raw_phonon_mode.num_modes),
         )
 
     def frequencies(self) -> np.ndarray:

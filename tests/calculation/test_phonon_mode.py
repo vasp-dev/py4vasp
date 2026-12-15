@@ -84,6 +84,38 @@ def test_to_database(phonon_mode):
     )
 
 
+def test_to_database_stores_the_phonon_setup(raw_data):
+    raw_mode = raw_data.phonon_mode("default")
+    # VASP pads fixed-length strings with blanks
+    raw_mode.method = raw.VaspData(np.array(b"finite differences   "))
+    raw_mode.num_modes = raw.VaspData(np.array(21))
+    db_data = PhononModeHandler.from_data(raw_mode).to_database()
+    assert db_data.method == "finite differences"
+    assert db_data.num_modes == 21
+    assert type(db_data.num_modes) is int
+
+
+@pytest.mark.parametrize("selection", ("default", "dispersion"))
+def test_to_database_without_setup_leaves_it_empty(raw_data, selection):
+    raw_mode = raw_data.phonon_mode(selection)
+    raw_mode.method = raw.VaspData(None)
+    raw_mode.num_modes = raw.VaspData(None)
+    db_data = PhononModeHandler.from_data(raw_mode).to_database()
+    assert db_data.method is None
+    assert db_data.num_modes is None
+
+
+@pytest.mark.parametrize("selection", ("default", "dispersion"))
+def test_to_database_without_frequencies_is_empty(raw_data, selection):
+    # VASP writes the setup of the phonons for a run without a dispersion too, so
+    # the setup alone must not turn a missing quantity into a record
+    raw_mode = raw_data.phonon_mode(selection)
+    raw_mode.frequencies = raw.VaspData(None)
+    raw_mode.method = raw.VaspData(np.array(b"finite differences"))
+    db_data = PhononModeHandler.from_data(raw_mode).to_database()
+    assert db_data == PhononModeModel()
+
+
 def test_to_database_dispatch(phonon_mode):
     """The standalone dispatcher keys the result by the full quantity name."""
     result = phonon_mode._to_database()

@@ -31,7 +31,7 @@ VoigtMatrix = Tuple[Voigt, Voigt, Voigt, Voigt, Voigt, Voigt]
 # series, e.g. "0.11". Increment it whenever any model below changes between releases
 # (a test enforces this, see tests/raw/test_schema_version.py); the version then reads
 # "0.11+db.1", "0.11+db.2", ... Reset it back to 0 on every new py4vasp minor release.
-__DB_SCHEMA__ = 5
+__DB_SCHEMA__ = 6
 # Fields that changed their meaning, keyed by the first value of the counter above from
 # which the new meaning holds. The fingerprint cannot see a field change its meaning,
 # e.g. its unit, so a bump without a changed field name or type is only accepted with a
@@ -924,6 +924,12 @@ class PhononBandModel(_DatabaseModel):
     """The minimum phonon energy across all modes and q-points, in eV."""
     eigenvalue_max: Optional[float] = None
     """The maximum phonon energy across all modes and q-points, in eV."""
+    method: Optional[str] = None
+    """How the force constants are computed, "finite differences" or "linear response". Empty when VASP reads the force constants from a file instead."""
+    num_qpoints: Optional[int] = None
+    """The number of q-points of the phonon dispersion. Before schema 6 it was RunInfoModel.phonon_num_qpoints."""
+    num_branches: Optional[int] = None
+    """The number of phonon frequencies per q-point of the dispersion, i.e., the modes of the primitive cell. Before schema 6 it was RunInfoModel.phonon_num_branches."""
 
 
 @dataclass
@@ -934,6 +940,10 @@ class PhononModeModel(_DatabaseModel):
     """The maximum real energy across all phonon modes and q-points, in eV."""
     frequencies_imag_max: Optional[float] = None
     """The maximum imaginary energy across all phonon modes and q-points, in eV."""
+    method: Optional[str] = None
+    """How the force constants are computed, "finite differences" or "linear response"."""
+    num_modes: Optional[int] = None
+    """The number of phonon modes at the Gamma point of the supercell: three per atom, or the free directions with selective dynamics. For IBRION = 6 with selective dynamics, VASP nevertheless computes all three per atom, so this may be fewer than the frequencies. Before schema 6 it was RunInfoModel.phonon_num_modes. The modes of a phonon dispersion leave it empty, because they are defined on the primitive cell."""
 
 
 @dataclass
@@ -1105,15 +1115,6 @@ class RunInfoModel(_DatabaseModel):
 
     has_selective_dynamics: Optional[bool] = None
     """Whether the calculation used selective dynamics."""
-
-    phonon_method: Optional[str] = None
-    """How the force constants were computed, "finite differences" or "linear response"."""
-    phonon_num_modes: Optional[int] = None
-    """The number of phonon modes at the Gamma point of the supercell."""
-    phonon_num_qpoints: Optional[int] = None
-    """The number of q-points of the phonon dispersion."""
-    phonon_num_branches: Optional[int] = None
-    """The number of phonon frequencies per q-point of the dispersion."""
 
     # core settings; a field that is exactly an INCAR tag is spelled like it
     SIGMA: Optional[float] = None
