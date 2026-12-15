@@ -369,7 +369,7 @@ class Kpoint:
         )
 
     def number_kpoints(self, selection=None) -> int:
-        """Get the number of points in the Brillouin zone.
+        """Get the number of k points VASP computed.
 
         Returns
         -------
@@ -380,7 +380,7 @@ class Kpoint:
 
         Examples
         --------
-        Get the number of points in the Brillouin zone:
+        Get the number of k points VASP computed:
 
         >>> from py4vasp import demo
         >>> calculation = demo.calculation()
