@@ -1,32 +1,40 @@
-# Check NKPTS against `KpointModel.num_kpoints_total` in three more cases
+# Does `num_kpoints_total` equal NKPTS after finite differences with symmetry?
 
 The database dropped `RunInfoModel.nkpts` (read from `setup/dimensions/NKPTS`) because
-`KpointModel.num_kpoints_total` holds the same count: it is
-`len(results/electron_eigenvalues/kpoint_coords)`, which VASP writes from `kpoints%vkpt`
-(`src/vhdf5.F` in VASP), the k-point set NKPTS counts. `run_info.read()` still reports
-`nkpts`, and the docstrings of `num_kpoints_total` and `Kpoint.number_kpoints` say that
-it equals NKPTS.
+`KpointModel.num_kpoints_total`, the number of rows of
+`results/electron_eigenvalues/kpoint_coords`, holds the same count. The docstrings of
+`num_kpoints_total` and `Kpoint.number_kpoints` say that it equals NKPTS.
 
-## Already checked
+## Settled
 
-The testsuite runs in `~/SCRATCH/setup-writers-database/py4vasp-testdata/` (VASP branch
-`setup-writers-database`, 2026-12-10) agree: `Kpoint.number_kpoints()` equals NKPTS in
-all seven. Together they cover automatic grids with symmetry (`ISYM = 2`, collinear and
-noncollinear), symmetry switched off (`ISYM = 0`), and a GW run with `LHFCALC = T` and
-`ISYM = 3`. That GW run also writes `kpoint_coords_full` (27 points) next to the 4
-irreducible ones, so the field counts the irreducible set, not the full grid.
+- **Real files** (`~/SCRATCH/setup-writers-database/py4vasp-testdata/`, VASP branch
+  `setup-writers-database`): the counts agree for automatic grids with symmetry
+  (collinear and noncollinear), `ISYM = 0`, and GW (`LHFCALC = T`).
+- **VASP source** (`setup-writers-database`): setup NKPTS is `KPOINTS%NKPTS`
+  (`src/mgrid.F:96`). The eigenvalue writer stores `KPOINTS%VKPT`, which `RD_KPOINTS`
+  allocates with exactly NKPTS columns (`src/mkpoints.F:916`). In each of these cases
+  both describe the same set:
+  - Line mode: the path is built in `RD_KPOINTS` and not reduced.
+  - Zero-weight k points: they count in NKPTS and are rows of `kpoint_coords`. They
+    reduce only `KPOINTS%NKPTS_NON_ZERO` (`mkpoints.F:892`).
+  - `KPOINTS_OPT`: it is read into a copy (`linear_response.F:1719`) and written only to
+    `electron_eigenvalues_kpoints_opt`; the default group stays the regular set.
 
-## Still open
+## Open: IBRION = 5/6 with ISYM > 0
 
-None of those files has one of these, so run one small calculation each and compare
-`setup/dimensions/NKPTS` with the length of `kpoint_coords`:
+The finite-difference loops (`src/main.F:4349` and `:4411`) rerun `INISYM` and
+`RE_READ_KPOINTS` after every displacement ("the number of k-points is changed on the
+fly"). It is unclear whether the k points of the undisplaced structure come back before
+the final eigenvalue write (`main.F:5494`). If they do not, `kpoint_coords` holds the
+lower-symmetry set of the last displacement, with more rows than NKPTS.
 
-- a line-mode band structure (`input/kpoints/mode` = line),
-- a run with zero-weight k points, e.g., a hybrid band structure that adds the path
-  with weight 0 to the regular grid,
-- a `KPOINTS_OPT` run (`LKPOINTS_OPT = T`). NKPTS should match the default set, not
-  `results/electron_eigenvalues_kpoints_opt`.
+Check it with one small run, e.g., bulk Si with `IBRION = 6` and the default ISYM.
+Compare `setup/dimensions/NKPTS` with the length of `kpoint_coords`, and check whether
+the eigenvalues belong to the undisplaced structure.
 
-If a case differs, add NKPTS to `KpointModel` under a name that says what it counts,
-read it from `setup/dimensions/NKPTS`, and say in both docstrings when the counts
-differ. That is a schema bump. If all agree, delete this file.
+- If they agree, delete this file.
+- If they differ, decide whether `KpointModel` should store NKPTS as a field of its
+  own (named for the undisplaced irreducible set and read from
+  `setup/dimensions/NKPTS`). Either way, the `num_kpoints_total` docstring must say
+  that after finite differences it counts the k points of the last displacement. A
+  new field is a schema bump.
