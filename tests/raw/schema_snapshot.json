@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0+db.5",
+  "schema_version": "1.0+db.6",
   "models": {
     "BandModel": [
       [
@@ -869,6 +869,14 @@
       [
         "frequencies_real_max",
         "Optional[float]"
+      ],
+      [
+        "method",
+        "Optional[str]"
+      ],
+      [
+        "num_modes",
+        "Optional[int]"
       ]
     ],
     "PiezoelectricTensorModel": [

@@ -98,6 +98,8 @@ class PhononModeHandler:
         return PhononModeModel(
             frequencies_real_max=frequencies_real_max,
             frequencies_imag_max=frequencies_imag_max,
+            method=_text(self._raw_phonon_mode.method),
+            num_modes=_integer(self._raw_phonon_mode.num_modes),
         )
 
     def frequencies(self) -> np.ndarray:
@@ -1028,3 +1030,16 @@ def _wrap_structures(result):
     if isinstance(result, dict):
         return {key: _wrap_structures(value) for key, value in result.items()}
     return Structure.from_data(result)
+
+
+def _text(data):
+    "VASP pads fixed-length strings with blanks."
+    return None if check.is_none(data) else convert.fortran_text_to_string(_unwrap(data))
+
+
+def _integer(data):
+    return None if check.is_none(data) else int(_unwrap(data))
+
+
+def _unwrap(data):
+    return data[()] if isinstance(data, raw.VaspData) else data
