@@ -827,7 +827,7 @@ class KpointModel(_DatabaseModel):
     line_length: Optional[float] = None
     """The number of points used to sample a single line in the Brillouin zone."""
     num_kpoints_total: Optional[int] = None
-    """The number of k-points VASP computed the eigenvalues at; for the default k-point set it equals NKPTS of VASP. For an automatic grid, these are the k-points in the irreducible part of the Brillouin zone, so with symmetry there are fewer than the product of num_kpoints_grid. In line mode, it counts the k-points along all lines. The other k-point sets (kpoints_opt, kpoints_wan) count their own k-points, and the phonons count the q-points."""
+    """The number of k-points VASP computed the eigenvalues at; for the default k-point set it equals NKPTS of VASP. For an automatic grid, these are the k-points in the irreducible part of the Brillouin zone, so with symmetry there are fewer than the product of num_kpoints_grid. In line mode, it counts the k-points along all lines. The other k-point sets (kpoints_opt, kpoints_wan) count their own k-points, and the phonons count the q-points. Only a finite-difference run (IBRION = 5 or 6) stopped early, e.g., by STOPCAR, can differ from NKPTS: it holds the k-points of the last displaced structure, which has lower symmetry."""
     num_kpoints_grid: Optional[IntVector] = None
     """The number of k-points along each reciprocal lattice vector for grid sampling, in the order (kx, ky, kz)."""
     num_lines: Optional[int] = None
