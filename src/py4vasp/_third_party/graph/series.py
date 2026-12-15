@@ -269,6 +269,10 @@ class Series(trace.Trace):
         }
 
     def _line_shape(self):
+        if self.interpolation not in _LINE_SHAPES:
+            allowed = ", ".join(f"'{name}'" for name in _LINE_SHAPES)
+            message = f"The interpolation '{self.interpolation}' is not supported. Please use one of {allowed}."
+            raise exception.IncorrectUsage(message)
         return _LINE_SHAPES[self.interpolation]
 
     def _options_scaled_points(self, y, weight):
