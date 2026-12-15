@@ -433,6 +433,13 @@ def test_spline_interpolation(two_lines):
     assert [trace.line.shape for trace in fig.data] == ["spline", "spline"]
 
 
+def test_spline_interpolation_area(two_fatbands):
+    pytest.importorskip("plotly")
+    two_fatbands.interpolation = "spline"
+    fig = Graph(two_fatbands).to_plotly()
+    assert [trace.line.shape for trace in fig.data] == ["spline", "spline"]
+
+
 def test_spline_does_not_change_exported_data(parabola, Assert):
     pytest.importorskip("pandas")
     expected = Graph(parabola).to_frame()

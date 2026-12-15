@@ -252,7 +252,7 @@ class Series(trace.Trace):
         return {
             "x": self.x,
             "y": y,
-            "line": {"color": self.color, "shape": _LINE_SHAPES[self.interpolation]},
+            "line": {"color": self.color, "shape": self._line_shape()},
         }
 
     def _options_area(self, y, weight):
@@ -262,10 +262,14 @@ class Series(trace.Trace):
             "x": np.concatenate((self.x, self.x[::-1])),
             "y": np.concatenate((lower, upper[::-1])),
             "mode": "none",
+            "line": {"shape": self._line_shape()},
             "fill": "toself",
             "fillcolor": self.color,
             "opacity": 0.5,
         }
+
+    def _line_shape(self):
+        return _LINE_SHAPES[self.interpolation]
 
     def _options_scaled_points(self, y, weight):
         symbol, size = self._marker_symbol_and_size()
