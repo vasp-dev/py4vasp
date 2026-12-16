@@ -38,3 +38,7 @@ Found by a simulated user of the projections of dos and band:
   right suggestion, `dx2y2`.
 - `3(d)` is labelled `Ti_1_d` in the result. The label counts within the element, the
   selection counts in the order of the POSCAR, so `Ti_1` reads like atom 1.
+- The label of a result, `Ni_d`, is not a valid selection, and the message suggests
+  only "Ni" instead of `Ni(d)`.
+- `Ni(f)` without f projections answers with the generic "check the spelling" message
+  instead of saying that VASP projected only up to d.
