@@ -411,11 +411,21 @@ def lm_projections():
     return np.random.random((1, 7, 16, 25))
 
 
-def test_legacy_labels_are_lm_resolved(legacy_labels, Sr2TiO4, format_):
+def orbitals_with_projections(projector, number_channels):
+    orbitals = projector.read()["orbital"]
+    return {key: x for key, x in orbitals.items() if x.start < number_channels}
+
+
+@pytest.mark.parametrize("number_channels", (9, 16))
+def test_legacy_labels_are_lm_resolved(raw_data, Sr2TiO4, number_channels):
     """The data agrees with LORBIT = 11 so reading it should do as well."""
-    assert legacy_labels.read() == Sr2TiO4.read()
-    assert legacy_labels.selections() == Sr2TiO4.selections()
-    assert format_(legacy_labels) == format_(Sr2TiO4)
+    raw_legacy = make_mislabeled(raw_data, VASP_6_6, number_channels)
+    legacy_labels = Projector.from_data(raw_legacy)
+    expected = orbitals_with_projections(Sr2TiO4, number_channels)
+    assert legacy_labels.read()["orbital"] == expected
+    assert set(legacy_labels.selections()["orbital"]) == set(expected)
+    assert "dxy" in str(legacy_labels)
+    assert ("fxyz" in str(legacy_labels)) == (number_channels == 16)
 
 
 def test_project_legacy_labels(legacy_labels, lm_projections, Assert):
@@ -426,7 +436,7 @@ def test_project_legacy_labels(legacy_labels, lm_projections, Assert):
 
 
 def test_legacy_labels_to_database(raw_data):
-    raw_projector = make_mislabeled(raw_data, VASP_6_6)
+    raw_projector = make_mislabeled(raw_data, VASP_6_6, number_channels=16)
     actual = ProjectorHandler.from_data(raw_projector).to_database()
     expected = ProjectorHandler.from_data(raw_data.projector("Sr2TiO4")).to_database()
     assert actual == expected
@@ -448,25 +458,34 @@ def test_project_without_orbital_ignores_labels(unknown_labels, lm_projections, 
     Assert.allclose(actual["Sr - O"], atoms[:2].sum(axis=0) - atoms[3:].sum(axis=0))
 
 
+L_LABELS = "s p d f"
+LM_LABELS = "s py pz px dxy dyz dz2 dxz x2-y2 fy3x2 fxyz fyz2 fz3 fxz2 fzx2 fx3"
+
+
 @pytest.mark.parametrize("vasp_version", (VASP_6_6, VASP_6_7, UNKNOWN_VERSION))
-@pytest.mark.parametrize("number_channels", (3, 4))
-def test_enough_labels_for_any_version(raw_data, Fe3O4, vasp_version, number_channels):
-    """VASP always writes the label f, even if no projection for it exists."""
-    raw_projector = make_mislabeled(raw_data, vasp_version, number_channels)
-    actual = Projector.from_data(raw_projector).read()
-    assert actual["orbital"] == Fe3O4.read()["orbital"]
+@pytest.mark.parametrize("one_label_per_channel", (True, False))
+@pytest.mark.parametrize(
+    "labels, number_channels",
+    [(L_LABELS, 3), (L_LABELS, 4), (LM_LABELS, 4), (LM_LABELS, 9), (LM_LABELS, 16)],
+)
+def test_offer_only_orbitals_with_projections(
+    raw_data, request, labels, number_channels, one_label_per_channel, vasp_version
+):
+    """VASP < 6.7 writes all labels and newer versions one for every projection. In
+    neither case py4vasp should offer orbitals that VASP did not project on."""
+    reference = request.getfixturevalue("Fe3O4" if labels == L_LABELS else "Sr2TiO4")
+    expected = orbitals_with_projections(reference, number_channels)
+    if one_label_per_channel:
+        labels = " ".join(labels.split()[:number_channels])
+    raw_projector = make_mislabeled(raw_data, vasp_version, number_channels, labels)
+    assert Projector.from_data(raw_projector).read()["orbital"] == expected
 
 
-def test_one_label_per_channel(raw_data, Sr2TiO4, lm_projections):
-    """VASP >= 6.7 writes only the labels of the orbitals it projects on."""
-    labels = "s py pz px dxy dyz dz2 dxz x2-y2"
-    raw_projector = make_mislabeled(raw_data, VASP_6_7, labels=labels)
-    projector = Projector.from_data(raw_projector)
-    all_orbitals = Sr2TiO4.read()["orbital"]
-    expected = {key: all_orbitals[key] for key in all_orbitals if key[0] != "f"}
-    assert projector.read()["orbital"] == expected
+def test_select_orbital_without_projections(raw_data, lm_projections):
+    """Returning zeros would look like the states have no f character."""
+    raw_projector = make_mislabeled(raw_data, VASP_6_6, labels=LM_LABELS)
     with pytest.raises(exception.IncorrectUsage):
-        projector.project("f", lm_projections[:, :, :9])
+        Projector.from_data(raw_projector).project("Ti(f)", lm_projections[:, :, :9])
 
 
 def test_unknown_labels_are_not_offered(unknown_labels, Sr2TiO4):
@@ -493,15 +512,19 @@ def test_unknown_labels_to_database(raw_data):
     assert actual == ProjectorModel(orbital_types=None)
 
 
+@pytest.mark.parametrize("source", ("default", "kpoints_opt", "kpoints_wan"))
 @pytest.mark.parametrize(
     "vasp_version, has_orbitals",
     [(VASP_6_6, True), (VASP_6_7, False), (UNKNOWN_VERSION, False)],
 )
-def test_mislabeled_orbitals_from_file(raw_data, tmp_path, vasp_version, has_orbitals):
+def test_mislabeled_orbitals_from_file(
+    raw_data, tmp_path, vasp_version, has_orbitals, source
+):
     """Labels, projections, and version all have to be read from the VASP output."""
     raw_projector = make_mislabeled(raw_data, vasp_version)
+    group = "projectors" if source == "default" else f"projectors_{source}"
     with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
-        write(h5f, raw_projector)
-        h5f["results/projectors/par"] = np.zeros((1, 7, 9, 3, 2))
-    calculation = Calculation.from_path(tmp_path)
-    assert ("orbital" in calculation.projector.selections()) == has_orbitals
+        write(h5f, raw_projector, selection=source)
+        h5f[f"results/{group}/par"] = np.zeros((1, 7, 9, 3, 2))
+    selections = Calculation.from_path(tmp_path).projector.selections(source)
+    assert ("orbital" in selections) == has_orbitals
