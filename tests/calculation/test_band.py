@@ -909,8 +909,15 @@ def test_to_frame_without_projectors(raw_data):
     assert without_projectors.to_frame() is not None
 
 
-def test_mislabeled_orbitals(raw_data, Assert):
+def test_legacy_orbital_labels(raw_data, Assert):
     raw_band = raw_data.band("mislabeled_orbitals")
+    expected = np.sum(raw_band.projections[0, 2, 4:9], axis=0)
+    Assert.allclose(Band.from_data(raw_band).read("Ti(d)")["Ti_d"], expected)
+
+
+def test_unknown_orbital_labels(raw_data, Assert):
+    raw_band = raw_data.band("mislabeled_orbitals")
+    raw_band.projectors.vasp_version = raw.Version(6, 7)
     band = Band.from_data(raw_band)
     expected = np.sum(raw_band.projections[0, 2], axis=0)
     Assert.allclose(band.read("Ti")["Ti"], expected)

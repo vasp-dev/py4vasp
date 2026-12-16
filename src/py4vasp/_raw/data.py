@@ -785,6 +785,8 @@ class Projector:
     number_orbital_channels: int = NONE()
     """Number of orbitals for which VASP stored projections. It may be smaller than the
     number of orbital_types. If it is larger, some projections have no label."""
+    vasp_version: Version = NONE()
+    "The version of VASP that wrote the labels; their meaning may depend on it."
 
 
 @dataclasses.dataclass

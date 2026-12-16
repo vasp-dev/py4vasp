@@ -1,7 +1,5 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import numpy as np
-
 from py4vasp import exception
 from py4vasp._calculation import _stoichiometry
 from py4vasp._calculation.dispatch import (
@@ -17,13 +15,17 @@ from py4vasp._raw.models import ProjectorModel
 from py4vasp._util import check, convert, form, index, select
 
 SPIN_PROJECTION = "is_spin_projection"
-_ORBITAL_AXIS = 2
-_ANGULAR_MOMENTA = ("s", "p", "d", "f")
-_MAGNETIC_ORBITALS = (
+_L_LABELS = ("s", "p", "d", "f")
+_LM_LABELS = (
+    "s",
     *("py", "pz", "px"),
     *("dxy", "dyz", "dz2", "dxz", "dx2y2"),
     *("fy3x2", "fxyz", "fyz2", "fz3", "fxz2", "fzx2", "fx3"),
 )
+# Before this version, VASP labeled lm-resolved projections with _L_LABELS unless LORBIT
+# was 11 or 12. Newer labels may have another meaning so a mismatch is an error for them.
+_VERSION_WITH_CORRECT_LABELS = raw.Version(6, 7)
+_NUMBER_LM_CHANNELS = (9, 16)  # up to d or f orbitals
 selection_doc = """\
 selection : str | None
     A string specifying the projection of the orbitals, the source of the data, or
@@ -48,9 +50,6 @@ selection : str | None
     It is possible to add or subtract different components, e.g., a selection of
     "Ti(d) - O(p)" would project onto the d orbitals of Ti and the p orbitals of O and
     then compute the difference of these two selections.
-
-    You cannot select orbitals if VASP did not label all of them, which happens for
-    :tag:`LORBIT` = 1, 2, 13, and 14. Use :tag:`LORBIT` = 11 or 12 instead.
 
     If you are unsure about the specific projections that are available,
     :py:meth:`selections` lists them under the keys "atom", "orbital", and "spin".
@@ -133,7 +132,7 @@ class ProjectorHandler:
     orbitals: {self._describe_orbitals()}""" + spin_projection
 
     def _describe_orbitals(self):
-        labels = list(self._orbital_types())
+        labels = self._orbital_types()
         if self._orbitals_are_labeled():
             return ", ".join(labels)
         number_channels = self._raw_projector.number_orbital_channels
@@ -149,9 +148,8 @@ class ProjectorHandler:
             Each of those describes which indices VASP uses to store certain elements
             for projected quantities. If VASP was run without setting :tag:`LORBIT`
             this will return an empty dictionary.
-            The orbitals are missing if VASP did not label all of them, because then
-            the labels do not tell which index belongs to which orbital. This happens
-            for :tag:`LORBIT` = 1, 2, 13, and 14; use 11 or 12 instead.
+            The orbitals are missing if the VASP output contains more projections than
+            labels and py4vasp does not know how to interpret them.
 
         Examples
         --------
@@ -200,7 +198,7 @@ class ProjectorHandler:
         if not selection:
             return {}
         self._raise_error_if_orbitals_missing()
-        self._raise_error_if_orbitals_mislabeled(selection, projections)
+        self._raise_error_if_orbitals_mislabeled(selection)
         selector = self._make_selector(projections)
         return dict(self._create_projections(selector, selection))
 
@@ -208,6 +206,26 @@ class ProjectorHandler:
         return _stoichiometry.Stoichiometry.from_data(self._raw_projector.stoichiometry)
 
     def _orbital_types(self):
+        if self._has_legacy_labels():
+            return _LM_LABELS
+        return tuple(self._labels_in_file())
+
+    def _has_legacy_labels(self):
+        """Whether VASP wrote l labels even though the projections are lm resolved."""
+        return (
+            not self._every_channel_has_a_label()
+            and self._written_before(_VERSION_WITH_CORRECT_LABELS)
+            and self._raw_projector.number_orbital_channels in _NUMBER_LM_CHANNELS
+            and tuple(self._labels_in_file())[: len(_L_LABELS)] == _L_LABELS
+        )
+
+    def _written_before(self, version):
+        vasp_version = self._raw_projector.vasp_version
+        if check.is_none(vasp_version) or check.is_none(vasp_version.major):
+            return False  # do not make assumptions about an unknown version
+        return vasp_version < version
+
+    def _labels_in_file(self):
         clean_string = lambda orbital: convert.text_to_string(orbital).strip()
         for orbital in self._raw_projector.orbital_types:
             orbital = clean_string(orbital)
@@ -336,37 +354,35 @@ class ProjectorHandler:
             )
             raise exception.IncorrectUsage(message)
 
-    def _raise_error_if_orbitals_mislabeled(self, selection, projections):
-        if np.ndim(projections) <= _ORBITAL_AXIS:
-            return  # creating the selector reports the wrong format
-        number_channels = projections.shape[_ORBITAL_AXIS]
-        if self._every_channel_has_a_label(number_channels):
+    def _raise_error_if_orbitals_mislabeled(self, selection):
+        if self._orbitals_are_labeled():
             return
         if not self._orbital_selected(selection):
             return  # summing over all the orbitals does not need to tell them apart
-        labels = list(self._orbital_types())
+        labels = self._orbital_types()
         message = (
             f"The VASP output contains {len(labels)} orbital labels "
-            f"({', '.join(labels)}) but {number_channels} projections for every atom. "
-            "Because some projections have no label, py4vasp cannot tell which one "
-            "belongs to which orbital. VASP writes such inconsistent labels for "
-            "LORBIT = 1, 2, 13, and 14. Please rerun VASP with LORBIT = 11 or 12 to "
-            "select orbitals. You can still select atoms and spins from this output."
+            f"({', '.join(labels)}) but "
+            f"{self._raw_projector.number_orbital_channels} projections for every "
+            "atom. Because some projections have no label, py4vasp cannot tell which "
+            "one belongs to which orbital. Please check whether a newer version of "
+            "py4vasp supports this output or rerun VASP with LORBIT = 11 to select "
+            "orbitals. You can still select atoms and spins from this output."
         )
         raise exception.DataMismatch(message)
 
     def _orbitals_are_labeled(self):
+        return self._every_channel_has_a_label() or self._has_legacy_labels()
+
+    def _every_channel_has_a_label(self):
         number_channels = self._raw_projector.number_orbital_channels
         if check.is_none(number_channels):
-            return True  # without the projections there is nothing to contradict the labels
-        return self._every_channel_has_a_label(number_channels)
-
-    def _every_channel_has_a_label(self, number_channels):
+            return True  # without the projections nothing contradicts the labels
         # VASP always writes labels up to f so more labels than projections are fine.
         return number_channels <= len(self._raw_projector.orbital_types)
 
     def _orbital_selected(self, selection):
-        orbitals = {*self._orbital_types(), *_ANGULAR_MOMENTA, *_MAGNETIC_ORBITALS}
+        orbitals = {*self._orbital_types(), *_L_LABELS, *_LM_LABELS}
         return any(
             select.contains(part, orbital)
             for part in select.Tree.from_selection(selection).selections()
@@ -430,9 +446,8 @@ class Projector:
             Each of those describes which indices VASP uses to store certain elements
             for projected quantities. If VASP was run without setting :tag:`LORBIT`
             this will return an empty dictionary.
-            The orbitals are missing if VASP did not label all of them, because then
-            the labels do not tell which index belongs to which orbital. This happens
-            for :tag:`LORBIT` = 1, 2, 13, and 14; use 11 or 12 instead.
+            The orbitals are missing if the VASP output contains more projections than
+            labels and py4vasp does not know how to interpret them.
 
         Examples
         --------

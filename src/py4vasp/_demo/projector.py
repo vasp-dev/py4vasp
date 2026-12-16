@@ -34,10 +34,11 @@ def Ba2PbO4(use_orbitals):
 
 
 def mislabeled_orbitals():
-    """VASP labels lm-resolved projections with s, p, d, f for LORBIT = 13 and 14."""
+    """VASP < 6.7 labels lm-resolved projections with s, p, d, f for LORBIT = 14."""
     return raw.Projector(
         stoichiometry=_demo.stoichiometry.Sr2TiO4(),
         orbital_types=_demo.wrap_orbital_types(True, L_RESOLVED_ORBITALS),
         number_spin_projections=_demo.NONPOLARIZED,
         number_orbital_channels=NUMBER_LM_CHANNELS,
+        vasp_version=raw.Version(6, 6),
     )

@@ -155,8 +155,15 @@ def test_read_excess_orbital_types(raw_data, Assert):
     Assert.allclose(actual["g_down"], zero)
 
 
-def test_mislabeled_orbitals(raw_data, Assert):
+def test_legacy_orbital_labels(raw_data, Assert):
     raw_dos = raw_data.dos("mislabeled_orbitals")
+    expected = np.sum(raw_dos.projections[0, 2, 4:9], axis=0)
+    Assert.allclose(Dos.from_data(raw_dos).read("Ti(d)")["Ti_d"], expected)
+
+
+def test_unknown_orbital_labels(raw_data, Assert):
+    raw_dos = raw_data.dos("mislabeled_orbitals")
+    raw_dos.projectors.vasp_version = raw.Version(6, 7)
     dos = Dos.from_data(raw_dos)
     Assert.allclose(dos.read("Ti")["Ti"], np.sum(raw_dos.projections[0, 2], axis=0))
     for method in (dos.read, dos.plot, dos.to_frame):
