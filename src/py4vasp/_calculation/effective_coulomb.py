@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import itertools
 from dataclasses import asdict, dataclass
 from types import EllipsisType
 from typing import Annotated
@@ -19,6 +20,7 @@ from py4vasp._calculation.dispatch import (
     merge_to_database,
     quantity,
 )
+from py4vasp._calculation.neighbor_list import _replica_counts
 from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import graph, numeric
 from py4vasp._util import check, convert, form, index, select, slicing
@@ -241,8 +243,10 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         radius
             Radial distance values for radial-dependent plots. If not set, the plot
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
-            are used. You can also provide specific radii, then the data  will be
-            interpolated to the selected radii.
+            are used. These are the distances to the nearest periodic image, because the
+            data repeats in the supercell spanned by the k-point mesh. You can also
+            provide specific radii, then the data will be interpolated to the selected
+            radii.
 
         radius_max
             Maximum radius for radial-dependent plots. If set, all data for radii
@@ -497,8 +501,10 @@ class EffectiveCoulomb(graph.Mixin):
         radius : ellipsis | ArrayLike | None
             Radial distance values for radial-dependent plots. If not set, the plot
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
-            are used. You can also provide specific radii, then the data  will be
-            interpolated to the selected radii.
+            are used. These are the distances to the nearest periodic image, because the
+            data repeats in the supercell spanned by the k-point mesh. You can also
+            provide specific radii, then the data will be interpolated to the selected
+            radii.
 
         radius_max : float | None
             Maximum radius for radial-dependent plots. If set, all data for radii
@@ -713,10 +719,32 @@ class _RadialPlotter:
 def transform_positions_to_radial(positions, radius_max):
     if not positions:
         raise exception.DataMismatch("The output does not contain position data.")
-    radius = np.linalg.norm(
-        positions["lattice_vectors"] @ positions["positions"].T, axis=0
+    radius = _nearest_image_distance(
+        positions["positions"], positions["lattice_vectors"]
     )
     if radius_max is None:
         return radius, slice(None)
     mask = radius <= radius_max
     return radius[mask], mask
+
+
+def _nearest_image_distance(positions, lattice_vectors):
+    """Distance of every cell to the closest periodic image of the origin.
+
+    VASP numbers the cells from 0 to N - 1 along each lattice vector, where N is the
+    number of k points in that direction. The Wannier functions repeat in the supercell
+    spanned by this mesh so that the last cell is adjacent to the first one.
+    """
+    mesh = np.max(positions, axis=0) + 1
+    supercell = mesh[:, np.newaxis] * lattice_vectors
+    fractional = positions / mesh
+    fractional = fractional - np.rint(fractional)
+    # Wrapping the coordinates finds the nearest image only for orthogonal cells, but
+    # no image farther away than the wrapped one needs to be considered.
+    farthest = np.max(np.linalg.norm(fractional @ supercell, axis=-1))
+    counts = _replica_counts(supercell, farthest)
+    shifts = itertools.product(*[range(-count, count + 1) for count in counts])
+    distances = [
+        np.linalg.norm((fractional + shift) @ supercell, axis=-1) for shift in shifts
+    ]
+    return np.min(distances, axis=0)

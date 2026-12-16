@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import itertools
 import re
 import types
 from dataclasses import dataclass
@@ -8,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from py4vasp import exception, interpolate
+from py4vasp import exception, interpolate, raw
 from py4vasp._calculation.effective_coulomb import (
     EffectiveCoulomb,
     EffectiveCoulombHandler,
@@ -155,11 +156,12 @@ def setup_radial_data(setup, read_data):
     else:
         screened_potential = read_data["screened"]
         bare_potential = read_data["bare_high_cutoff"]
-    positions = read_data["lattice_vectors"] @ read_data["positions"][:].T
     U = weight * np.einsum("rsiiii->sr", screened_potential.real)
     J = weight_j * (weight * np.einsum("rsijij->sr", screened_potential.real) - U)
     return {
-        "radius": np.linalg.norm(positions, axis=0),
+        "radius": nearest_image_distance(
+            read_data["positions"][:], read_data["lattice_vectors"]
+        ),
         "screened U": U,
         "screened J": J,
         "bare V": np.einsum("rsiiii->sr", bare_potential.real) * weight,
@@ -167,6 +169,15 @@ def setup_radial_data(setup, read_data):
             f"screened U @ {position}" for position in read_data["positions"]
         ],
     }
+
+
+def nearest_image_distance(positions, lattice_vectors, reach=4):
+    # The data repeats in the supercell spanned by the k-point mesh. Trying far more
+    # images than necessary is slow but obviously correct.
+    mesh = np.max(positions, axis=0) + 1
+    shifts = np.array(list(itertools.product(range(-reach, reach + 1), repeat=3)))
+    images = positions[:, np.newaxis] + shifts * mesh
+    return np.min(np.linalg.norm(images @ lattice_vectors, axis=-1), axis=1)
 
 
 def setup_overview_data(setup, read_data):
@@ -355,6 +366,55 @@ def check_radial_plot_has_correct_series(effective_coulomb, Assert):
         assert series.marker == "*"
 
 
+FCC = 2.0 * np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])
+TRICLINIC = np.array([[3.0, 0.0, 0.0], [1.0, 4.0, 0.0], [0.5, 0.7, 5.0]])
+# the second vector is not reduced so that the nearest image is several cells away
+SKEWED = np.array([[3.0, 0.0, 0.0], [7.0, 3.0, 0.0], [0.0, 0.0, 4.0]])
+
+
+def two_center_coulomb(lattice_vectors, mesh):
+    "One Wannier state in every cell of the mesh; the potential enumerates the cells."
+    positions = np.array(list(itertools.product(*map(range, mesh))), dtype=np.float64)
+    potential = np.zeros((1, 1, len(positions), 2))
+    potential[..., 0] = np.arange(len(positions))
+    raw_coulomb = raw.EffectiveCoulomb(
+        number_wannier_states=1,
+        spin_labels=raw.VaspData(np.array(["total"])),
+        frequencies=raw.VaspData(np.zeros((1, 2))),
+        bare_potential_high_cutoff=raw.VaspData(potential),
+        bare_potential_low_cutoff=raw.VaspData(potential[:, :, 0]),
+        screened_potential=raw.VaspData(potential),
+        cell=raw.Cell(lattice_vectors=raw.VaspData(lattice_vectors)),
+        positions=raw.VaspData(positions),
+    )
+    return EffectiveCoulomb.from_data(raw_coulomb), positions
+
+
+@pytest.mark.parametrize("mesh", [(6, 6, 6), (5, 4, 1)])
+@pytest.mark.parametrize("lattice_vectors", [FCC, TRICLINIC, SKEWED])
+def test_plot_radial_uses_nearest_periodic_image(lattice_vectors, mesh, Assert):
+    effective_coulomb, positions = two_center_coulomb(lattice_vectors, mesh)
+    series = effective_coulomb.plot("U", radius=...)[0]
+    Assert.allclose(series.x, nearest_image_distance(positions, lattice_vectors))
+    Assert.allclose(series.y, np.arange(len(positions)))
+
+
+def test_plot_radial_opposite_cells_have_same_radius(Assert):
+    effective_coulomb, positions = two_center_coulomb(FCC, (6, 6, 6))
+    series = effective_coulomb.plot("U", radius=...)[0]
+    nearest_neighbors = np.isclose(series.x, np.linalg.norm(FCC[0]))
+    assert np.count_nonzero(nearest_neighbors) == 12
+    # (0, 0, 5) is equivalent to (0, 0, -1)
+    assert nearest_neighbors[positions.tolist().index([0, 0, 5])]
+
+
+def test_plot_radial_cutoff_includes_nearest_periodic_images():
+    effective_coulomb, _ = two_center_coulomb(FCC, (6, 6, 6))
+    first_shell = np.linalg.norm(FCC[0]) + 0.1
+    series = effective_coulomb.plot("U", radius_max=first_shell)[0]
+    assert len(series.x) == len(series.y) == 13  # the origin and 12 neighbors
+
+
 def check_radial_plot_raises_error(effective_coulomb):
     with pytest.raises(exception.DataMismatch):
         effective_coulomb.plot(radius=...)
@@ -362,10 +422,10 @@ def check_radial_plot_raises_error(effective_coulomb):
 
 def test_plot_radial_with_cutoff(nonpolarized_crpar, Assert):
     effective_coulomb = nonpolarized_crpar
-    graph = effective_coulomb.plot("U", radius_max=10)
+    graph = effective_coulomb.plot("U", radius_max=6)
     assert len(graph) == 1
     series = graph[0]
-    mask = effective_coulomb.ref.radial_data["radius"] < 10
+    mask = effective_coulomb.ref.radial_data["radius"] < 6
     Assert.allclose(series.x, effective_coulomb.ref.radial_data["radius"][mask])
     Assert.allclose(series.y, effective_coulomb.ref.radial_data["screened U"][0, mask])
     assert series.label == "screened U"
@@ -420,10 +480,10 @@ def test_plot_radial_interpolation(nonpolarized_crpar, Assert):
 def test_plot_radial_interpolation_with_cutoff(nonpolarized_crpar, Assert):
     pytest.importorskip("scipy")
     radial_data = nonpolarized_crpar.ref.radial_data
-    radius_in = radial_data["radius"][radial_data["radius"] < 10]
+    radius_in = radial_data["radius"][radial_data["radius"] < 6]
     radius_out = np.linspace(0.0, np.max(radius_in), 30)
-    ref_graph = nonpolarized_crpar.plot(radius=..., radius_max=10)
-    graph = nonpolarized_crpar.plot(radius=radius_out, radius_max=10)
+    ref_graph = nonpolarized_crpar.plot(radius=..., radius_max=6)
+    graph = nonpolarized_crpar.plot(radius=radius_out, radius_max=6)
     assert len(graph) == len(ref_graph)
     assert graph.xlabel == "Radius (Å)"
     assert graph.ylabel == "Coulomb potential (eV)"
@@ -480,8 +540,8 @@ def test_plot_radial_and_frequency(effective_coulomb, Assert):
 def test_plot_radial_and_frequency_with_cutoff(nonpolarized_crpar, Assert):
     omega_data = nonpolarized_crpar.ref.omega_data
     radial_data = nonpolarized_crpar.ref.radial_data
-    graph = nonpolarized_crpar.plot("U", omega=..., radius_max=10)
-    mask = radial_data["radius"] < 10
+    graph = nonpolarized_crpar.plot("U", omega=..., radius_max=6)
+    mask = radial_data["radius"] < 6
     assert len(graph) == sum(mask)
     assert graph.xlabel == "Im(ω) (eV)"
     assert graph.ylabel == "Coulomb potential (eV)"
