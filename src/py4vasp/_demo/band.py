@@ -32,6 +32,16 @@ def multiple_bands(projectors):
     return raw_band
 
 
+def mislabeled_orbitals():
+    """Labels for s, p, d, f but lm-resolved projections as VASP writes for LORBIT = 14."""
+    raw_band = multiple_bands("with_projectors")
+    shape = raw_band.projections.shape
+    shape = (*shape[:2], _demo.projector.NUMBER_LM_CHANNELS, *shape[3:])
+    raw_band.projections = np.random.random(shape)
+    raw_band.projectors = _demo.projector.mislabeled_orbitals()
+    return raw_band
+
+
 def line_mode(labels):
     dispersion = _demo.dispersion.line_mode(labels)
     shape = dispersion.eigenvalues.shape

@@ -155,6 +155,15 @@ def test_read_excess_orbital_types(raw_data, Assert):
     Assert.allclose(actual["g_down"], zero)
 
 
+def test_mislabeled_orbitals(raw_data, Assert):
+    raw_dos = raw_data.dos("mislabeled_orbitals")
+    dos = Dos.from_data(raw_dos)
+    Assert.allclose(dos.read("Ti")["Ti"], np.sum(raw_dos.projections[0, 2], axis=0))
+    for method in (dos.read, dos.plot, dos.to_frame):
+        with pytest.raises(exception.DataMismatch):
+            method("Ti(d)")
+
+
 def test_Sr2TiO4_to_frame(Sr2TiO4, Assert):
     pytest.importorskip("pandas")
     actual = Sr2TiO4.to_frame()

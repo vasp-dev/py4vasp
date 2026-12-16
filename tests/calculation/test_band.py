@@ -907,3 +907,13 @@ def test_to_frame_without_projectors(raw_data):
     pytest.importorskip("pandas")
     without_projectors = Band.from_data(raw_data.band("multiple"))
     assert without_projectors.to_frame() is not None
+
+
+def test_mislabeled_orbitals(raw_data, Assert):
+    raw_band = raw_data.band("mislabeled_orbitals")
+    band = Band.from_data(raw_band)
+    expected = np.sum(raw_band.projections[0, 2], axis=0)
+    Assert.allclose(band.read("Ti")["Ti"], expected)
+    for method in (band.read, band.plot, band.to_frame):
+        with pytest.raises(exception.DataMismatch):
+            method("Ti(d)")

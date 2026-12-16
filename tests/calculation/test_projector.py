@@ -62,6 +62,12 @@ def projections():
     return np.arange(np.prod(shape)).reshape(shape)
 
 
+@pytest.fixture
+def l_projections(projections):
+    "Projections resolved by angular momentum, i.e., s, p, d, and f."
+    return projections[:, :, :4]
+
+
 def test_read_missing_orbitals(missing_orbitals):
     assert missing_orbitals.read() == {}
 
@@ -182,8 +188,8 @@ def test_Sr2TiO4_project(Sr2TiO4, projections, Assert):
     assert SPIN_PROJECTION not in actual
 
 
-def test_spin_projections(Fe3O4, projections, Assert):
-    spin_projections = np.array([projections[0] + 1, projections[0] - 1])
+def test_spin_projections(Fe3O4, l_projections, Assert):
+    spin_projections = np.array([l_projections[0] + 1, l_projections[0] - 1])
     Fe_ref = np.sum(spin_projections[:, 0:3], axis=(1, 2))
     d_ref = np.sum(spin_projections[:, :, 2], axis=(1))
     O_pd_ref = np.sum(spin_projections[:, 3:7, 1:3], axis=(1, 2))
@@ -202,8 +208,8 @@ def test_spin_projections(Fe3O4, projections, Assert):
     assert SPIN_PROJECTION not in actual
 
 
-def test_noncollinear_projections(Ba2PbO4, projections, Assert):
-    projections = np.add.outer(np.linspace(-2, 2, 4), np.squeeze(projections))
+def test_noncollinear_projections(Ba2PbO4, l_projections, Assert):
+    projections = np.add.outer(np.linspace(-2, 2, 4), np.squeeze(l_projections))
     Pb_ref = np.sum(projections[0, 2], axis=0)
     total_ref = np.sum(projections[0], axis=(0, 1))
     p_x_ref = np.sum(projections[1, :, 1], axis=0)
@@ -222,8 +228,8 @@ def test_noncollinear_projections(Ba2PbO4, projections, Assert):
     assert actual[SPIN_PROJECTION] == expected
 
 
-def test_noncollinear_projections(Ba2PbO4, projections, Assert):
-    projections = np.add.outer(np.linspace(-2, 2, 4), np.squeeze(projections))
+def test_noncollinear_projections(Ba2PbO4, l_projections, Assert):
+    projections = np.add.outer(np.linspace(-2, 2, 4), np.squeeze(l_projections))
     Pb_ref = np.sum(projections[0, 2], axis=0)
     p_x_ref = np.sum(projections[1, :, 1], axis=0)
     p_y_ref = np.sum(projections[2, :, 1], axis=0)
@@ -369,3 +375,39 @@ def test_to_database(all_projectors):
         assert sorted(db_data.orbital_types) == sorted(all_projectors.ref.orbital_types)
     else:
         assert all_projectors.ref.orbital_types == []
+
+
+@pytest.fixture
+def mislabeled_orbitals(raw_data):
+    return Projector.from_data(raw_data.projector("mislabeled_orbitals"))
+
+
+@pytest.fixture
+def lm_projections():
+    return np.random.random((1, 7, 9, 25))
+
+
+@pytest.mark.parametrize(
+    "selection", ("d", "s", "Ti(d)", "Ti - p", "O(px)", "Sr, Ti(f)", "dx2y2(3)")
+)
+def test_project_mislabeled_orbitals(mislabeled_orbitals, lm_projections, selection):
+    """Some projections have no label so the labels do not tell which is which."""
+    with pytest.raises(exception.DataMismatch, match="4 .* 9 .*LORBIT"):
+        mislabeled_orbitals.project(selection, lm_projections)
+
+
+def test_project_without_orbital_ignores_wrong_labels(
+    mislabeled_orbitals, lm_projections, Assert
+):
+    actual = mislabeled_orbitals.project("Ti, Sr - O", lm_projections)
+    atoms = lm_projections[0].sum(axis=1)
+    Assert.allclose(actual["Ti"], atoms[2])
+    Assert.allclose(actual["Sr - O"], atoms[:2].sum(axis=0) - atoms[3:].sum(axis=0))
+
+
+@pytest.mark.parametrize("number_channels", (3, 4))
+def test_project_with_enough_labels(Fe3O4, number_channels, Assert):
+    """VASP always writes the label f, even if no projection for it exists."""
+    projections = np.random.random((2, 7, number_channels, 25))
+    actual = Fe3O4.project("Fe(d)", projections)
+    Assert.allclose(actual["Fe_d_up"], projections[0, :3, 2].sum(axis=0))
