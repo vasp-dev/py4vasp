@@ -248,6 +248,7 @@ class ProjectorHandler:
         if "px" in orbital_dict:
             orbital_dict["p"] = slice(1, 4)
             orbital_dict["d"] = slice(4, 9)
+        if "fxyz" in orbital_dict:
             orbital_dict["f"] = slice(9, 16)
         return orbital_dict
 

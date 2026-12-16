@@ -457,6 +457,18 @@ def test_enough_labels_for_any_version(raw_data, Fe3O4, vasp_version, number_cha
     assert actual["orbital"] == Fe3O4.read()["orbital"]
 
 
+def test_one_label_per_channel(raw_data, Sr2TiO4, lm_projections):
+    """VASP >= 6.7 writes only the labels of the orbitals it projects on."""
+    labels = "s py pz px dxy dyz dz2 dxz x2-y2"
+    raw_projector = make_mislabeled(raw_data, VASP_6_7, labels=labels)
+    projector = Projector.from_data(raw_projector)
+    all_orbitals = Sr2TiO4.read()["orbital"]
+    expected = {key: all_orbitals[key] for key in all_orbitals if key[0] != "f"}
+    assert projector.read()["orbital"] == expected
+    with pytest.raises(exception.IncorrectUsage):
+        projector.project("f", lm_projections[:, :, :9])
+
+
 def test_unknown_labels_are_not_offered(unknown_labels, Sr2TiO4):
     actual = unknown_labels.read()
     assert "orbital" not in actual
