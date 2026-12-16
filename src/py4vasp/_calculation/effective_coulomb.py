@@ -25,6 +25,8 @@ from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import graph, numeric
 from py4vasp._util import check, convert, form, index, select, slicing
 
+_RADIUS_TOLERANCE = 1e-6  # Å
+
 
 class EffectiveCoulombHandler:
     """Handler for the effective_coulomb quantity. Works with exactly one raw.EffectiveCoulomb object."""
@@ -128,7 +130,7 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         interaction, these integrals can be computed with either a high :tag:`ENCUT`
         or low cutoff :tag:`ENCUTGW` that you set in the INCAR file. The screened Coulomb
         interaction is evaluated with the dielectric function and will have smaller
-        values than the bare Coulomb potential. If you set :tag:`TWO_CENTER` = `.TRUE.`
+        values than the bare Coulomb potential. If you set :tag:`LTWO_CENTRE` = `.TRUE.`
         in the INCAR file, the Coulomb interactions are evaluated also at neighboring
         cells.
 
@@ -245,12 +247,17 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
             are used. These are the distances to the nearest periodic image, because the
             data repeats in the supercell spanned by the k-point mesh. You can also
-            provide specific radii, then the data will be interpolated to the selected
-            radii.
+            provide specific radii in Å, then the Ohno potential U(r) = U(0) √(δ/(r+δ))
+            is fitted to the data and evaluated at the selected radii. With δ as the
+            only parameter, the fit reproduces the data at r=0 but may deviate from it
+            elsewhere; plot both to judge the quality of the fit.
 
         radius_max
-            Maximum radius for radial-dependent plots. If set, all data for radii
-            greater than this value will be ignored.
+            Maximum radius in Å for radial-dependent plots. If set, all data for radii
+            greater than this value will be ignored. In particular, if you provide
+            specific radii, only the remaining data enters the fit. For frequency plots,
+            the labels show the cells as VASP numbers them from 0 to N - 1, so the last
+            cell is a neighbor of the first one.
 
         config
             Configuration for the analytic continuation of the frequency-dependent data.
@@ -382,7 +389,7 @@ class EffectiveCoulomb(graph.Mixin):
     This class provides post-processing routines to read and visualize first-principles
     results from constrained Random Phase Approximation (cRPA) calculations. After you
     have performed a cRPA calculation using VASP this class can visualize the effective
-    Coulomb interaction *U* along the radial or frequency axis. Youy can use this *U*
+    Coulomb interaction *U* along the radial or frequency axis. You can use this *U* in
     mean-field theories like DFT+*U* and Dynamical Mean Field Theory (DMFT).
 
     The cRPA method is essential for strongly correlated materials, where standard Density
@@ -434,7 +441,7 @@ class EffectiveCoulomb(graph.Mixin):
         interaction, these integrals can be computed with either a high :tag:`ENCUT`
         or low cutoff :tag:`ENCUTGW` that you set in the INCAR file. The screened Coulomb
         interaction is evaluated with the dielectric function and will have smaller
-        values than the bare Coulomb potential. If you set :tag:`TWO_CENTER` = `.TRUE.`
+        values than the bare Coulomb potential. If you set :tag:`LTWO_CENTRE` = `.TRUE.`
         in the INCAR file, the Coulomb interactions are evaluated also at neighboring
         cells.
 
@@ -503,12 +510,17 @@ class EffectiveCoulomb(graph.Mixin):
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
             are used. These are the distances to the nearest periodic image, because the
             data repeats in the supercell spanned by the k-point mesh. You can also
-            provide specific radii, then the data will be interpolated to the selected
-            radii.
+            provide specific radii in Å, then the Ohno potential U(r) = U(0) √(δ/(r+δ))
+            is fitted to the data and evaluated at the selected radii. With δ as the
+            only parameter, the fit reproduces the data at r=0 but may deviate from it
+            elsewhere; plot both to judge the quality of the fit.
 
         radius_max : float | None
-            Maximum radius for radial-dependent plots. If set, all data for radii
-            greater than this value will be ignored.
+            Maximum radius in Å for radial-dependent plots. If set, all data for radii
+            greater than this value will be ignored. In particular, if you provide
+            specific radii, only the remaining data enters the fit. For frequency plots,
+            the labels show the cells as VASP numbers them from 0 to N - 1, so the last
+            cell is a neighbor of the first one.
 
         config : AAAConfig | None
             Configuration for the analytic continuation of the frequency-dependent data.
@@ -577,7 +589,8 @@ class EffectiveCoulomb(graph.Mixin):
     def ohno_potential(radius: ArrayLike, delta: float) -> np.ndarray:
         """Ohno potential for given radius/radii and delta.
 
-        This is used to interpolate the Coulomb potential to other radii.
+        The potential is √(δ/(r+δ)) so that it is 1 at r=0. It is fitted to the Coulomb
+        potential to evaluate it at other radii.
 
         Parameters
         ----------
@@ -724,7 +737,8 @@ def transform_positions_to_radial(positions, radius_max):
     )
     if radius_max is None:
         return radius, slice(None)
-    mask = radius <= radius_max
+    # equivalent cells have the same distance only up to rounding errors
+    mask = radius <= radius_max + _RADIUS_TOLERANCE
     return radius[mask], mask
 
 

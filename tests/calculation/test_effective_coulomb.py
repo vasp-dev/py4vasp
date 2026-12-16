@@ -415,6 +415,16 @@ def test_plot_radial_cutoff_includes_nearest_periodic_images():
     assert len(series.x) == len(series.y) == 13  # the origin and 12 neighbors
 
 
+@pytest.mark.parametrize("mesh", [(5, 5, 5), (7, 7, 7)])
+def test_plot_radial_cutoff_at_shell_includes_whole_shell(mesh):
+    # equivalent cells have the same distance only up to rounding errors
+    lattice_vectors = 1.95 / 2.0 * FCC
+    effective_coulomb, _ = two_center_coulomb(lattice_vectors, mesh)
+    first_shell = np.linalg.norm(lattice_vectors[0])
+    series = effective_coulomb.plot("U", radius_max=first_shell)[0]
+    assert len(series.x) == len(series.y) == 13  # the origin and 12 neighbors
+
+
 def check_radial_plot_raises_error(effective_coulomb):
     with pytest.raises(exception.DataMismatch):
         effective_coulomb.plot(radius=...)
