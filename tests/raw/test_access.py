@@ -7,12 +7,13 @@ from unittest.mock import MagicMock, call, patch
 import h5py
 import numpy as np
 import pytest
-from util import VERSION, write_setup_file
+from util import VERSION, WithLength, write_setup_file
 
 import py4vasp.raw as raw
 from py4vasp import exception
 from py4vasp._raw.definition import DEFAULT_FILE
 from py4vasp._raw.mapping import Mapping
+from py4vasp._raw.schema import Length, Schema
 from py4vasp._util import check
 
 
@@ -261,6 +262,21 @@ def test_access_length(mock_access):
     mock_get.side_effect = (None,)
     with raw.access(quantity) as with_length:
         assert with_length.num_data.is_none()
+
+
+def test_access_length_of_another_axis(tmp_path):
+    schema = Schema(VERSION)
+    schema.add(WithLength, num_data=Length("data", axis=2))
+    schema.add(WithLength, name="missing", num_data=Length("missing", axis=2))
+    with h5py.File(tmp_path / DEFAULT_FILE, "w") as h5f:
+        h5f["data"] = np.zeros((2, 3, 5, 7))
+    with patch("py4vasp._raw.access.schema", schema):
+        with raw.access("with_length", path=tmp_path) as with_length:
+            assert with_length.num_data == 5
+        with raw.access(
+            "with_length", path=tmp_path, selection="missing"
+        ) as with_length:
+            assert with_length.num_data.is_none()
 
 
 def test_access_data_factory(mock_schema, tmp_path):

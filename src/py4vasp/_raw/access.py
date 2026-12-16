@@ -162,13 +162,17 @@ class _State:
         if isinstance(key, Link):
             return self._resolve_link(key)
         if isinstance(key, Length):
-            dataset = h5f.get(key.dataset)
-            return len(dataset) if dataset else raw.VaspData(None)
+            return self._get_length(h5f.get(key.dataset), key.axis)
         if isinstance(key, Fallback):
             return self._parse_first_available(h5f, key.datasets)
         if key.format(0) == key or valid_indices is None:
             return self._parse_dataset(h5f, key)
         return [self._parse_dataset(h5f, key, index) for index in valid_indices]
+
+    def _get_length(self, dataset, axis):
+        if not dataset:
+            return raw.VaspData(None)
+        return len(dataset) if axis == 0 else dataset.shape[axis]
 
     def _parse_first_available(self, h5f, datasets):
         for dataset in datasets:
