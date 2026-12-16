@@ -419,6 +419,66 @@ def test_marker_string_shorthand(parabola):
     assert fig.data[0].marker.symbol == "circle"
 
 
+def test_default_interpolation_is_linear(parabola):
+    pytest.importorskip("plotly")
+    assert parabola.interpolation == "linear"
+    fig = Graph(parabola).to_plotly()
+    assert fig.data[0].line.shape == "linear"
+
+
+def test_spline_interpolation(two_lines):
+    pytest.importorskip("plotly")
+    two_lines.interpolation = "spline"
+    fig = Graph(two_lines).to_plotly()
+    assert [trace.line.shape for trace in fig.data] == ["spline", "spline"]
+
+
+def test_spline_interpolation_area(two_fatbands):
+    pytest.importorskip("plotly")
+    two_fatbands.interpolation = "spline"
+    fig = Graph(two_fatbands).to_plotly()
+    assert [trace.line.shape for trace in fig.data] == ["spline", "spline"]
+
+
+def test_unknown_interpolation_raises(parabola):
+    pytest.importorskip("plotly")
+    parabola.interpolation = "cubic"
+    with pytest.raises(exception.IncorrectUsage, match="'linear', 'spline'"):
+        Graph(parabola).to_plotly()
+
+
+def test_spline_interpolation_area_has_straight_ends(fatband, Assert):
+    # repeating the points where the outline turns around keeps the spline from
+    # bulging past the last data point
+    pytest.importorskip("plotly")
+    fatband.interpolation = "spline"
+    fig = Graph(fatband).to_plotly()
+    x, y, weight = fatband.x, fatband.y, fatband.weight
+    lower = np.append(y - weight, (y - weight)[-1])
+    upper = np.append(y + weight, (y + weight)[-1])
+    x = np.append(x, x[-1])
+    Assert.allclose(fig.data[0].x, np.concatenate((x, x[::-1])))
+    Assert.allclose(fig.data[0].y, np.concatenate((lower, upper[::-1])))
+
+
+@pytest.mark.parametrize("weighted", (False, True))
+@pytest.mark.parametrize("weight_mode", ("size", "color"))
+def test_spline_interpolation_of_markers_raises(sine, weighted, weight_mode):
+    pytest.importorskip("plotly")
+    weight = sine.y if weighted else None
+    series = dataclasses.replace(sine, weight=weight, weight_mode=weight_mode)
+    series.interpolation = "spline"
+    with pytest.raises(exception.IncorrectUsage, match="marker"):
+        Graph(series).to_plotly()
+
+
+def test_spline_does_not_change_exported_data(parabola, Assert):
+    pytest.importorskip("pandas")
+    expected = Graph(parabola).to_frame()
+    parabola.interpolation = "spline"
+    Assert.allclose(Graph(parabola).to_frame(), expected)
+
+
 def test_hide_legend_entry(parabola, sine):
     pytest.importorskip("plotly")
     hidden = dataclasses.replace(sine, show_legend=False)

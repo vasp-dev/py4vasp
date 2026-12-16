@@ -24,6 +24,9 @@ _SYMBOL_ALIASES = {
     "+": "cross",
 }
 
+# Map py4vasp's interpolation names onto plotly line shapes for the same reason.
+_LINE_SHAPES = {"linear": "linear", "spline": "spline"}
+
 
 @dataclass
 class Marker:
@@ -78,6 +81,11 @@ class Series(trace.Trace):
     >>> series = Series(x=[0, 1, 2], y=y_multi, label="Multi-line")
     >>> py4vasp.graph.Graph(series).show()
 
+    Draw a smooth curve through the data points instead of straight segments:
+    >>> series = Series(x=[0, 1, 2, 3], y=[0, 1, 0, 1], label="Smooth")
+    >>> series.interpolation = "spline"
+    >>> py4vasp.graph.Graph(series).show()
+
     Create area plot with uncertainty:
     >>> series = Series(x=[1, 2, 3], y=[10, 20, 15], weight=[2, 3, 2.5],
     ...     color="rgba(255,0,0,0.3)")
@@ -117,6 +125,15 @@ class Series(trace.Trace):
     show_legend: bool = True
     """If False, this series is not given its own entry in the legend. Useful to let
     several series share a single legend entry."""
+    interpolation: str = "linear"
+    """How the line is drawn between consecutive data points:
+    - 'linear': straight segments, i.e., exactly the data (default)
+    - 'spline': a smooth curve through all data points
+
+    This only changes how the series looks. Exported data (to_frame, to_csv) is the
+    original data either way. A series with a marker has no line, so it requires
+    'linear'. Note that a spline may overshoot near sharp features,
+    e.g., a density of states can dip slightly below zero at a band edge."""
     _frozen = False
 
     def __post_init__(self):
@@ -200,6 +217,7 @@ class Series(trace.Trace):
             first_trace = False
 
     def _make_trace(self, index, y, first_trace):
+        self._raise_error_if_markers_are_interpolated()
         weight = self._get_weight(index)
         if self._is_line():
             specific_options = self._options_line(y)
@@ -210,6 +228,12 @@ class Series(trace.Trace):
         else:
             specific_options = self._options_colored_points(y, weight)
         return go.Scatter(**self._common_options(first_trace), **specific_options)
+
+    def _raise_error_if_markers_are_interpolated(self):
+        if self.marker is None or self._line_shape() == "linear":
+            return
+        message = f"A series with a marker draws no line, so the interpolation '{self.interpolation}' cannot be applied. Please remove the marker or set the interpolation to 'linear'."
+        raise exception.IncorrectUsage(message)
 
     def _get_weight(self, index):
         if self.weight is None:
@@ -236,20 +260,34 @@ class Series(trace.Trace):
         return {
             "x": self.x,
             "y": y,
-            "line": {"color": self.color},
+            "line": {"color": self.color, "shape": self._line_shape()},
         }
 
     def _options_area(self, y, weight):
+        x = self.x
         upper = y + weight
         lower = y - weight
+        line_shape = self._line_shape()
+        if line_shape == "spline":
+            # The band is a single outline, so the spline would also round the edge at
+            # the last data point. Repeating the points there keeps that edge straight.
+            x, lower, upper = (np.append(edge, edge[-1:]) for edge in (x, lower, upper))
         return {
-            "x": np.concatenate((self.x, self.x[::-1])),
+            "x": np.concatenate((x, x[::-1])),
             "y": np.concatenate((lower, upper[::-1])),
             "mode": "none",
+            "line": {"shape": line_shape},
             "fill": "toself",
             "fillcolor": self.color,
             "opacity": 0.5,
         }
+
+    def _line_shape(self):
+        if self.interpolation not in _LINE_SHAPES:
+            allowed = ", ".join(f"'{name}'" for name in _LINE_SHAPES)
+            message = f"The interpolation '{self.interpolation}' is not supported. Please use one of {allowed}."
+            raise exception.IncorrectUsage(message)
+        return _LINE_SHAPES[self.interpolation]
 
     def _options_scaled_points(self, y, weight):
         symbol, size = self._marker_symbol_and_size()
