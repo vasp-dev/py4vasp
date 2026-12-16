@@ -39,4 +39,5 @@ def mislabeled_orbitals():
         stoichiometry=_demo.stoichiometry.Sr2TiO4(),
         orbital_types=_demo.wrap_orbital_types(True, L_RESOLVED_ORBITALS),
         number_spin_projections=_demo.NONPOLARIZED,
+        number_orbital_channels=NUMBER_LM_CHANNELS,
     )

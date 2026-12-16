@@ -3,12 +3,14 @@
 
 import types
 
+import h5py
 import numpy as np
 import pytest
 
-from py4vasp import exception, raw
+from py4vasp import Calculation, exception, raw
 from py4vasp._calculation.projector import SPIN_PROJECTION, Projector, ProjectorHandler
 from py4vasp._raw.models import ProjectorModel
+from py4vasp._raw.write import write
 
 
 @pytest.fixture
@@ -411,3 +413,37 @@ def test_project_with_enough_labels(Fe3O4, number_channels, Assert):
     projections = np.random.random((2, 7, number_channels, 25))
     actual = Fe3O4.project("Fe(d)", projections)
     Assert.allclose(actual["Fe_d_up"], projections[0, :3, 2].sum(axis=0))
+
+
+def test_mislabeled_orbitals_are_not_offered(mislabeled_orbitals, Sr2TiO4):
+    actual = mislabeled_orbitals.read()
+    assert "orbital" not in actual
+    assert actual["atom"] == Sr2TiO4.read()["atom"]
+    assert actual["spin"] == Sr2TiO4.read()["spin"]
+    assert mislabeled_orbitals.selections().keys() == {"atom", "spin"}
+
+
+def test_print_mislabeled_orbitals(mislabeled_orbitals, format_):
+    actual, _ = format_(mislabeled_orbitals)
+    reference = """\
+projectors:
+    atoms: Sr, Ti, O
+    orbitals: not available, 4 labels for 9 projections"""
+    assert actual == {"text/plain": reference}
+
+
+def test_mislabeled_orbitals_to_database(raw_data):
+    raw_projector = raw_data.projector("mislabeled_orbitals")
+    actual = ProjectorHandler.from_data(raw_projector).to_database()
+    assert actual == ProjectorModel(orbital_types=None)
+
+
+def test_mislabeled_orbitals_from_file(raw_data, tmp_path):
+    """The labels and the projections both have to be read from the VASP output."""
+    raw_projector = raw_data.projector("mislabeled_orbitals")
+    raw_projector.number_orbital_channels = raw.VaspData(None)
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        write(h5f, raw_projector)
+        h5f["results/projectors/par"] = np.zeros((1, 7, 9, 3, 2))
+    calculation = Calculation.from_path(tmp_path)
+    assert "orbital" not in calculation.projector.selections()

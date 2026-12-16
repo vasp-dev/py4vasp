@@ -782,6 +782,9 @@ class Projector:
     "This is 1 for nonpolarized calculations, 2 for spin polarized ones, and 4 for noncollinear calculations."
     orbital_types: VaspData
     "Character indicating the orbital angular momentum."
+    number_orbital_channels: int = NONE()
+    """Number of orbitals for which VASP stored projections. It may be smaller than the
+    number of orbital_types. If it is larger, some projections have no label."""
 
 
 @dataclasses.dataclass
