@@ -296,6 +296,31 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             series, xlabel=plotter.xlabel, ylabel="Coulomb potential (eV)"
         )
 
+    def fit_ohno(
+        self,
+        selection: str = "U",
+        radius_max: float | None = None,
+        image_correction: str = "none",
+    ) -> dict[str, dict[str, float | None]]:
+        tree = select.Tree.from_selection(selection)
+        positions = self._read_positions()
+        plotter = _RadialPlotter(positions, ..., radius_max)
+        fitter = _OhnoFitter(
+            positions, radius_max, image_correction, self._dielectric_constants()
+        )
+        potentials = self._get_effective_potentials(tree, plotter)
+        return {
+            potential.label: asdict(fitter.fit(potential)) for potential in potentials
+        }
+
+    def _dielectric_constants(self):
+        "Diagonal of the static dielectric tensor; VASP ignores the other elements."
+        if check.is_none(self._raw_coulomb.dielectric_function):
+            return None
+        static = real_part = 0
+        dielectric_function = self._raw_coulomb.dielectric_function
+        return np.diag(dielectric_function[:, :, static, real_part])
+
     def _make_plotter(self, omega, radius, radius_max, config):
         radius_set = radius is not None or radius_max is not None
         if omega is not None and radius_set:
@@ -561,6 +586,23 @@ class EffectiveCoulomb(graph.Mixin):
             config=config,
         )
 
+    def fit_ohno(
+        self,
+        selection: str = "U",
+        radius_max: float | None = None,
+        image_correction: str = "none",
+    ) -> dict[str, dict[str, float | None]]:
+        """Fit the Ohno potential to the effective Coulomb interaction."""
+        return merge_default(
+            self._source,
+            self._quantity_name,
+            selection,
+            self._handler_factory,
+            EffectiveCoulombHandler.fit_ohno,
+            radius_max=radius_max,
+            image_correction=image_correction,
+        )
+
     def selections(self) -> dict[str, list[str]]:
         """Return a dictionary describing what kind of data are available.
 
@@ -649,6 +691,72 @@ class _CoulombPotential:
     selector_label: str
     strength: ArrayLike
 
+    @property
+    def label(self):
+        return f"{self.component} {self.selector_label}"
+
+    @property
+    def is_bare(self):
+        return self.component == "bare"
+
+    @property
+    def static_strength(self):
+        # if multiple frequencies are present, take only omega = 0
+        return self.strength if self.strength.ndim == 1 else self.strength[0]
+
+
+@dataclass
+class _OhnoFit:
+    U0: float
+    delta: float
+    epsilon: float | None
+    epsilon_fit: float
+    rms: float
+
+
+class _OhnoFitter:
+    """Fits the Ohno potential to the Coulomb interaction at the cells within a cutoff.
+
+    The correction for the periodic images determines where the dielectric constants
+    come from that screen the potential of these images."""
+
+    def __init__(self, positions, radius_max, image_correction, dielectric_constants):
+        self._radius, self._mask = transform_positions_to_radial(positions, radius_max)
+        self._positions = positions
+        self._image_correction = image_correction
+        self._dielectric_constants = dielectric_constants
+
+    def fit(self, potential):
+        U0 = potential.static_strength[0]
+        if self._image_correction == "none":
+            epsilon = None
+            images = np.zeros_like(self._radius)
+        else:
+            constants = np.ones(3) if potential.is_bare else self._dielectric_constants
+            # VASP takes the average of the inverse dielectric tensor
+            epsilon = float(1 / np.mean(1 / constants))
+            images = self._image_potential(constants)
+        strength = potential.static_strength - images
+        model = EffectiveCoulomb.ohno_potential
+        (delta,) = numeric.fit_function(model, self._radius, strength / U0)
+        delta = np.abs(delta)
+        residual = U0 * model(self._radius, delta) - strength
+        return _OhnoFit(
+            U0=float(U0),
+            delta=float(delta),
+            epsilon=epsilon,
+            epsilon_fit=float(convert.COULOMB_CONSTANT / (U0 * delta)),
+            rms=float(np.sqrt(np.mean(residual**2))),
+        )
+
+    def _image_potential(self, dielectric_constants=None):
+        image_potential = image_potential_at_cells(
+            self._positions["positions"],
+            self._positions["lattice_vectors"],
+            dielectric_constants,
+        )
+        return image_potential[self._mask]
+
 
 class _OmegaPlotter:
     def __init__(self, omega_in, omega_out, config, positions=None, radius_max=None):
@@ -698,7 +806,7 @@ class _OmegaPlotter:
             position_index = np.squeeze(np.where(lookup))
             suffix = f" @ {position}"
         omega = self.omega_out.real if self.interpolate else self.omega_out.imag
-        label = f"{potential.component} {potential.selector_label}{suffix}"
+        label = f"{potential.label}{suffix}"
         if potential.strength.ndim == 1:
             strength = potential.strength
         else:
@@ -739,13 +847,12 @@ class _RadialPlotter:
         return [self._make_one_series(potential) for potential in potentials]
 
     def _make_one_series(self, potential):
-        label = f"{potential.component} {potential.selector_label}"
-        if potential.strength.ndim == 1:
-            strength = potential.strength
-        else:
-            # use only omega = 0
-            strength = potential.strength[0]
-        return graph.Series(self.radius_out, strength, label=label, marker=self.marker)
+        return graph.Series(
+            self.radius_out,
+            potential.static_strength,
+            label=potential.label,
+            marker=self.marker,
+        )
 
 
 def transform_positions_to_radial(positions, radius_max):

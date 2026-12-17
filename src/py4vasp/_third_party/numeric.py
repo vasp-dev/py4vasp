@@ -57,8 +57,20 @@ def interpolate_with_function(function, x_in, y_in, x_out):
 
 
 def _interpolate_with_function_single(function, x_in, y_in, x_out):
-    parameters, _ = optimize.curve_fit(function, x_in, y_in)
-    return function(x_out, *parameters)
+    return function(x_out, *fit_function(function, x_in, y_in))
+
+
+def fit_function(function, x, y):
+    "Parameters for which function(x, *parameters) is closest to y."
+    try:
+        parameters, _ = optimize.curve_fit(function, x, y)
+    except RuntimeError as error:
+        message = (
+            "The fit did not converge, because the data does not have the form of \
+the fitted function."
+        )
+        raise exception.DataMismatch(message) from error
+    return parameters
 
 
 # A line shape can be written down with more than one width parameter and the literature

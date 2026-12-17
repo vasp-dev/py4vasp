@@ -57,6 +57,26 @@ def test_pass_parameters_to_analytic_continuation(Assert):
         Assert.allclose(f_out, f_expected)
 
 
+def test_fit_function(Assert):
+    pytest.importorskip("scipy")
+    x = np.array([0.1, 0.5, 1.0, 2.0])
+    y = gaussian(x, amplitude=3.0, stddev=0.5)
+    amplitude, stddev = numeric.fit_function(
+        lambda x, amplitude, stddev: gaussian(x, amplitude=amplitude, stddev=stddev),
+        x,
+        y,
+    )
+    Assert.allclose([amplitude, np.abs(stddev)], [3.0, 0.5], tolerance=1e6)
+
+
+def test_fit_function_raises_error_if_it_does_not_converge():
+    optimize = pytest.importorskip("scipy.optimize")
+    error = RuntimeError("Optimal parameters not found")
+    with patch.object(optimize, "curve_fit", side_effect=error):
+        with pytest.raises(exception.DataMismatch):
+            numeric.fit_function(gaussian, np.arange(4), np.arange(4))
+
+
 def test_interpolate_with_function(Assert):
     pytest.importorskip("scipy")
     x_in = np.array([0.1, 0.5, 1.0, 2.0])
