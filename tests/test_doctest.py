@@ -132,6 +132,10 @@ def _requires_full_install(example):
     return example.name in _FULL_INSTALL_EXAMPLES
 
 
+def _with_examples(doctests):
+    return [doctest_ for doctest_ in doctests if doctest_.examples]
+
+
 def get_calculation_examples():
     return [e for e in _all_calculation_examples() if not _requires_full_install(e)]
 
@@ -225,6 +229,15 @@ def test_broadening(example: doctest.DocTest):
     assert result.attempted > 0
 
 
+@pytest.mark.parametrize(
+    "example",
+    _with_examples(find_examples(py4vasp.Batch)),
+    ids=lambda example: example.name,
+)
+def test_batch(example: doctest.DocTest, tmp_path: pathlib.Path, monkeypatch):
+    _run_example(example, tmp_path, monkeypatch)
+
+
 def get_graph_examples():
     return (
         find_examples(py4vasp.plot)
@@ -233,10 +246,6 @@ def get_graph_examples():
         + find_examples(py4vasp.graph.Series)
         + _with_examples(find_examples(py4vasp._third_party.graph.mixin.Mixin))
     )
-
-
-def _with_examples(doctests):
-    return [doctest_ for doctest_ in doctests if doctest_.examples]
 
 
 @pytest.mark.parametrize(

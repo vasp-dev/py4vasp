@@ -244,6 +244,13 @@ instance
 >>> from py4vasp import Calculation
 >>> calc = Calculation.from_path("/path/to/your/VASP/calculation")
 
+If you have many calculations, e.g. to converge the energy cutoff, you can collect their
+output in a single HDF5 file and access each of them with :class:`py4vasp.Batch`
+
+>>> from py4vasp import Batch
+>>> batch = Batch.from_file("/path/to/your/collected/calculations.h5")
+>>> calc = batch["name_of_calculation"]
+
 The attributes of the calculation correspond to different physical quantities that
 you could have calculated with VASP. If you have an interactive session you can type
 ``calc.`` and then hit :kbd:`Tab` to get a list of all possible quantities. However
@@ -302,6 +309,7 @@ interface itself, a GitHub issue works too.
 
    calculation
    Calculation
+   Batch
    plot
    broadening
    exception

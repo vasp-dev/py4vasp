@@ -156,6 +156,7 @@ class BandHandler:
         options = {"lattice": plot_plane}
         if supercell is not None:
             options["supercell"] = np.ones(2, dtype=np.int_) * supercell
+        self._projector().raise_error_if_orbitals_mislabeled(selection)
         selector = self._make_selector(self._raw_band.projections)
         tree = select.Tree.from_selection(selection)
         quiver_plots = [
@@ -288,7 +289,7 @@ class BandHandler:
         maps = self._projector().to_dict()
         maps = {
             1: maps["atom"],
-            2: maps["orbital"],
+            2: maps.get("orbital", {}),
             0: self._spin_map(maps["spin"]),
             4: self._band_map(projections.shape[-1]),
         }

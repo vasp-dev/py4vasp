@@ -23,6 +23,7 @@ from py4vasp._raw.definition import DEFAULT_FILE, DEFAULT_WAVEFILE
 from py4vasp._raw.definition import schema as _schema
 from py4vasp._raw.definition import selections as schema_selections
 from py4vasp._raw.definition import unique_selections as schema_unique_selections
+from py4vasp._raw.read import contains_only_batch
 from py4vasp._raw.schema import DEFAULT_SELECTION, Fallback, Link
 from py4vasp._third_party.graph import Graph
 from py4vasp._util import archive, check, form, select
@@ -198,11 +199,15 @@ class FileSource:
         Directory of the VASP calculation.
     file : str or pathlib.Path or None
         Specific HDF5 file to read from. If None, the schema default is used.
+    group : str or None
+        Group of the HDF5 file in which the calculation is stored. If None, the
+        calculation is in the root of the file, where VASP writes it.
     """
 
-    def __init__(self, path, file=None):
+    def __init__(self, path, file=None, group=None):
         self._path = pathlib.Path(path).expanduser().resolve()
         self._file = file
+        self._group = group
 
     @property
     def path(self):
@@ -211,10 +216,45 @@ class FileSource:
 
     @contextlib.contextmanager
     def access(self, quantity, selection=None):
-        with _raw_module.access(
-            quantity, selection=selection, path=self._path, file=self._file
-        ) as raw:
-            yield raw
+        arguments = {"selection": selection, "path": self._path, "file": self._file}
+        if self._group is not None:
+            arguments["group"] = self._group
+        try:
+            with _raw_module.access(quantity, **arguments) as raw:
+                yield raw
+        except exception._DatasetNotFound:
+            raise  # _dispatch replaces this error by a more specific one
+        except (exception.NoData, exception.OutdatedVaspVersion) as error:
+            explanation = self.explain_location(quantity, selection)
+            if explanation and explanation not in str(error):
+                error.args = (f"{error}{explanation}", *error.args[1:])
+            raise
+
+    def explain_location(self, quantity, selection=None):
+        """Explain where data was expected, if that helps to understand why it is missing.
+
+        The result is empty or starts with a space to append it to an error message."""
+        if self._group is not None:
+            message = (
+                f" This refers to the calculation '{self._group}' in {self._file}."
+            )
+            if _is_in_wavefile(quantity, selection):
+                message += (
+                    f" py4vasp looks for the data of {DEFAULT_WAVEFILE} in the same group, "
+                    f"so please check that it was added there and not only {DEFAULT_FILE}."
+                )
+            return message
+        if self._file is not None and contains_only_batch(self._path / self._file):
+            return (
+                f" The file {self._file} contains many calculations, please use "
+                "Batch.from_file to access them."
+            )
+        return ""
+
+
+def _is_in_wavefile(quantity, selection):
+    source = _schema.sources.get(quantity, {}).get(selection or DEFAULT_SELECTION)
+    return source is not None and source.file == DEFAULT_WAVEFILE
 
 
 def _temporary_directory():
@@ -474,6 +514,8 @@ def _dispatch(
             message = _explain_missing_data(source, quantity_name, selection_name)
             if message is None:
                 raise
+            if isinstance(source, FileSource):
+                message += source.explain_location(quantity_name, selection_name)
             raise exception.NoData(message) from None
     return results
 

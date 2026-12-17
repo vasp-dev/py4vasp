@@ -3,6 +3,7 @@
 import dataclasses
 import json
 
+import h5py
 import hypothesis
 import numpy as np
 import pytest
@@ -193,6 +194,8 @@ class RawDataFactory:
             return _demo.band.noncollinear_bands(options)
         elif band == "spin_texture":
             return _demo.band.spin_texture(options)
+        elif band == "mislabeled_orbitals":
+            return _demo.band.mislabeled_orbitals()
         else:
             raise exception.NotImplemented()
 
@@ -281,6 +284,8 @@ class RawDataFactory:
             return _demo.dos.Fe3O4(projectors)
         elif structure == "Ba2PbO4":
             return _demo.dos.Ba2PbO4(projectors)
+        elif structure == "mislabeled_orbitals":
+            return _demo.dos.mislabeled_orbitals()
         else:
             raise exception.NotImplemented()
 
@@ -449,6 +454,8 @@ class RawDataFactory:
             return _demo.projector.Ba2PbO4(use_orbitals=True)
         elif selection == "without_orbitals":
             return _demo.projector.Sr2TiO4(use_orbitals=False)
+        elif selection == "mislabeled_orbitals":
+            return _demo.projector.mislabeled_orbitals()
         else:
             raise exception.NotImplemented()
 
@@ -528,3 +535,23 @@ class RawDataFactory:
 @pytest.fixture(scope="session")
 def raw_data():
     return RawDataFactory
+
+
+@pytest.fixture
+def batch_file(tmp_path):
+    """A file storing three calculations in groups and the directories containing the
+    same calculations written by themselves."""
+    from py4vasp import demo
+
+    selections = {"run_1": None, "magnets/Fe3O4": "collinear", "run 2, T=300K": "metal"}
+    filename = tmp_path / "batch.h5"
+    references = {}
+    with h5py.File(filename, "w") as h5f:
+        for number, (name, selection) in enumerate(selections.items()):
+            calculation = demo.calculation(tmp_path / f"reference_{number}", selection)
+            references[name] = calculation.path()
+            group = h5f.create_group(name)
+            # the data of the wave file is stored in the same group as everything else
+            generator = demo._find_generator(selection)
+            demo._write_calculation_data(generator, group, waveh5f=group)
+    return filename, references

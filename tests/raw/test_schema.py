@@ -109,6 +109,11 @@ def test_length():
     assert remove_version(schema.sources) == reference
 
 
+def test_length_names_the_axis_unless_it_is_the_first():
+    assert str(Length("dataset")) == "length(dataset)"
+    assert str(Length("dataset", axis=2)) == "length(dataset, axis=2)"
+
+
 def test_selections_are_plain_strings():
     # numpy strings would print as np.str_('first') in the list of selections
     schema = Schema(VERSION)

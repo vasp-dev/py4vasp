@@ -5,9 +5,8 @@ import dataclasses
 import functools
 import pathlib
 
-import h5py
-
 from py4vasp import exception, raw
+from py4vasp._raw import read
 from py4vasp._raw.definition import DEFAULT_FILE, DEFAULT_SOURCE, schema
 from py4vasp._raw.mapping import Mapping
 from py4vasp._raw.schema import Fallback, Length, Link, error_message
@@ -15,7 +14,7 @@ from py4vasp._util import check, convert
 
 
 @contextlib.contextmanager
-def _access(quantity, *, selection=None, path=None, file=None):
+def _access(quantity, *, selection=None, path=None, file=None, group=None):
     """Create access to a particular quantity from the VASP output.
 
     Parameters
@@ -30,6 +29,10 @@ def _access(quantity, *, selection=None, path=None, file=None):
     file : str, optional
         Keyword-only argument to set the file from which VASP output is read. Defaults
         are set in the schema.
+    group : str, optional
+        Keyword-only argument to set the HDF5 group in which the output of VASP is
+        stored if the file contains more than one calculation. Defaults to the root of
+        the file.
 
     Returns
     -------
@@ -38,7 +41,7 @@ def _access(quantity, *, selection=None, path=None, file=None):
         that the access terminates at the end of the context to ensure all VASP files
         are properly closed.
     """
-    state = _State(path, file)
+    state = _State(path, file, group)
     with state.exit_stack:
         yield state.access(quantity, selection)
 
@@ -56,11 +59,12 @@ def access(*args, **kwargs):
 
 
 class _State:
-    def __init__(self, path, file):
+    def __init__(self, path, file, group):
         self.exit_stack = contextlib.ExitStack()
         self._files = {}
         self._path = path or pathlib.Path(".")
         self._file = file
+        self._group = group
 
     def access(self, quantity, source):
         source = self._get_source(quantity, source)
@@ -69,13 +73,25 @@ class _State:
         if source.data is not None:
             return self._access_data_from_hdf5(quantity, source, path)
         try:
-            return source.data_factory(path)
+            return self._run_data_factory(source, path)
         except FileNotFoundError:
             message = f"{path} could not be opened. Please make sure the file exists."
             raise exception.FileAccessError(message) from None
         except UnicodeDecodeError:
             message = f"{path} is not a text file and cannot be read as {source.file}."
             raise exception.FileAccessError(message) from None
+
+    def _run_data_factory(self, source, path):
+        if self._group is None:
+            return source.data_factory(path)
+        if source.file is not None:  # the factory reads a file other than vaspout.h5
+            message = (
+                f"The data of {source.file} is not available, because the calculation "
+                f"is stored in the group '{self._group}' of {path} and that does not "
+                f"include the file {source.file}."
+            )
+            raise exception.FileAccessError(message)
+        return source.data_factory(path, group=self._group)
 
     def _get_source(self, quantity, source):
         source = source or DEFAULT_SOURCE
@@ -95,25 +111,9 @@ class _State:
         if filename in self._files:
             return self._files[filename]
         else:
-            file = self._create_and_enter_context(filename)
-            self._files[filename] = file
-            return file
-
-    def _create_and_enter_context(self, filename):
-        try:
-            h5f = h5py.File(filename, "r")
-        except FileNotFoundError as error:
-            message = (
-                f"{filename} could not be opened. Please make sure the file exists."
-            )
-            raise exception.FileAccessError(message) from None
-        except OSError as error:
-            message = (
-                f"Error when reading from {filename}. Please check whether the file "
-                "format is correct and you have the permissions to read it."
-            )
-            raise exception.FileAccessError(message)
-        return self.exit_stack.enter_context(h5f)
+            context = read.open_calculation(filename, self._group)
+            self._files[filename] = self.exit_stack.enter_context(context)
+            return self._files[filename]
 
     def _check_version(self, h5f, required, quantity):
         if not required:
@@ -127,7 +127,7 @@ class _State:
         except KeyError:
             # A file without version datasets cannot satisfy a version requirement;
             # treat it as an outdated version so optional links degrade to no data.
-            message = f"The {quantity} is not available because {h5f.filename} does not specify a VASP version. It requires at least {required}."
+            message = f"The {quantity} is not available because {h5f.file.filename} does not specify a VASP version. It requires at least {required}."
             raise exception.OutdatedVaspVersion(message) from None
         if version < required:
             message = f"The {quantity} is not available in VASP {version}. It requires at least {required}."
@@ -162,13 +162,17 @@ class _State:
         if isinstance(key, Link):
             return self._resolve_link(key)
         if isinstance(key, Length):
-            dataset = h5f.get(key.dataset)
-            return len(dataset) if dataset else raw.VaspData(None)
+            return self._get_length(h5f.get(key.dataset), key.axis)
         if isinstance(key, Fallback):
             return self._parse_first_available(h5f, key.datasets)
         if key.format(0) == key or valid_indices is None:
             return self._parse_dataset(h5f, key)
         return [self._parse_dataset(h5f, key, index) for index in valid_indices]
+
+    def _get_length(self, dataset, axis):
+        if not dataset:
+            return raw.VaspData(None)
+        return len(dataset) if axis == 0 else dataset.shape[axis]
 
     def _parse_first_available(self, h5f, datasets):
         for dataset in datasets:

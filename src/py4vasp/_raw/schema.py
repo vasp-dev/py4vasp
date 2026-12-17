@@ -192,8 +192,14 @@ class Link:
 
 @dataclasses.dataclass
 class Length:
+    """The number of elements of a dataset along one of its axes."""
+
     dataset: str
-    __str__ = lambda self: f"length({self.dataset})"
+    axis: int = 0
+
+    def __str__(self):
+        axis = f", axis={self.axis}" if self.axis else ""
+        return f"length({self.dataset}{axis})"
 
 
 @dataclasses.dataclass(init=False)

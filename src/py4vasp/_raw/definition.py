@@ -154,9 +154,9 @@ schema.add(
     required=raw.Version(6, 5),
     structure=Link("structure", "final"),
     system="results/positions/system",
-    selective_dynamics="/results/positions/selective_dynamics_ions",
-    lattice_velocities="/results/positions/lattice_velocities",
-    ion_velocities="/results/positions/ion_velocities",
+    selective_dynamics="results/positions/selective_dynamics_ions",
+    lattice_velocities="results/positions/lattice_velocities",
+    ion_velocities="results/positions/ion_velocities",
     _predictor_corrector="NotImplemented",
 )
 schema.add(raw.CONTCAR, name="CONTCAR", file="CONTCAR", data_factory=read.CONTCAR)
@@ -169,9 +169,9 @@ schema.add(
     raw.CurrentDensity,
     name="nmr",
     required=raw.Version(6, 5, 1),
-    valid_indices="/results/nmrcur_meta/perturbations",
+    valid_indices="results/nmrcur_meta/perturbations",
     structure=Link("structure", DEFAULT_SOURCE),
-    current_density="/results/nmrcur{}/values",
+    current_density="results/nmrcur{}/values",
 )
 #
 schema.add(
@@ -417,10 +417,10 @@ schema.add(
     required=raw.Version(6, 5),
     label="intermediate/ion_dynamics/oszicar_label",
     convergence_data="intermediate/ion_dynamics/oszicar",
-    status="/intermediate/ion_dynamics/electronic_minimization_status",
+    status="intermediate/ion_dynamics/electronic_minimization_status",
 )
 #
-group = "/results/electron_phonon/electrons"
+group = "results/electron_phonon/electrons"
 schema.add(
     raw.ElectronPhononBandgap,
     required=raw.Version(6, 5, 2),
@@ -533,7 +533,7 @@ schema.add(
     required=raw.Version(6, 3),
     structure=Link("structure", DEFAULT_SOURCE),
     force_constants="results/linear_response/force_constants",
-    selective_dynamics="/results/positions/selective_dynamics_ions",
+    selective_dynamics="results/positions/selective_dynamics_ions",
 )
 #
 schema.add(
@@ -739,6 +739,8 @@ schema.add(
     stoichiometry=Link("stoichiometry", DEFAULT_SOURCE),
     orbital_types="results/projectors/lchar",
     number_spin_projections=Length("results/projectors/par"),
+    number_orbital_channels=Length("results/projectors/par", axis=2),
+    vasp_version=Link("version", DEFAULT_SOURCE),
 )
 schema.add(
     raw.Projector,
@@ -746,6 +748,8 @@ schema.add(
     stoichiometry=Link("stoichiometry", DEFAULT_SOURCE),
     orbital_types="results/projectors_kpoints_opt/lchar",
     number_spin_projections=Length("results/projectors_kpoints_opt/par"),
+    number_orbital_channels=Length("results/projectors_kpoints_opt/par", axis=2),
+    vasp_version=Link("version", DEFAULT_SOURCE),
 )
 schema.add(
     raw.Projector,
@@ -753,6 +757,8 @@ schema.add(
     stoichiometry=Link("stoichiometry", DEFAULT_SOURCE),
     orbital_types="results/projectors_kpoints_wan/lchar",
     number_spin_projections=Length("results/projectors_kpoints_wan/par"),
+    number_orbital_channels=Length("results/projectors_kpoints_wan/par", axis=2),
+    vasp_version=Link("version", DEFAULT_SOURCE),
 )
 #
 # VASP writes this group when the Raman tensor is computed by finite differences of the
