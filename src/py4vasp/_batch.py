@@ -294,7 +294,10 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             )
             raise exception.IncorrectUsage(message)
         with read.open_file(self._file) as h5f:
-            self._raise_error_if_not_calculation(h5f, selection)
+            # the lookup avoids the search through the whole file
+            found = read.contains_calculation(h5f, selection)
+        if not found:
+            self._raise_error_calculation_not_found(selection)
         source = FileSource(self._file.parent, file=self._file.name, group=selection)
         return Calculation._from_source(source, file=self._file.name)
 
@@ -310,27 +313,20 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         # without this, Python would use the length, which needs to open the file
         return True
 
-    def _raise_error_if_not_calculation(self, h5f, selection):
-        # looking up the name directly avoids the search through the whole file
-        is_root = selection.strip("/") == ""
-        if not is_root and read.is_calculation(h5f.get(selection)):
-            return
-        available = read.find_calculations(h5f)
-        if selection in available:  # but cannot be opened
-            read.select_group(h5f, selection)
-        raise exception.IncorrectUsage(self._unknown_name_message(selection, available))
-
-    def _unknown_name_message(self, selection, available):
-        if not available:
-            return f"The file {self._file} does not contain any calculations."
+    def _raise_error_calculation_not_found(self, selection):
+        available = self.selections()
+        if selection in available:  # it is a link, opening it explains the problem
+            with read.open_calculation(self._file, selection):
+                pass
         names = [f'"{name}"' for name in available[:MAX_NAMES_IN_ERROR]]
         if len(available) > len(names):
             names.append(f"... ({len(available)} in total)")
-        return (
+        message = (
             f'The file {self._file} does not contain the calculation "{selection}". '
             f"{suggest.did_you_mean(selection, available)}Available calculations are: "
             f"{', '.join(names)}."
         )
+        raise exception.IncorrectUsage(message)
 
     def _no_calculation_message(self, h5f):
         message = f"The file {self._file} does not contain any group with the output of a VASP calculation."

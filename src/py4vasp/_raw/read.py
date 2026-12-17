@@ -1,6 +1,8 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import contextlib
 import re
+import warnings
 
 import h5py
 import numpy as np
@@ -25,29 +27,53 @@ def open_file(filename):
         raise exception.FileAccessError(message)
 
 
-def select_group(h5f, name):
-    """Return the group of the file that contains the output of VASP. Without a name
-    this is the file itself, because VASP writes to the root of the file."""
-    if name is None:
-        return h5f
-    group = h5f.get(name)  # None if the group is a link to a file that does not exist
-    if not isinstance(group, h5py.Group):
+@contextlib.contextmanager
+def open_calculation(filename, group=None):
+    """Open the file and provide the part of it that contains the output of VASP. This is
+    the file itself, where VASP writes it, unless the name of a group is given."""
+    with open_file(filename) as h5f:
+        if group is None:
+            yield h5f
+            return
+        selected = _select_group(h5f, group)
+        # the group may link to another file, which is not closed along with the first
+        with selected.file:
+            yield selected
+
+
+def _select_group(h5f, name):
+    group = _get_item(h5f, name)
+    if isinstance(group, h5py.Group):
+        return group
+    link = None if group is not None else h5f.get(name, getlink=True)
+    target = getattr(link, "filename", None) or getattr(link, "path", None)
+    if target is None:
+        message = f"The file {h5f.filename} does not contain a group '{name}'."
+    else:
         message = (
-            f"The file {h5f.filename} does not contain a group '{name}'. Please check "
-            "the spelling and, if the group is a link to another file, that this file "
-            "exists."
+            f"The group '{name}' of the file {h5f.filename} is a link to {target}, which "
+            "could not be opened. Please make sure that it exists, is complete, and that "
+            "you have the permissions to read it."
         )
-        raise exception.FileAccessError(message)
-    return group
+    raise exception.FileAccessError(message)
+
+
+def _get_item(group, name):
+    "Return None if the item does not exist or is a link that cannot be followed."
+    try:
+        return group.get(name)
+    except (RuntimeError, OSError, ValueError):
+        # a link to itself is a RuntimeError, an impossible name a ValueError
+        return None
 
 
 def find_calculations(h5f):
     """Return the names of all groups of the file that contain the output of VASP.
 
     The groups may be nested, then the name contains the full path to the group. The
-    search does not continue inside of a calculation. A link to something that does not
-    exist is included, because it presumably pointed to a calculation and leaving it out
-    would hide that data is missing."""
+    search does not continue inside of a calculation. A link that cannot be followed is
+    included, because it presumably pointed to a calculation and leaving it out would
+    hide that data is missing."""
     names = _find_calculations(h5f, ancestors=[h5f])
     return sorted(names, key=_sort_numbers_by_value)
 
@@ -59,9 +85,31 @@ def is_calculation(group):
     return isinstance(group, h5py.Group) and schema.version.major in group
 
 
+def contains_calculation(h5f, name):
+    """Is this one of the names :func:`find_calculations` returns? Looking up the name is
+    faster than the search but does not recognize links that cannot be followed."""
+    group = h5f
+    for part in name.split("/"):
+        is_inside_calculation = group is not h5f and is_calculation(group)
+        # HDF5 ignores empty parts and dots, so they would be other names for a group
+        if part in ("", ".") or is_inside_calculation:
+            return False
+        group = _get_item(group, part)
+        if not isinstance(group, h5py.Group):
+            return False
+    return is_calculation(group)
+
+
 def _find_calculations(group, ancestors):
     for name in group:
-        item = group.get(name)
+        if isinstance(name, bytes):
+            message = (
+                f"The name {name} in {group.file.filename} is not valid UTF-8, so py4vasp "
+                "ignores it. Please rename it to access the data."
+            )
+            warnings.warn(message, UserWarning)
+            continue
+        item = _get_item(group, name)
         if item is None or is_calculation(item):
             yield name
         elif isinstance(item, h5py.Group) and item not in ancestors:
@@ -99,8 +147,7 @@ def incar(filename, group=None):
     group of the tags VASP read with their types. The data is read eagerly so that the
     file can be closed before returning. The content is None if VASP did not store it,
     e.g., in older versions, and the tags are empty if VASP did not store them."""
-    with h5py.File(filename, "r") as h5f:
-        root = select_group(h5f, group)
+    with open_calculation(filename, group) as root:
         content = root.get("original/incar/content")
         content = None if content is None else _decode(content[()])
         tags = root.get("input/incar")
@@ -136,8 +183,7 @@ def run_info_extension(filename, group=None):
     from py4vasp._raw.definition import DEFAULT_SOURCE, schema  # imports this module
 
     required = schema.sources["run_info_extension"][DEFAULT_SOURCE].required
-    with h5py.File(filename, "r") as h5f:
-        root = select_group(h5f, group)
+    with open_calculation(filename, group) as root:
         _check_version(root, required, filename)
         sections = {
             **_read_sections(root, "setup", prefix=""),

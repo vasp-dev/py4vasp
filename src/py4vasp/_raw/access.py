@@ -111,12 +111,9 @@ class _State:
         if filename in self._files:
             return self._files[filename]
         else:
-            file = self._create_and_enter_context(filename)
-            self._files[filename] = read.select_group(file, self._group)
+            context = read.open_calculation(filename, self._group)
+            self._files[filename] = self.exit_stack.enter_context(context)
             return self._files[filename]
-
-    def _create_and_enter_context(self, filename):
-        return self.exit_stack.enter_context(read.open_file(filename))
 
     def _check_version(self, h5f, required, quantity):
         if not required:

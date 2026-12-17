@@ -213,11 +213,12 @@ def test_selections_with_links(tmp_path):
         h5f["external"] = h5py.ExternalLink("vaspout.h5", "/")
         h5f["nested/broken"] = h5py.ExternalLink("missing.h5", "/")
         h5f["nested/cycle"] = h5py.SoftLink("/")
+        h5f["nested/loop"] = h5py.SoftLink("/nested/loop")
         h5f["dataset"] = 1
         h5f["group/without/calculation"] = 2
     batch = Batch.from_file(tmp_path / "batch.h5")
     # the broken link is included so that a run does not vanish without notice
-    assert batch.selections() == ["external", "nested/broken"]
+    assert batch.selections() == ["external", "nested/broken", "nested/loop"]
 
 
 def test_selections_ignore_groups_inside_calculation(tmp_path):
@@ -298,11 +299,35 @@ def test_getitem_unknown_name(tmp_path):
     assert "other" in str(error.value)
 
 
-@pytest.mark.parametrize("name", ["run_1/version", "run_1/version/major", "", "/"])
-def test_getitem_is_not_a_calculation(tmp_path, name):
-    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", "run_1"))
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("run_1/version", "run_1/version/major", "run_1/nested", "\udcff"),
+        *("", "/", ".", "./", "/run_1", "run_1/", "./run_1", "run_1/.", "a//b"),
+    ],
+)
+def test_getitem_needs_exact_name(tmp_path, name):
+    filename = tmp_path / "batch.h5"
+    batch = Batch.from_file(write_groups(filename, "run_1", "run_1/nested", "a/b"))
+    with h5py.File(filename, "a") as h5f:
+        h5f["version/major"] = 6  # another calculation in the root of the file
     with pytest.raises(exception.IncorrectUsage):
         batch[name]
+
+
+def test_getitem_of_file_without_batch(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+    with pytest.raises(exception.NoData, match="Calculation.from_file"):
+        Batch.from_file(tmp_path / "vaspout.h5")["run_1"]
+
+
+def test_name_that_is_not_text(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    with h5py.File(filename, "a") as h5f:
+        h5f.create_group(b"T=300\xb0")["version/major"] = 6  # Latin-1 not UTF-8
+    with pytest.warns(UserWarning, match="T=300"):
+        assert Batch.from_file(filename).selections() == ["run_1"]
 
 
 def test_getitem_unknown_name_in_large_batch(tmp_path):

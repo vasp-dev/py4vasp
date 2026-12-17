@@ -224,6 +224,52 @@ def test_access_missing_group(file_with_groups, group):
             pass
 
 
+@pytest.fixture
+def linked_file(tmp_path):
+    "The group of the file links to the output of a calculation in another file."
+    from py4vasp import _demo
+    from py4vasp._raw.write import write
+
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        write(h5f, _demo.structure.Sr2TiO4())
+        _demo.incar.write_to_h5(h5f)
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["run_1"] = h5py.ExternalLink("vaspout.h5", "/")
+    return tmp_path / "batch.h5"
+
+
+@pytest.mark.parametrize("quantity", ["structure", "incar"])
+def test_access_closes_linked_file(linked_file, quantity):
+    # an interactive session keeps the last error including all the local variables
+    with pytest.raises(ZeroDivisionError) as error:
+        with raw.access(quantity, file=linked_file, group="run_1") as data:
+            1 / 0
+    # h5py refuses to open a file for writing that is still open for reading
+    with h5py.File(linked_file.parent / "vaspout.h5", "a") as h5f:
+        assert "input" in h5f
+    if quantity == "structure":
+        assert not data.positions.data  # a closed dataset is False
+
+
+def test_nested_access_keeps_linked_file_open(linked_file):
+    with raw.access("structure", file=linked_file, group="run_1") as outer:
+        expected = outer.positions[:]
+        with raw.access("structure", file=linked_file, group="run_1"):
+            pass
+        assert np.all(outer.positions[:] == expected)
+
+
+def test_access_broken_group_names_the_target(tmp_path):
+    (tmp_path / "corrupt.h5").write_text("not an HDF5 file")
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["run_1"] = h5py.ExternalLink("corrupt.h5", "/")
+        h5f["loop"] = h5py.SoftLink("/loop")
+    for group, target in {"run_1": "corrupt.h5", "loop": "/loop"}.items():
+        with pytest.raises(exception.FileAccessError, match=f"link.*{target}"):
+            with raw.access("structure", file=tmp_path / "batch.h5", group=group):
+                pass
+
+
 def test_access_group_without_version_names_the_file(tmp_path):
     filename = tmp_path / "batch.h5"
     with h5py.File(filename, "w") as h5f:
