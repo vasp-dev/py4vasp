@@ -528,7 +528,9 @@ def test_is_available_passes_arguments(batch_with_broken_runs):
     available = {"default": True, "afqmc": False}
     unavailable = {"default": False, "afqmc": False}
     good = ("good", "short")
-    assert actual == {name: available if name in good else unavailable for name in batch}
+    assert actual == {
+        name: available if name in good else unavailable for name in batch
+    }
     assert not any(batch.energy.is_available("afqmc").values())
     # the exciton supercell does not depend on the steps of the relaxation
     assert batch.structure.is_available("exciton")["no_steps"]
@@ -735,3 +737,10 @@ def test_plural_names_keep_result(separate_runs, suffix):
     with pytest.warns(FutureWarning):
         actual = batch.energies.read("TOTEN")
     assert actual == {"name": list(batch.energy.read("TOTEN").values())}
+
+
+def test_quantity_is_not_iterable(tmp_path):
+    # Python would otherwise call [] with 0, 1, 2, ... and never stop
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(TypeError, match="iterable"):
+        iter(batch.energy)

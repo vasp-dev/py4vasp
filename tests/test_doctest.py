@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 import py4vasp
-from py4vasp import _calculation, broadening, demo
+from py4vasp import _batch_quantity, _calculation, broadening, demo
 from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calculation attributes
     band,
     bandgap,
@@ -232,7 +232,9 @@ def test_broadening(example: doctest.DocTest):
 
 @pytest.mark.parametrize(
     "example",
-    _with_examples(find_examples(py4vasp.Batch)),
+    _with_examples(
+        find_examples(py4vasp.Batch) + find_examples(_batch_quantity.BatchQuantity)
+    ),
     ids=lambda example: example.name,
 )
 def test_batch(example: doctest.DocTest, tmp_path: pathlib.Path, monkeypatch):

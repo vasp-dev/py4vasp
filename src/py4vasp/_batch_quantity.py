@@ -26,7 +26,35 @@ class BatchQuantity:
     Use the [] operator in the same way as for the quantity of a single calculation, e.g.
     *batch.energy[:]* accesses all steps and *batch.energy[0]* the first one. Without it,
     you obtain the last step of every calculation.
+
+    All other methods, e.g. to plot the data, are only available for a single calculation.
+
+    Examples
+    --------
+    Let's create two example calculations, where the second one has no output file as if
+    VASP did not start.
+
+    >>> import pathlib, tempfile
+    >>> import py4vasp
+    >>> path = pathlib.Path(tempfile.mkdtemp())
+    >>> _ = py4vasp.demo.calculation(path / "run_1")
+    >>> (path / "run_2").mkdir()
+    >>> batch = py4vasp.Batch.from_many_paths(good=path / "run_1", failed=path / "run_2")
+
+    Check which of the calculations contain the energy and read it for those
+
+    >>> batch.energy.is_available()
+    {'good': True, 'failed': False}
+    >>> batch.energy.read("TOTEN", skip_unavailable=True)
+    {'good': {'TOTEN': ...}}
+
+    Use the [] operator to read all steps
+
+    >>> batch.energy[:].read("TOTEN", skip_unavailable=True)
+    {'good': {'TOTEN': array(...)}}
     """
+
+    __iter__ = None  # otherwise Python iterates by calling [] with 0, 1, 2, ... forever
 
     def __init__(self, batch, name, steps=_DEFAULT_STEPS):
         self._batch = batch
@@ -109,7 +137,9 @@ class BatchQuantity:
 
     def _can_read(self, calculation, args, kwargs):
         sources = self._selected_sources(calculation, args, kwargs)
-        return all(self._is_available(calculation, source, "read") for source in sources)
+        return all(
+            self._is_available(calculation, source, "read") for source in sources
+        )
 
     def _read(self, calculation, args, kwargs):
         try:
@@ -119,7 +149,9 @@ class BatchQuantity:
                 # without any steps, quantities raise the same errors as for wrong input
                 self._raise_error_if_no_steps(calculation, args, kwargs)
             if f"'{calculation}'" not in str(error):
-                _explain(error, f"The error occurred in the calculation '{calculation}'.")
+                _explain(
+                    error, f"The error occurred in the calculation '{calculation}'."
+                )
             raise
 
     def _raise_error_if_no_steps(self, calculation, args, kwargs):

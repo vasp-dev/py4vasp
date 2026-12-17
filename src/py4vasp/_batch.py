@@ -19,17 +19,16 @@ _SINGULAR_NAMES = {"energies": "energy", "forces": "force", "stresses": "stress"
 class Batch:
     """Access many VASP calculations at once.
 
-    There are two ways to set up a batch that provide different functionality.
-
     If you collected the output of many VASP calculations in a single HDF5 file, use
-    :meth:`from_file`. Every calculation is stored in a group of that file. The method
-    :meth:`selections` lists the calculations contained in the file. Select one of them by
-    its name to obtain a :class:`Calculation`.
+    :meth:`from_file` to set up the batch. Every calculation is stored in a group of that
+    file. If the calculations are in separate directories or files, use
+    :meth:`from_many_paths` or :meth:`from_many_files`.
 
-    If the calculations are in separate directories or files, use
-    :meth:`from_many_paths` or :meth:`from_many_files`. Then you can read the energies,
-    forces, and stresses of all calculations with the attributes *energies*, *forces*,
-    and *stresses*. These attributes are not available for a batch from a single file.
+    The method :meth:`selections` lists the names of the calculations. Select one of them
+    by its name to obtain a :class:`Calculation`. To read a quantity of all calculations,
+    use the attribute with the same name as for a single calculation, e.g. *batch.energy*
+    or *batch.phonon.dos*. It provides the methods *read* and *is_available* and returns a
+    dictionary with one entry for every calculation.
 
     Examples
     --------
@@ -62,15 +61,28 @@ class Batch:
     >>> calculation.dos.plot()
     Graph(series=[...], ...)
 
-    Iterate over the batch to compare all calculations. If some of them did not finish,
-    check that the quantity is available to skip those.
+    Read the same quantity of all calculations to compare them. All arguments are the same
+    as for a single calculation, in particular the [] operator selects the steps.
 
-    >>> {
-    ...     name: batch[name].energy.read()
-    ...     for name in batch
-    ...     if batch[name].energy.is_available()
-    ... }
-    {'data_run_1': {'free energy    TOTEN': ...}, 'data_run_2': {...}}
+    >>> batch.energy.read("TOTEN")
+    {'data_run_1': {'TOTEN': ...}, 'data_run_2': {'TOTEN': ...}}
+    >>> batch.energy[:].read("TOTEN")
+    {'data_run_1': {'TOTEN': array(...)}, 'data_run_2': {'TOTEN': array(...)}}
+
+    This raises an error if one of the calculations failed or did not compute the
+    quantity. Check which ones contain the data or leave out the others.
+
+    >>> batch.energy.is_available()
+    {'data_run_1': True, 'data_run_2': True}
+    >>> batch.energy.read("TOTEN", skip_unavailable=True)
+    {'data_run_1': {'TOTEN': ...}, 'data_run_2': {'TOTEN': ...}}
+
+    For everything else, e.g. plots, iterate over the calculations.
+
+    >>> graphs = [batch[name].dos.plot().label(name) for name in batch]
+    >>> graph = sum(graphs[1:], graphs[0])
+    >>> [series.label for series in graph]
+    ['data_run_1', 'data_run_2']
 
     The charge density is not part of vaspout.h5, because VASP writes it to vaspwave.h5.
     If you need it, add the group *charge* of that file to the same calculation.
@@ -82,14 +94,12 @@ class Batch:
     >>> batch["data_run_1"].density.read()
     {'structure': {...}, 'charge': array(...)}
 
-    Alternatively, you can use the original directories to read the energies, forces, or
-    stresses of all calculations into a dictionary.
+    Alternatively, you can use the original directories without collecting the data in a
+    single file. If you use a wildcard, the names contain the matching directories.
 
-    >>> batch = py4vasp.Batch.from_many_paths(
-    ...     first=path / "data_run_1", second=path / "data_run_2"
-    ... )
-    >>> batch.energies.read()
-    {'first': [{...}], 'second': [{...}]}
+    >>> batch = py4vasp.Batch.from_many_paths(scan=path / "data_run_*")
+    >>> batch.energy.read("TOTEN")
+    {'scan/data_run_1': {'TOTEN': ...}, 'scan/data_run_2': {'TOTEN': ...}}
 
     Notes
     -----
@@ -403,7 +413,9 @@ name. A future version of py4vasp will remove batch.{name}."""
 
     def _raise_error_calculation_not_found(self, selection):
         available = self.selections()
-        if self._file is not None and selection in available:  # it is a link, opening it explains the problem
+        if (
+            self._file is not None and selection in available
+        ):  # it is a link, opening it explains the problem
             with read.open_calculation(self._file, selection):
                 pass
         names = [f'"{name}"' for name in available[:MAX_NAMES_IN_ERROR]]
