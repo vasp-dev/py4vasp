@@ -194,6 +194,8 @@ class RawDataFactory:
             return _demo.band.noncollinear_bands(options)
         elif band == "spin_texture":
             return _demo.band.spin_texture(options)
+        elif band == "mislabeled_orbitals":
+            return _demo.band.mislabeled_orbitals()
         else:
             raise exception.NotImplemented()
 
@@ -282,6 +284,8 @@ class RawDataFactory:
             return _demo.dos.Fe3O4(projectors)
         elif structure == "Ba2PbO4":
             return _demo.dos.Ba2PbO4(projectors)
+        elif structure == "mislabeled_orbitals":
+            return _demo.dos.mislabeled_orbitals()
         else:
             raise exception.NotImplemented()
 
@@ -450,6 +454,8 @@ class RawDataFactory:
             return _demo.projector.Ba2PbO4(use_orbitals=True)
         elif selection == "without_orbitals":
             return _demo.projector.Sr2TiO4(use_orbitals=False)
+        elif selection == "mislabeled_orbitals":
+            return _demo.projector.mislabeled_orbitals()
         else:
             raise exception.NotImplemented()
 

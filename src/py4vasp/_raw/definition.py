@@ -736,6 +736,8 @@ schema.add(
     stoichiometry=Link("stoichiometry", DEFAULT_SOURCE),
     orbital_types="results/projectors/lchar",
     number_spin_projections=Length("results/projectors/par"),
+    number_orbital_channels=Length("results/projectors/par", axis=2),
+    vasp_version=Link("version", DEFAULT_SOURCE),
 )
 schema.add(
     raw.Projector,
@@ -743,6 +745,8 @@ schema.add(
     stoichiometry=Link("stoichiometry", DEFAULT_SOURCE),
     orbital_types="results/projectors_kpoints_opt/lchar",
     number_spin_projections=Length("results/projectors_kpoints_opt/par"),
+    number_orbital_channels=Length("results/projectors_kpoints_opt/par", axis=2),
+    vasp_version=Link("version", DEFAULT_SOURCE),
 )
 schema.add(
     raw.Projector,
@@ -750,6 +754,8 @@ schema.add(
     stoichiometry=Link("stoichiometry", DEFAULT_SOURCE),
     orbital_types="results/projectors_kpoints_wan/lchar",
     number_spin_projections=Length("results/projectors_kpoints_wan/par"),
+    number_orbital_channels=Length("results/projectors_kpoints_wan/par", axis=2),
+    vasp_version=Link("version", DEFAULT_SOURCE),
 )
 #
 # VASP writes this group when the Raman tensor is computed by finite differences of the

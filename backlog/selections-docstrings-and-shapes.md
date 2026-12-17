@@ -11,6 +11,5 @@ A simulated user who only read the documentation found:
 - The sources listed are those py4vasp knows, not those the calculation contains;
   `Calculation.selections(only_available=True)` gives the latter, but no docstring
   says to combine the two. `qp_linearized` and `qp_zeros` are not explained.
-- f orbitals are offered on a run whose projections stop at d (LORBIT = 11 with 9 lm
-  columns), and selecting them returns arrays of zeros, which reads like physics
-  ("no f character") rather than "not computed".
+- If the orbital labels in the VASP output do not match the projections, the key
+  "orbital" is missing without a reason. Printing the quantity explains it.

@@ -907,3 +907,57 @@ def test_to_frame_without_projectors(raw_data):
     pytest.importorskip("pandas")
     without_projectors = Band.from_data(raw_data.band("multiple"))
     assert without_projectors.to_frame() is not None
+
+
+def test_legacy_orbital_labels(raw_data, Assert):
+    raw_band = raw_data.band("mislabeled_orbitals")
+    expected = np.sum(raw_band.projections[0, 2, 4:9], axis=0)
+    Assert.allclose(Band.from_data(raw_band).read("Ti(d)")["Ti_d"], expected)
+
+
+def test_unknown_orbital_labels(raw_data, Assert):
+    raw_band = raw_data.band("mislabeled_orbitals")
+    raw_band.projectors.vasp_version = raw.Version(6, 7)
+    band = Band.from_data(raw_band)
+    expected = np.sum(raw_band.projections[0, 2], axis=0)
+    Assert.allclose(band.read("Ti")["Ti"], expected)
+    for method in (band.read, band.plot):
+        with pytest.raises(exception.DataMismatch):
+            method("Ti(d)")
+
+
+def test_unknown_orbital_labels_to_frame(raw_data):
+    pytest.importorskip("pandas")
+    raw_band = raw_data.band("mislabeled_orbitals")
+    raw_band.projectors.vasp_version = raw.Version(6, 7)
+    with pytest.raises(exception.DataMismatch):
+        Band.from_data(raw_band).to_frame("Ti(d)")
+
+
+@pytest.fixture
+def mislabeled_spin_texture(raw_data):
+    raw_band = raw_data.band("spin_texture x~y")
+    spins, atoms, _, *kpoints_and_bands = raw_band.projections.shape
+    shape = (spins, atoms, 9, *kpoints_and_bands)
+    raw_band.projections = raw.VaspData(np.random.random(shape))
+    raw_band.projectors.number_orbital_channels = 9
+    return raw_band
+
+
+def test_to_quiver_legacy_orbital_labels(mislabeled_spin_texture, Assert):
+    mislabeled_spin_texture.projectors.vasp_version = raw.Version(6, 6)
+    band = Band.from_data(mislabeled_spin_texture)
+    labels = ("dxy", "dyz", "dz2", "dxz", "dx2y2")
+    sum_of_d = sum(band.to_quiver(f"{d}(x~y(band=1))").series[0].data for d in labels)
+    Assert.allclose(band.to_quiver("d(x~y(band=1))").series[0].data, sum_of_d)
+
+
+def test_to_quiver_unknown_orbital_labels(mislabeled_spin_texture, Assert):
+    mislabeled_spin_texture.projectors.vasp_version = raw.Version(6, 7)
+    band = Band.from_data(mislabeled_spin_texture)
+    atoms = [
+        band.to_quiver(f"{x}(x~y(band=1))").series[0].data for x in ("Ba", "Pb", "O")
+    ]
+    Assert.allclose(band.to_quiver("x~y(band=1)").series[0].data, sum(atoms))
+    with pytest.raises(exception.DataMismatch, match="orbital labels"):
+        band.to_quiver("d(x~y(band=1))")

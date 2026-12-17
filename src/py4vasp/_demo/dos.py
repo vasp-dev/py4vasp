@@ -21,6 +21,15 @@ def Sr2TiO4(projectors):
     return raw_dos
 
 
+def mislabeled_orbitals():
+    """Labels for s, p, d, f but lm-resolved projections as VASP writes for LORBIT = 14."""
+    raw_dos = Sr2TiO4("with_projectors")
+    shape = _shape_projections(_demo.NONPOLARIZED, _demo.projector.NUMBER_LM_CHANNELS)
+    raw_dos.projections = _demo.wrap_random_data(shape)
+    raw_dos.projectors = _demo.projector.mislabeled_orbitals()
+    return raw_dos
+
+
 def Fe3O4(projectors):
     energies = np.linspace(-2, 2, _demo.NUMBER_POINTS)
     use_orbitals = projectors in ["with_projectors", "excess_orbitals"]
