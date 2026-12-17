@@ -714,6 +714,43 @@ def test_fit_ohno_takes_static_limit(nonpolarized_crpar):
     assert fit["U0"] == pytest.approx(series.y[0])
 
 
+@pytest.mark.parametrize("image_correction", ["auto", "fit"])
+def test_fit_ohno_determines_dielectric_constant(image_correction):
+    pytest.importorskip("scipy")
+    # the decay of the Ohno potential implies how strongly the images are screened
+    epsilon = convert.COULOMB_CONSTANT / (7.5 * 0.6)
+    effective_coulomb = ohno_coulomb(images=np.full(3, epsilon))
+    fit = effective_coulomb.fit_ohno("U", image_correction=image_correction)
+    assert fit["screened U"]["U0"] == pytest.approx(7.5)
+    assert fit["screened U"]["delta"] == pytest.approx(0.6)
+    assert fit["screened U"]["epsilon"] is None
+    assert fit["screened U"]["epsilon_fit"] == pytest.approx(epsilon)
+    assert fit["screened U"]["rms"] == pytest.approx(0, abs=1e-6)
+
+
+def test_fit_ohno_prefers_dielectric_function_from_file():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    from_file = effective_coulomb.fit_ohno("U V", image_correction="file")
+    assert effective_coulomb.fit_ohno("U V") == from_file
+    assert effective_coulomb.fit_ohno("U V", image_correction="auto") == from_file
+    from_fit = effective_coulomb.fit_ohno("U V", image_correction="fit")
+    assert from_fit["screened U"]["epsilon"] is None
+    assert from_fit["bare V"]["epsilon"] is None
+    assert from_fit["screened U"]["rms"] > from_file["screened U"]["rms"] + 1e-3
+
+
+def test_fit_ohno_without_dielectric_function_uses_vacuum_for_bare_potential():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(images=np.ones(3))
+    for image_correction in ("auto", "file"):
+        fit = effective_coulomb.fit_ohno("V", image_correction=image_correction)
+        assert fit["bare V"]["epsilon"] == 1
+        assert fit["bare V"]["delta"] == pytest.approx(0.6)
+
+
 def interpolate_r(radius_in, potential, radius_out):
     U0 = potential[0]
     interpolation = numeric.interpolate_with_function(

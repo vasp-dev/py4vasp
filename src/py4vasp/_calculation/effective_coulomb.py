@@ -300,7 +300,7 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         self,
         selection: str = "U",
         radius_max: float | None = None,
-        image_correction: str = "none",
+        image_correction: str = "auto",
     ) -> dict[str, dict[str, float | None]]:
         tree = select.Tree.from_selection(selection)
         positions = self._read_positions()
@@ -590,7 +590,7 @@ class EffectiveCoulomb(graph.Mixin):
         self,
         selection: str = "U",
         radius_max: float | None = None,
-        image_correction: str = "none",
+        image_correction: str = "auto",
     ) -> dict[str, dict[str, float | None]]:
         """Fit the Ohno potential to the effective Coulomb interaction."""
         return merge_default(
@@ -727,27 +727,41 @@ class _OhnoFitter:
         self._dielectric_constants = dielectric_constants
 
     def fit(self, potential):
-        U0 = potential.static_strength[0]
-        if self._image_correction == "none":
-            epsilon = None
-            images = np.zeros_like(self._radius)
-        else:
-            constants = np.ones(3) if potential.is_bare else self._dielectric_constants
-            # VASP takes the average of the inverse dielectric tensor
-            epsilon = float(1 / np.mean(1 / constants))
+        constants = self._select_dielectric_constants(potential)
+        # VASP takes the average of the inverse dielectric tensor
+        epsilon = None if constants is None else float(1 / np.mean(1 / constants))
+        images = np.zeros_like(self._radius)
+        images_per_delta = np.zeros_like(self._radius)
+        if constants is not None:
             images = self._image_potential(constants)
+        elif self._image_correction != "none":
+            # At large distances, the Ohno potential is U0 δ / r and the one of a charge
+            # e² / ε r. Hence, δ also determines how strongly the images are screened.
+            images_per_delta = self._image_potential() / convert.COULOMB_CONSTANT
+
+        def model(radius, delta):
+            ohno_potential = EffectiveCoulomb.ohno_potential(radius, delta)
+            return ohno_potential + np.abs(delta) * images_per_delta
+
+        U0 = potential.static_strength[0]
         strength = potential.static_strength - images
-        model = EffectiveCoulomb.ohno_potential
         (delta,) = numeric.fit_function(model, self._radius, strength / U0)
-        delta = np.abs(delta)
         residual = U0 * model(self._radius, delta) - strength
         return _OhnoFit(
             U0=float(U0),
-            delta=float(delta),
+            delta=float(np.abs(delta)),
             epsilon=epsilon,
-            epsilon_fit=float(convert.COULOMB_CONSTANT / (U0 * delta)),
+            epsilon_fit=float(convert.COULOMB_CONSTANT / (U0 * np.abs(delta))),
             rms=float(np.sqrt(np.mean(residual**2))),
         )
+
+    def _select_dielectric_constants(self, potential):
+        "Returns None if the fit does not use any given dielectric constants."
+        if self._image_correction in ("none", "fit"):
+            return None
+        if potential.is_bare:
+            return np.ones(3)
+        return self._dielectric_constants
 
     def _image_potential(self, dielectric_constants=None):
         image_potential = image_potential_at_cells(
