@@ -488,3 +488,27 @@ def test_error_of_quantity_names_calculation(tmp_path, error):
     with pytest.raises(expected) as error:
         Batch.from_file(filename).energy.read(selection)
     assert str(error.value).count(f"'{name}'") == 1
+
+
+@pytest.mark.parametrize("steps", [0, -2, slice(None), slice(1, None)])
+def test_select_steps_of_all_calculations(tmp_path, steps, Assert):
+    energies = {"run_1": [1.0, 2.0, 3.0], "run_2": [4.0, 5.0]}
+    batch = Batch.from_file(write_energies(tmp_path / "batch.h5", **energies))
+    last_step = batch.energy
+    actual = last_step[steps].read("TOTEN")
+    assert actual.keys() == energies.keys()
+    for name, expected in energies.items():
+        Assert.allclose(actual[name]["TOTEN"], np.array(expected)[steps])
+    assert last_step.read("TOTEN")["run_1"] == {"TOTEN": 3.0}  # still the last one
+
+
+def test_error_of_missing_step_names_calculation(tmp_path):
+    filename = write_energies(tmp_path / "batch.h5", run_1=[1.0, 2.0], run_2=[3.0])
+    with pytest.raises(IndexError, match="'run_2'"):
+        Batch.from_file(filename).energy[1].read()
+
+
+def test_error_selecting_steps_of_quantity_without_steps(batch_file):
+    batch = Batch.from_file(batch_file[0])
+    with pytest.raises(exception.IncorrectUsage, match="system"):
+        batch.system[0].read()
