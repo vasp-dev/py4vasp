@@ -77,18 +77,6 @@ def test_fit_function_raises_error_if_it_does_not_converge():
             numeric.fit_function(gaussian, np.arange(4), np.arange(4))
 
 
-def test_interpolate_with_function(Assert):
-    pytest.importorskip("scipy")
-    x_in = np.array([0.1, 0.5, 1.0, 2.0])
-    amplitude = 3.0
-    stddev = 0.5
-    y_in = gaussian(x_in, amplitude=amplitude, stddev=stddev)
-    x_out = np.linspace(0.0, 3.0, 12)
-    y_out = numeric.interpolate_with_function(gaussian, x_in, y_in, x_out)
-    y_expected = gaussian(x_out, amplitude=amplitude, stddev=stddev)
-    Assert.allclose(y_out, y_expected, tolerance=1e6)
-
-
 def gaussian(x, amplitude=1.0, mean=0.0, stddev=1.0):
     x = np.tile(x, np.shape(amplitude) + (1,))
     amplitude = amplitude[..., np.newaxis] if np.ndim(amplitude) else amplitude
@@ -99,16 +87,15 @@ def gaussian(x, amplitude=1.0, mean=0.0, stddev=1.0):
     return coeff * np.exp(exponent)
 
 
-def test_interpolate_with_function_higher_dimensions(Assert):
+def test_fit_function_does_not_warn_about_unused_covariance():
     pytest.importorskip("scipy")
-    x_in = np.random.rand(5)
-    amplitude = np.random.rand(3, 2)
-    mean = np.random.rand(3, 2)
-    y_in = gaussian(x_in, amplitude=amplitude, mean=mean)
-    x_out = x_in
-    y_out = numeric.interpolate_with_function(gaussian, x_in, y_in, x_out)
-    Assert.allclose(y_out, y_in)
-    Assert.allclose(y_out, y_in)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # a single point does not determine the uncertainty of the parameter
+        (slope,) = numeric.fit_function(
+            lambda x, slope: slope * x, np.array([1.0]), np.array([2.0])
+        )
+    assert np.isclose(slope, 2)
 
 
 # a mesh wide and fine enough that the trapezoidal rule resolves either line shape; the

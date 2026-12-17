@@ -44,26 +44,13 @@ def _analytic_continuation_single(z_in, f_in, z_out, config):
     return aaa(z_out)
 
 
-def interpolate_with_function(function, x_in, y_in, x_out):
-    shape = y_in.shape
-    data_sets = y_in.reshape((-1, shape[-1]))
-    y_out = np.array(
-        [
-            _interpolate_with_function_single(function, x_in, data_set, x_out)
-            for data_set in data_sets
-        ]
-    )
-    return y_out.reshape(shape[:-1] + (len(x_out),))
-
-
-def _interpolate_with_function_single(function, x_in, y_in, x_out):
-    return function(x_out, *fit_function(function, x_in, y_in))
-
-
 def fit_function(function, x, y):
     "Parameters for which function(x, *parameters) is closest to y."
     try:
-        parameters, _ = optimize.curve_fit(function, x, y)
+        with warnings.catch_warnings():
+            # it only concerns the uncertainty of the parameters that we do not return
+            warnings.simplefilter("ignore", optimize.OptimizeWarning)
+            parameters, _ = optimize.curve_fit(function, x, y)
     except RuntimeError as error:
         message = (
             "The fit did not converge, because the data does not have the form of \

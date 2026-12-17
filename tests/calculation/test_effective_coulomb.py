@@ -518,7 +518,7 @@ def test_plot_radial_interpolation(nonpolarized_crpar, Assert):
     radius_in = radial_data["radius"]
     radius_out = np.linspace(0.0, np.max(radius_in), 30)
     ref_graph = nonpolarized_crpar.plot(radius=...)
-    graph = nonpolarized_crpar.plot(radius=radius_out)
+    graph = nonpolarized_crpar.plot(radius=radius_out, image_correction="none")
     assert len(graph) == len(ref_graph)
     assert graph.xlabel == "Radius (Å)"
     assert graph.ylabel == "Coulomb potential (eV)"
@@ -536,7 +536,9 @@ def test_plot_radial_interpolation_with_cutoff(nonpolarized_crpar, Assert):
     radius_in = radial_data["radius"][radial_data["radius"] < 6]
     radius_out = np.linspace(0.0, np.max(radius_in), 30)
     ref_graph = nonpolarized_crpar.plot(radius=..., radius_max=6)
-    graph = nonpolarized_crpar.plot(radius=radius_out, radius_max=6)
+    graph = nonpolarized_crpar.plot(
+        radius=radius_out, radius_max=6, image_correction="none"
+    )
     assert len(graph) == len(ref_graph)
     assert graph.xlabel == "Radius (Å)"
     assert graph.ylabel == "Coulomb potential (eV)"
@@ -554,7 +556,9 @@ def test_plot_radial_interpolation_spin_selection(collinear_crpa, Assert):
     radius_in = effective_coulomb.ref.radial_data["radius"]
     radius_out = np.linspace(0, 10)
     ref_graph = effective_coulomb.plot("up~down(U V)", radius=...)
-    graph = effective_coulomb.plot("up~down(U V)", radius=radius_out)
+    graph = effective_coulomb.plot(
+        "up~down(U V)", radius=radius_out, image_correction="none"
+    )
     expected_labels = ["screened up~down_U", "bare up~down_V"]
     assert len(graph) == len(ref_graph)
     for series, ref_series, label in zip(graph, ref_graph, expected_labels):
@@ -628,7 +632,7 @@ def test_plot_radial_fits_ohno_potential(Assert):
 
     effective_coulomb, _ = two_center_coulomb(FCC, (4, 4, 4), screened_potential)
     radius = np.array([0.0, 1.0, 2.0, 20.0])
-    series = effective_coulomb.plot("U", radius=radius)[0]
+    series = effective_coulomb.plot("U", radius=radius, image_correction="none")[0]
     Assert.allclose(series.y, screened_potential(radius), tolerance=1e6)
 
 
@@ -793,12 +797,73 @@ def test_fit_ohno_raises_error_without_positions(raw_data, selection):
         effective_coulomb.fit_ohno("U")
 
 
+IMAGE_CORRECTIONS = ["auto", "file", "fit", "none"]
+
+
+@pytest.mark.parametrize("image_correction", IMAGE_CORRECTIONS)
+def test_plot_radial_draws_fitted_potential(image_correction, Assert):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    radius = np.linspace(0, 30)
+    graph = effective_coulomb.plot(
+        "U V", radius=radius, image_correction=image_correction
+    )
+    fits = effective_coulomb.fit_ohno("U V", image_correction=image_correction)
+    assert len(graph) == len(fits) == 2
+    for series, (label, fit) in zip(graph, fits.items()):
+        assert series.label == label
+        ohno_potential = EffectiveCoulomb.ohno_potential(radius, fit["delta"])
+        Assert.allclose(series.y, fit["U0"] * ohno_potential)
+
+
+def test_plot_radial_removes_periodic_images_from_fit_by_default(Assert):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        onsite=7.5, delta=0.6, images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    radius = np.linspace(0, 30)
+    series = effective_coulomb.plot("U", radius=radius)[0]
+    expected = 7.5 / np.sqrt(1 + (radius / 0.6) ** 2)
+    Assert.allclose(series.y, expected, tolerance=1e6)
+
+
+@pytest.mark.parametrize("image_correction", IMAGE_CORRECTIONS)
+@pytest.mark.parametrize("arguments", [{"radius": ...}, {"radius_max": 6}])
+def test_plot_radial_shows_unmodified_data(image_correction, arguments, Assert):
+    # without radii to evaluate the fit at, there is nothing to correct
+    effective_coulomb, positions = two_center_coulomb(FCC, (4, 4, 4))
+    series = effective_coulomb.plot(
+        "U", image_correction=image_correction, **arguments
+    )[0]
+    radius = nearest_image_distance(positions, FCC)
+    mask = radius < arguments.get("radius_max", np.inf)
+    Assert.allclose(series.y, np.arange(len(positions))[mask])
+
+
+def test_plot_radial_does_not_correct_exchange(collinear_crpa, Assert):
+    pytest.importorskip("scipy")
+    radius = np.linspace(0, 10)
+    expected = collinear_crpa.plot("J", radius=radius, image_correction="none")[0]
+    for image_correction in IMAGE_CORRECTIONS:
+        series = collinear_crpa.plot(
+            "J", radius=radius, image_correction=image_correction
+        )[0]
+        Assert.allclose(series.y, expected.y)
+
+
+def test_plot_raises_error_for_unknown_image_correction(effective_coulomb):
+    with pytest.raises(exception.IncorrectUsage) as error:
+        effective_coulomb.plot("U", radius=..., image_correction="unknown")
+    assert error.value.field == "image_correction"
+
+
 def interpolate_r(radius_in, potential, radius_out):
     U0 = potential[0]
-    interpolation = numeric.interpolate_with_function(
-        EffectiveCoulomb.ohno_potential, radius_in, potential / U0, radius_out
-    )
-    return U0 * interpolation
+    ohno_potential = EffectiveCoulomb.ohno_potential
+    (delta,) = numeric.fit_function(ohno_potential, radius_in, potential / U0)
+    return U0 * ohno_potential(radius_out, delta)
 
 
 def test_plot_radial_and_frequency(effective_coulomb, Assert):

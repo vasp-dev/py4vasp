@@ -36,6 +36,7 @@ from py4vasp._util import (
 
 _RADIUS_TOLERANCE = 1e-6  # Å
 _IMAGE_CORRECTIONS = ("auto", "file", "fit", "none")
+ImageCorrection = Annotated[str, slicing.Choices(*_IMAGE_CORRECTIONS)]
 
 
 class EffectiveCoulombHandler:
@@ -238,6 +239,7 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         radius: None | EllipsisType | np.ndarray = None,
         radius_max: float | None = None,
         config=None,
+        image_correction: str = "auto",
     ) -> graph.Graph:
         """Generate a graph representation of the effective Coulomb interaction.
 
@@ -272,9 +274,10 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             data repeats in the supercell spanned by the k-point mesh. You can also
             provide specific radii in Å, then the Ohno potential
             U(r) = U(0) / √(1 + (r/δ)²) is fitted to the data and evaluated at the
-            selected radii. With δ as the only parameter, the fit reproduces the data at
-            r=0 but may deviate from it elsewhere; plot both to judge the quality of the
-            fit.
+            selected radii. By default, this curve does not include the interaction with
+            the periodic images but the data does. Therefore, the data lies above the
+            curve the closer you get to the boundary of the supercell. Use
+            :py:meth:`fit_ohno` to obtain δ and the quality of the fit.
 
         radius_max
             Maximum radius in Å for radial-dependent plots. If set, all data for radii
@@ -286,6 +289,12 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         config
             Configuration for the analytic continuation of the frequency-dependent data.
             Use this if you need to adjust the parameters of the analytic continuation.
+
+        image_correction
+            Select how the fit of the Ohno potential accounts for the periodic images of
+            the charge: "auto", "file", "fit", or "none". Please read the documentation
+            of :py:meth:`fit_ohno` for their meaning. It has no effect unless you provide
+            specific radii, i.e., the plot always shows the data as computed by VASP.
 
         Returns
         -------
@@ -299,7 +308,10 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         omega = omega if omega is None or omega is Ellipsis else np.asarray(omega)
         radius = radius if radius is None or radius is Ellipsis else np.asarray(radius)
         tree = select.Tree.from_selection(selection)
-        plotter = self._make_plotter(omega, radius, radius_max, config)
+        _raise_error_if_unknown_image_correction(image_correction)
+        plotter = self._make_plotter(
+            omega, radius, radius_max, config, image_correction
+        )
         potentials = self._get_effective_potentials(tree, plotter)
         series = plotter.make_all_series(potentials)
         return graph.Graph(
@@ -313,17 +325,21 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         image_correction: str = "auto",
     ) -> dict[str, dict[str, float | None]]:
         tree = select.Tree.from_selection(selection)
-        positions = self._read_positions()
-        plotter = _RadialPlotter(positions, ..., radius_max)
-        fitter = _OhnoFitter(
-            positions, radius_max, image_correction, self._dielectric_constants()
-        )
-        potentials = self._get_effective_potentials(tree, plotter)
+        fitter = self._make_fitter(radius_max, image_correction)
+        potentials = self._get_effective_potentials(tree, _RadialPlotter(fitter))
         for potential in potentials:
             _raise_error_if_no_coulomb_tail(potential)
         return {
             potential.label: asdict(fitter.fit(potential)) for potential in potentials
         }
+
+    def _make_fitter(self, radius_max, image_correction):
+        return _OhnoFitter(
+            self._read_positions(),
+            radius_max,
+            image_correction,
+            self._dielectric_constants(),
+        )
 
     def _dielectric_constants(self):
         "Diagonal of the static dielectric tensor; VASP ignores the other elements."
@@ -333,7 +349,7 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         dielectric_function = self._raw_coulomb.dielectric_function
         return np.diag(dielectric_function[:, :, static, real_part])
 
-    def _make_plotter(self, omega, radius, radius_max, config):
+    def _make_plotter(self, omega, radius, radius_max, config, image_correction):
         radius_set = radius is not None or radius_max is not None
         if omega is not None and radius_set:
             if radius is not ... and radius is not None:
@@ -344,8 +360,8 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             positions = self._read_positions()
             return _OmegaPlotter(omega_in, omega, config, positions, radius_max)
         if radius_set:
-            positions = self._read_positions()
-            return _RadialPlotter(positions, radius, radius_max)
+            fitter = self._make_fitter(radius_max, image_correction)
+            return _RadialPlotter(fitter, radius)
         else:
             omega_in = self._read_frequencies().get("frequencies")
             return _OmegaPlotter(omega_in, omega, config)
@@ -533,6 +549,7 @@ class EffectiveCoulomb(graph.Mixin):
         radius: EllipsisType | Annotated[ArrayLike, slicing.Shape(float)] | None = None,
         radius_max: float | None = None,
         config: interpolate.AAAConfig | None = None,
+        image_correction: ImageCorrection = "auto",
     ) -> graph.Graph:
         """Generate a graph representation of the effective Coulomb interaction.
 
@@ -567,9 +584,10 @@ class EffectiveCoulomb(graph.Mixin):
             data repeats in the supercell spanned by the k-point mesh. You can also
             provide specific radii in Å, then the Ohno potential
             U(r) = U(0) / √(1 + (r/δ)²) is fitted to the data and evaluated at the
-            selected radii. With δ as the only parameter, the fit reproduces the data at
-            r=0 but may deviate from it elsewhere; plot both to judge the quality of the
-            fit.
+            selected radii. By default, this curve does not include the interaction with
+            the periodic images but the data does. Therefore, the data lies above the
+            curve the closer you get to the boundary of the supercell. Use
+            :py:meth:`fit_ohno` to obtain δ and the quality of the fit.
 
         radius_max : float | None
             Maximum radius in Å for radial-dependent plots. If set, all data for radii
@@ -581,6 +599,12 @@ class EffectiveCoulomb(graph.Mixin):
         config : AAAConfig | None
             Configuration for the analytic continuation of the frequency-dependent data.
             Use this if you need to adjust the parameters of the analytic continuation.
+
+        image_correction : str
+            Select how the fit of the Ohno potential accounts for the periodic images of
+            the charge: "auto", "file", "fit", or "none". Please read the documentation
+            of :py:meth:`fit_ohno` for their meaning. It has no effect unless you provide
+            specific radii, i.e., the plot always shows the data as computed by VASP.
 
         Returns
         -------
@@ -598,15 +622,110 @@ class EffectiveCoulomb(graph.Mixin):
             radius=radius,
             radius_max=radius_max,
             config=config,
+            image_correction=image_correction,
         )
 
     def fit_ohno(
         self,
         selection: str = "U",
         radius_max: float | None = None,
-        image_correction: str = "auto",
+        image_correction: ImageCorrection = "auto",
     ) -> dict[str, dict[str, float | None]]:
-        """Fit the Ohno potential to the effective Coulomb interaction."""
+        """Fit the Ohno potential to the static effective Coulomb interaction.
+
+        The Ohno potential U(r) = U(0) / √(1 + (r/δ)²) connects the interaction U(0) of
+        two electrons at the same site with the screened Coulomb potential e²/(ε r) at
+        large distances r. U(0) is taken from the data so that the distance δ is the only
+        parameter. The fit needs the interaction at neighboring cells; please set
+        :tag:`LTWO_CENTRE` = `.TRUE.` in the INCAR file to compute it.
+
+        VASP evaluates the interaction with a charge that repeats in the supercell spanned
+        by the **k**-point mesh. The potential of these periodic images increases the
+        interaction, in particular near the boundary of the supercell, and biases the
+        fit. Therefore, this method removes it. To this end, it needs to know how strongly
+        the material screens the periodic images.
+
+        Parameters
+        ----------
+        selection : str
+            Specifies which interactions are fitted: the screened "U" or "u" and the bare
+            "V" or "v". You can select a spin and combine multiple choices in the same way
+            as for :py:meth:`to_graph`. The exchange "J" vanishes at large distances
+            instead of decaying like the Coulomb potential, so you cannot select it.
+
+        radius_max : float | None
+            Maximum radius in Å. If set, the fit ignores all data for larger radii.
+
+        image_correction : str
+            Select how the fit accounts for the periodic images. For the bare interaction,
+            "auto" and "file" use that there is no screening (ε = 1).
+
+            - "auto" uses the dielectric function that VASP wrote to the HDF5 file. If it
+              is missing, this is the same as "fit".
+            - "file" is like "auto" but raises an error if the dielectric function is
+              missing. VASP writes it for :tag:`ALGO` = `CRPA` but not for the low-scaling
+              algorithms `CRPAR` and `CRPARK`.
+            - "fit" assumes an isotropic material and that the same dielectric constant
+              e²/(U(0) δ) describes the decay of the Ohno potential and the screening of
+              the periodic images. For the bare interaction, you can test whether the
+              resulting dielectric constant is close to 1.
+            - "none" fits the data as computed by VASP including the periodic images.
+
+            The correction is not valid if you set :tag:`HFRCUT` in the INCAR file,
+            because it replaces the treatment of the long-range interaction in VASP.
+
+        Returns
+        -------
+        -
+            For every selected interaction, a dictionary with the results of the fit:
+
+            - "U0" is the interaction U(0) in eV
+            - "delta" is the distance δ in Å
+            - "epsilon" is the dielectric constant that screens the periodic images. It is
+              None if it was not given but fitted or if there is no correction. For an
+              anisotropic material, it is the inverse of the average of 1/ε.
+            - "epsilon_fit" is the dielectric constant e²/(U(0) δ) with which the fitted
+              potential decays. If it deviates from "epsilon", the interaction does not
+              have the form of the Ohno potential.
+            - "rms" is the root-mean-square deviation of the fit from the data in eV. Not
+              every interaction has the form of the Ohno potential, so compare this number
+              to the interaction between neighboring sites.
+
+        Examples
+        --------
+        First, we create some example data so that we can illustrate how to use this
+        method. You can also use your own VASP calculation data if you have it available.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+
+        Fit the screened interaction to obtain the distance δ and compare the two
+        dielectric constants
+
+        >>> fit = calculation.effective_coulomb.fit_ohno()["screened U"]
+        >>> print(f"U(0) = {fit['U0']:.2f} eV, δ = {fit['delta']:.2f} Å")
+        U(0) = 3.60 eV, δ = 1.01 Å
+        >>> print(f"ε = {fit['epsilon']:.2f} (VASP), {fit['epsilon_fit']:.2f} (fit)")
+        ε = 3.96 (VASP), 3.97 (fit)
+
+        Without the correction, the periodic images lead to a worse fit
+
+        >>> uncorrected = calculation.effective_coulomb.fit_ohno(image_correction="none")
+        >>> print(f"{fit['rms']:.3f} eV < {uncorrected['screened U']['rms']:.3f} eV")
+        0.008 eV < 0.057 eV
+
+        Evaluate the fitted potential at any distance, e.g., 20 Å
+
+        >>> potential = calculation.effective_coulomb.ohno_potential(20, fit["delta"])
+        >>> print(f"U(20 Å) = {fit['U0'] * potential:.2f} eV")
+        U(20 Å) = 0.18 eV
+
+        Select multiple interactions to fit all of them
+
+        >>> fits = calculation.effective_coulomb.fit_ohno("U u V")
+        >>> list(fits)
+        ['screened U', 'screened u', 'bare V']
+        """
         return merge_default(
             self._source,
             self._quantity_name,
@@ -672,7 +791,8 @@ class EffectiveCoulomb(graph.Mixin):
             The radial distance(s) in Å at which to evaluate the potential.
         delta
             The distance in Å at which the potential changes from the on-site value to the
-            Coulomb potential. The sign is ignored.
+            Coulomb potential. The sign is ignored. Use :py:meth:`fit_ohno` to determine
+            it for your material.
 
         Returns
         -------
@@ -738,7 +858,7 @@ class _OhnoFitter:
 
     def __init__(self, positions, radius_max, image_correction, dielectric_constants):
         _raise_error_if_unknown_image_correction(image_correction)
-        self._radius, self._mask = transform_positions_to_radial(positions, radius_max)
+        self.radius, self.mask = transform_positions_to_radial(positions, radius_max)
         self._positions = positions
         self._image_correction = image_correction
         self._dielectric_constants = dielectric_constants
@@ -747,11 +867,11 @@ class _OhnoFitter:
         constants = self._select_dielectric_constants(potential)
         # VASP takes the average of the inverse dielectric tensor
         epsilon = None if constants is None else float(1 / np.mean(1 / constants))
-        images = np.zeros_like(self._radius)
-        images_per_delta = np.zeros_like(self._radius)
+        images = np.zeros_like(self.radius)
+        images_per_delta = np.zeros_like(self.radius)
         if constants is not None:
             images = potential.tail * self._image_potential(constants)
-        elif self._image_correction != "none":
+        elif self._has_images(potential):
             # At large distances, the Ohno potential is U0 δ / r and the one of a charge
             # e² / ε r. Hence, δ also determines how strongly the images are screened.
             images_per_delta = self._image_potential() / convert.COULOMB_CONSTANT
@@ -762,8 +882,8 @@ class _OhnoFitter:
 
         U0 = potential.static_strength[0]
         strength = potential.static_strength - images
-        (delta,) = numeric.fit_function(model, self._radius, strength / U0)
-        residual = U0 * model(self._radius, delta) - strength
+        (delta,) = numeric.fit_function(model, self.radius, strength / U0)
+        residual = U0 * model(self.radius, delta) - strength
         return _OhnoFit(
             U0=float(U0),
             delta=float(np.abs(delta)),
@@ -774,9 +894,13 @@ class _OhnoFitter:
             rms=float(np.sqrt(np.mean(residual**2))),
         )
 
+    def _has_images(self, potential):
+        # without a Coulomb tail, the interaction does not reach the periodic images
+        return self._image_correction != "none" and potential.tail != 0
+
     def _select_dielectric_constants(self, potential):
         "Returns None if the fit does not use any given dielectric constants."
-        if self._image_correction in ("none", "fit"):
+        if not self._has_images(potential) or self._image_correction == "fit":
             return None
         if potential.is_bare:
             return np.ones(3)
@@ -794,7 +918,7 @@ class _OhnoFitter:
             self._positions["lattice_vectors"],
             dielectric_constants,
         )
-        return image_potential[self._mask]
+        return image_potential[self.mask]
 
 
 class _OmegaPlotter:
@@ -856,42 +980,31 @@ class _OmegaPlotter:
 class _RadialPlotter:
     xlabel = "Radius (Å)"
 
-    def __init__(self, positions, radius_out, radius_max):
-        self.radius_in, self.mask = transform_positions_to_radial(positions, radius_max)
-        self.interpolate = radius_out is not None and radius_out is not ...
-        self.radius_out = radius_out if self.interpolate else self.radius_in
-        self.marker = None if self.interpolate else "*"
+    def __init__(self, fitter, radius=...):
+        self._fitter = fitter
+        self._draw_fit = radius is not None and radius is not ...
+        self._radius = radius
 
     def interpolate_bare_if_necessary(self, potential):
-        return self._ohno_interpolation(potential)
+        return self._select_cells(potential)
 
     def interpolate_screened_if_necessary(self, potential):
-        return self._ohno_interpolation(potential)
+        return self._select_cells(potential)
 
-    def _ohno_interpolation(self, potential):
-        potential = potential.real[..., self.mask]
-        if not self.interpolate:
-            return potential
-        if potential.ndim == 2:
-            # if multiple frequencies are present, take only omega = 0
-            potential = potential[0]
-        return potential[0] * numeric.interpolate_with_function(
-            EffectiveCoulomb.ohno_potential,
-            self.radius_in,
-            potential / potential[0],
-            self.radius_out,
-        )
+    def _select_cells(self, potential):
+        return potential.real[..., self._fitter.mask]
 
     def make_all_series(self, potentials):
         return [self._make_one_series(potential) for potential in potentials]
 
     def _make_one_series(self, potential):
-        return graph.Series(
-            self.radius_out,
-            potential.static_strength,
-            label=potential.label,
-            marker=self.marker,
-        )
+        if not self._draw_fit:
+            radius = self._fitter.radius
+            strength = potential.static_strength
+            return graph.Series(radius, strength, label=potential.label, marker="*")
+        fit = self._fitter.fit(potential)
+        strength = fit.U0 * EffectiveCoulomb.ohno_potential(self._radius, fit.delta)
+        return graph.Series(self._radius, strength, label=potential.label)
 
 
 def _coulomb_tail(selection):

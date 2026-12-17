@@ -360,7 +360,7 @@ _LEGACY_SELECTION = {
     "DielectricFunction": {"print", "read", "to_dict", "to_graph"},
     "DielectricTensor": {"print", "read", "to_dict"},
     "Dos": {"print", "read", "to_dict", "to_frame", "to_graph"},
-    "EffectiveCoulomb": {"print", "read", "to_dict", "to_graph"},
+    "EffectiveCoulomb": {"fit_ohno", "print", "read", "to_dict", "to_graph"},
     "ElasticModulus": {"print", "read", "to_dict"},
     "ElectronPhononBandgap": {
         "chemical_potential_mu_tag",
