@@ -6,7 +6,8 @@ import warnings
 from typing import Dict, Iterator, List
 
 from py4vasp import combine, exception
-from py4vasp._calculation import Calculation
+from py4vasp._batch_quantity import BatchQuantity
+from py4vasp._calculation import QUANTITIES, Calculation
 from py4vasp._calculation.dispatch import FileSource
 from py4vasp._raw import read
 from py4vasp._util import convert, suggest
@@ -323,6 +324,8 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
 
     def __getattr__(self, name):
         # called only if the attribute does not exist
+        if name in QUANTITIES:
+            return BatchQuantity(self, name)
         message = f"'Batch' object has no attribute '{name}'"
         if name in _QUANTITY_OF_ATTRIBUTE:
             quantity = _QUANTITY_OF_ATTRIBUTE[name]

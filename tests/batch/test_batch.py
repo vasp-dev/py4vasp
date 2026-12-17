@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import h5py
+import numpy as np
 import pytest
 
 from py4vasp import Batch, Calculation, exception
@@ -440,3 +441,50 @@ def test_single_file_explains_missing_attributes(tmp_path, name, quantity):
     assert not hasattr(batch, name)
     with pytest.raises(AttributeError, match="unknown"):
         batch.unknown
+
+
+def test_read_quantity_of_all_calculations(batch_file, Assert):
+    filename, references = batch_file
+    batch = Batch.from_file(filename)
+    actual = batch.structure.read()
+    assert list(actual) == batch.selections()
+    for name, directory in references.items():
+        expected = Calculation.from_path(directory).structure.read()
+        assert actual[name].keys() == expected.keys()
+        assert actual[name]["elements"] == expected["elements"]
+        Assert.allclose(actual[name]["positions"], expected["positions"])
+
+
+def test_quantity_is_lazy(tmp_path):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    energy = batch.energy  # the file does not exist yet
+    write_energies(tmp_path / "batch.h5", run_1=[1.0, 2.0])
+    assert energy.read("TOTEN") == {"run_1": {"TOTEN": 2.0}}
+    write_energies(tmp_path / "batch.h5", run_2=[3.0])
+    assert energy.read("TOTEN") == {"run_1": {"TOTEN": 2.0}, "run_2": {"TOTEN": 3.0}}
+
+
+def write_energies(filename, **energies):
+    "Every calculation contains only the total energy for each of the given steps."
+    with h5py.File(filename, "a") as h5f:
+        for name, values in energies.items():
+            h5f[f"{name}/version/major"] = 6
+            values = np.reshape(values, (len(values), 1))
+            h5f[f"{name}/intermediate/ion_dynamics/energies"] = values
+            labels = np.array(["free energy    TOTEN"], dtype="S")
+            h5f[f"{name}/intermediate/ion_dynamics/energies_tags"] = labels
+    return filename
+
+
+@pytest.mark.parametrize("error", ["missing data", "wrong selection"])
+def test_error_of_quantity_names_calculation(tmp_path, error):
+    filename = write_energies(tmp_path / "batch.h5", run_1=[1.0], run_2=[2.0])
+    if error == "missing data":
+        with h5py.File(filename, "a") as h5f:
+            del h5f["run_2/intermediate"]
+        selection, name, expected = "TOTEN", "run_2", exception.NoData
+    else:
+        selection, name, expected = "TOTNE", "run_1", exception.IncorrectUsage
+    with pytest.raises(expected) as error:
+        Batch.from_file(filename).energy.read(selection)
+    assert str(error.value).count(f"'{name}'") == 1
