@@ -331,3 +331,28 @@ def test_getitem_needs_single_file():
     batch = Batch.from_many_paths(name="path")
     with pytest.raises(exception.IncorrectUsage, match="from_file"):
         batch["name"]
+
+
+def test_iterate_over_batch(batch_file):
+    filename, _ = batch_file
+    batch = Batch.from_file(filename)
+    assert list(batch) == batch.selections()
+    assert "run_1" in batch
+    assert "unknown" not in batch
+
+
+def test_len(batch_file, tmp_path):
+    filename, references = batch_file
+    assert len(Batch.from_file(filename)) == len(references)
+
+
+@pytest.mark.parametrize("function", [list, len])
+def test_iteration_needs_single_file(function):
+    batch = Batch.from_many_paths(name="path")
+    with pytest.raises(exception.IncorrectUsage, match="from_file"):
+        function(batch)
+
+
+def test_truth_value_does_not_open_file(tmp_path):
+    assert Batch.from_many_paths(name="path")
+    assert Batch.from_file(tmp_path / "missing.h5")

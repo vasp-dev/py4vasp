@@ -3,7 +3,7 @@
 import inspect
 import pathlib
 import warnings
-from typing import Dict, List
+from typing import Dict, Iterator, List
 
 from py4vasp import combine, exception
 from py4vasp._calculation import Calculation
@@ -59,6 +59,11 @@ class Batch:
     >>> calculation = batch["data_run_1"]
     >>> calculation.dos.plot()
     Graph(series=[...], ...)
+
+    Iterate over the batch to compare all calculations.
+
+    >>> {name: batch[name].bandgap.fundamental() for name in batch}
+    {'data_run_1': ..., 'data_run_2': ...}
 
     Alternatively, you can use the original directories to read the energies, forces, or
     stresses of all calculations into a dictionary.
@@ -292,6 +297,18 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             self._raise_error_if_not_calculation(h5f, selection)
         source = FileSource(self._file.parent, file=self._file.name, group=selection)
         return Calculation._from_source(source, file=self._file.name)
+
+    def __iter__(self) -> Iterator[str]:
+        "Iterate over the names of all calculations in the file."
+        return iter(self.selections())
+
+    def __len__(self) -> int:
+        "The number of calculations in the file."
+        return len(self.selections())
+
+    def __bool__(self) -> bool:
+        # without this, Python would use the length, which needs to open the file
+        return True
 
     def _raise_error_if_not_calculation(self, h5f, selection):
         # looking up the name directly avoids the search through the whole file
