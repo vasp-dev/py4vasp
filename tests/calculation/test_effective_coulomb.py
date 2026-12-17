@@ -97,6 +97,11 @@ def setup_read_data(setup, raw_coulomb):
             lattice_vectors = raw_coulomb.cell.scale * raw_coulomb.cell.lattice_vectors
         result["lattice_vectors"] = lattice_vectors
         result["positions"] = raw_coulomb.positions
+    if not check.is_none(raw_coulomb.dielectric_function):
+        dielectric_function = convert.to_complex(raw_coulomb.dielectric_function[:])
+        if not setup.has_frequencies:
+            dielectric_function = dielectric_function[..., 0]
+        result["dielectric_function"] = dielectric_function
     return result
 
 
@@ -656,6 +661,29 @@ screened Hubbard J =\s+[-\d.]+\s+[-\d.]+"""
 def test_print_writes_to_stdout(effective_coulomb, capsys):
     assert effective_coulomb.print() is None
     assert capsys.readouterr().out == str(effective_coulomb) + "\n"
+
+
+def test_read_dielectric_function(raw_data, Assert):
+    raw_coulomb = raw_data.effective_coulomb("crpa")
+    actual = EffectiveCoulomb.from_data(raw_coulomb).read()["dielectric_function"]
+    assert actual.shape == (3, 3)
+    Assert.allclose(actual, raw_coulomb.dielectric_function[:, :, 0, 0])
+
+
+def test_read_dielectric_function_for_multiple_frequencies(raw_data, Assert):
+    raw_coulomb = raw_data.effective_coulomb("crpar")
+    number_frequencies = len(raw_coulomb.frequencies)
+    real_and_imaginary = np.random.default_rng(0).random((3, 3, number_frequencies, 2))
+    raw_coulomb.dielectric_function = raw.VaspData(real_and_imaginary)
+    actual = EffectiveCoulomb.from_data(raw_coulomb).read()["dielectric_function"]
+    assert actual.shape == (3, 3, number_frequencies)
+    Assert.allclose(actual, real_and_imaginary @ [1, 1j])
+
+
+def test_read_without_dielectric_function(raw_data):
+    # the low-scaling algorithms do not write the dielectric function to the HDF5 file
+    effective_coulomb = EffectiveCoulomb.from_data(raw_data.effective_coulomb("crpar"))
+    assert "dielectric_function" not in effective_coulomb.read()
 
 
 def test_factory_methods(raw_data, check_factory_methods):

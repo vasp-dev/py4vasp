@@ -140,7 +140,9 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             A dictionary containing the effective Coulomb interaction data. In particular,
             it includes the bare Coulomb interaction with high and low cutoffs, the screened
             Coulomb interaction, and optionally the frequencies and positions at which the
-            interactions are evaluated.
+            interactions are evaluated. If VASP wrote it to the HDF5 file, the dictionary
+            also contains the macroscopic dielectric function that screens the interaction
+            at large distances. It excludes the screening in the correlated subspace.
         """
         return {
             "bare_high_cutoff": self._read_high_cutoff(),
@@ -148,6 +150,7 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             "screened": self._read_screened(),
             **self._read_frequencies(),
             **self._read_positions(),
+            **self._read_dielectric_function(),
         }
 
     @property
@@ -204,6 +207,16 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             "lattice_vectors": self._cell().lattice_vectors(),
             "positions": self._raw_coulomb.positions[:],
         }
+
+    def _read_dielectric_function(self):
+        if check.is_none(self._raw_coulomb.dielectric_function):
+            return {}
+        dielectric_function = convert.to_complex(
+            self._raw_coulomb.dielectric_function[:]
+        )
+        if not self._has_frequencies:
+            dielectric_function = dielectric_function[..., 0]
+        return {"dielectric_function": dielectric_function}
 
     def _cell(self):
         return CellHandler.from_data(self._raw_coulomb.cell, steps=-1)
@@ -458,7 +471,9 @@ class EffectiveCoulomb(graph.Mixin):
             A dictionary containing the effective Coulomb interaction data. In particular,
             it includes the bare Coulomb interaction with high and low cutoffs, the screened
             Coulomb interaction, and optionally the frequencies and positions at which the
-            interactions are evaluated.
+            interactions are evaluated. If VASP wrote it to the HDF5 file, the dictionary
+            also contains the macroscopic dielectric function that screens the interaction
+            at large distances. It excludes the screening in the correlated subspace.
         """
         return merge_default(
             self._source,

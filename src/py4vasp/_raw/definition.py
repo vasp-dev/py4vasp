@@ -384,6 +384,9 @@ schema.add(
     screened_potential=f"{group}/uijkl",
     cell=Link("cell", "final"),
     positions=f"{group}/wpos",
+    # In a cRPA calculation, VASP removes the screening in the correlated subspace before
+    # it evaluates this dielectric function, so it is not the one of the full RPA.
+    dielectric_function="results/linear_response/rpa_dielectric_function",
 )
 #
 schema.add(
