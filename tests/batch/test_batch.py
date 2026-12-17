@@ -133,26 +133,17 @@ def test_create_from_many_files_with_wildcards(tmp_path):
     assert output_number_of_calculations["file_2"] == 2
 
 
+PLURAL_NAMES = [("energies", "energy"), ("forces", "force"), ("stresses", "stress")]
+
+
+@pytest.mark.parametrize("plural, singular", PLURAL_NAMES)
 @patch("py4vasp.raw.access", autospec=True)
-def test_has_attributes(mock_access):
+def test_plural_names_warn(mock_access, plural, singular):
     batch = Batch.from_many_paths(path_name_1="path_1", path_name_2="path_2")
-    assert hasattr(batch, "energies")
-    assert hasattr(batch.energies, "read")
-    output_read = batch.energies.read()
-    assert isinstance(output_read, dict)
-    assert output_read.keys() == {"path_name_1", "path_name_2"}
-    assert isinstance(output_read["path_name_1"], list)
-    assert isinstance(output_read["path_name_2"], list)
-    assert hasattr(batch, "forces")
-    assert hasattr(batch.forces, "read")
-    output_read = batch.forces.read()
-    assert isinstance(output_read, dict)
-    assert output_read.keys() == {"path_name_1", "path_name_2"}
-    assert isinstance(output_read["path_name_1"], list)
-    assert isinstance(output_read["path_name_2"], list)
-    assert hasattr(batch, "stresses")
-    assert hasattr(batch.stresses, "read")
-    output_read = batch.stresses.read()
+    with pytest.warns(FutureWarning, match=rf"batch\.{singular}\b") as record:
+        quantities = getattr(batch, plural)
+    assert record[0].filename == __file__
+    output_read = quantities.read()
     assert isinstance(output_read, dict)
     assert output_read.keys() == {"path_name_1", "path_name_2"}
     assert isinstance(output_read["path_name_1"], list)
@@ -168,7 +159,6 @@ def test_deprecated_names(tmp_path, suffix):
     assert record[0].filename == __file__  # points to the code that needs an update
     expected = getattr(Batch, f"from_many_{suffix}")(name=filename)
     assert actual.paths() == expected.paths()
-    assert hasattr(actual, "energies")
 
 
 def write_groups(filename, *names):
@@ -413,17 +403,12 @@ def test_reading_missing_data_of_single_calculation(tmp_path):
     assert "Batch" not in str(error.value)
 
 
-@pytest.mark.parametrize(
-    "name, quantity",
-    [("energies", "energy"), ("forces", "force"), ("stresses", "stress")],
-)
-def test_single_file_explains_missing_attributes(tmp_path, name, quantity):
+@pytest.mark.parametrize("plural, singular", PLURAL_NAMES)
+def test_single_file_explains_plural_names(tmp_path, plural, singular):
     batch = Batch.from_file(tmp_path / "batch.h5")
-    with pytest.raises(AttributeError, match=rf"batch\[name\]\.{quantity}\.read"):
-        getattr(batch, name)
-    assert not hasattr(batch, name)
-    with pytest.raises(AttributeError, match="unknown"):
-        batch.unknown
+    with pytest.raises(AttributeError, match=rf"batch\.{singular}\b"):
+        getattr(batch, plural)
+    assert not hasattr(batch, plural)
 
 
 def test_read_quantity_of_all_calculations(batch_file, Assert):
@@ -741,3 +726,12 @@ def test_missing_calculation_of_many_paths(separate_runs, tmp_path):
     assert list(batch.energy.read(skip_unavailable=True)) == ["good"]
     with pytest.raises(exception.FileAccessError, match="'bad'.*skip_unavailable"):
         batch.energy.read()
+
+
+@pytest.mark.parametrize("suffix", ["paths", "files"])
+def test_plural_names_keep_result(separate_runs, suffix):
+    path = separate_runs if suffix == "paths" else separate_runs / "files"
+    batch = getattr(Batch, f"from_many_{suffix}")(name=path / "run_*")
+    with pytest.warns(FutureWarning):
+        actual = batch.energies.read("TOTEN")
+    assert actual == {"name": list(batch.energy.read("TOTEN").values())}

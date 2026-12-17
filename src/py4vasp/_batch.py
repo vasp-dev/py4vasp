@@ -1,7 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import functools
-import inspect
 import pathlib
 import warnings
 from typing import Dict, Iterator, List
@@ -11,10 +10,10 @@ from py4vasp._batch_quantity import BatchGroup, BatchQuantity
 from py4vasp._calculation import GROUPS, QUANTITIES, Calculation
 from py4vasp._calculation.dispatch import FileSource
 from py4vasp._raw import read
-from py4vasp._util import convert, suggest
+from py4vasp._util import suggest
 
 MAX_NAMES_IN_ERROR = 10
-_QUANTITY_OF_ATTRIBUTE = {"energies": "energy", "forces": "force", "stresses": "stress"}
+_SINGULAR_NAMES = {"energies": "energy", "forces": "force", "stresses": "stress"}
 
 
 class Batch:
@@ -199,9 +198,6 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         for key, pattern, paths in cls._path_finder(**kwargs):
             calculations._paths[key] = paths
             calculations._patterns[key] = pattern
-        calculations = _add_all_combination_classes(
-            calculations, _add_attribute_from_path
-        )
         return calculations
 
     @classmethod
@@ -229,9 +225,6 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             basedir_paths = [path.parent for path in paths]
             calculations._paths[key] = basedir_paths
             calculations._files[key] = paths
-        calculations = _add_all_combination_classes(
-            calculations, _add_attribute_from_file
-        )
         return calculations
 
     @classmethod
@@ -368,12 +361,28 @@ wildcard. Please choose different names."""
             return BatchQuantity(self, name)
         if name in GROUPS:
             return BatchGroup(self, name)
-        message = f"'Batch' object has no attribute '{name}'"
-        if name in _QUANTITY_OF_ATTRIBUTE:
-            quantity = _QUANTITY_OF_ATTRIBUTE[name]
-            message += f""" if it is created from a single file. Please use
-{{name: batch[name].{quantity}.read() for name in batch}} instead."""
-        raise AttributeError(message)
+        if name not in _SINGULAR_NAMES:
+            raise AttributeError(f"'Batch' object has no attribute '{name}'")
+        message = f"Please use batch.{_SINGULAR_NAMES[name]} instead of batch.{name}."
+        if self._file is not None:
+            raise AttributeError(message)
+        message += f""" It contains one entry per calculation and not a list for every \
+name. A future version of py4vasp will remove batch.{name}."""
+        # FutureWarning because Python hides a DeprecationWarning from most users
+        warnings.warn(message, FutureWarning, stacklevel=2)
+        return self._lists_of(name)
+
+    def _read_lists(self, name, *args):
+        """Read the quantity with the given plural name as a list for every name.
+
+        In contrast to :class:`BatchQuantity`, this keeps the grouping by wildcard."""
+        return self._lists_of(name).read(*args)
+
+    def _lists_of(self, name):
+        class_ = getattr(combine, name.capitalize())
+        if hasattr(self, "_files"):
+            return class_.from_files(self._files)
+        return class_.from_paths(self._paths)
 
     def __dir__(self):
         # the quantities are resolved in __getattr__, so Tab completion only finds
@@ -455,21 +464,3 @@ def _warn_about_new_name(old_name, new_name):
     )
     # FutureWarning because Python hides a DeprecationWarning from most users
     warnings.warn(message, FutureWarning, stacklevel=3)
-
-
-def _add_attribute_from_path(calc, class_):
-    instance = class_.from_paths(calc.paths())
-    setattr(calc, convert.quantity_name(class_.__name__), instance)
-    return calc
-
-
-def _add_attribute_from_file(calc, class_):
-    instance = class_.from_files(calc.files())
-    setattr(calc, convert.quantity_name(class_.__name__), instance)
-    return calc
-
-
-def _add_all_combination_classes(calc, add_single_class):
-    for _, class_ in inspect.getmembers(combine, inspect.isclass):
-        calc = add_single_class(calc, class_)
-    return calc
