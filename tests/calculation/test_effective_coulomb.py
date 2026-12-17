@@ -13,10 +13,11 @@ from py4vasp import exception, interpolate, raw
 from py4vasp._calculation.effective_coulomb import (
     EffectiveCoulomb,
     EffectiveCoulombHandler,
+    image_potential_at_cells,
 )
 from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import numeric
-from py4vasp._util import check, convert
+from py4vasp._util import check, convert, ewald
 
 
 @dataclass
@@ -529,6 +530,50 @@ def test_plot_radial_interpolation_spin_selection(collinear_crpa, Assert):
         Assert.allclose(series.x, radius_out)
         Assert.allclose(series.y, interpolate_r(radius_in, ref_series.y, radius_out))
         assert series.label == label
+
+
+ANISOTROPIC = np.array([6.0, 5.0, 2.0])
+
+
+@pytest.mark.parametrize("lattice_vectors", [FCC, TRICLINIC, SKEWED])
+@pytest.mark.parametrize("dielectric_constants", [None, ANISOTROPIC])
+def test_image_potential_of_opposite_cells(
+    lattice_vectors, dielectric_constants, Assert
+):
+    pytest.importorskip("scipy")
+    mesh = np.array([5, 4, 3])
+    positions = np.array(list(itertools.product(*map(range, mesh))))
+    potential = image_potential_at_cells(
+        positions, lattice_vectors, dielectric_constants
+    )
+    assert potential.shape == (len(positions),)
+    assert potential[0] == 0
+    cells = positions.tolist()
+    opposite = [cells.index(cell.tolist()) for cell in -positions % mesh]
+    assert np.allclose(potential, potential[opposite], rtol=0, atol=1e-9)
+
+
+def test_image_potential_uses_nearest_image(Assert):
+    pytest.importorskip("scipy")
+    positions = np.array(list(itertools.product(range(6), repeat=3)))
+    potential = image_potential_at_cells(positions, FCC)
+    # (0, 0, 5) is equivalent to (0, 0, -1)
+    index = positions.tolist().index([0, 0, 5])
+    expected = ewald.image_potential(-FCC[2:], 6 * FCC)
+    Assert.allclose(potential[index], expected[0])
+
+
+def test_image_potential_at_cells_with_the_same_distance_to_several_images():
+    # The cell (1, 1, 0) is halfway to four images of the origin, two of them at each of
+    # the distances in the metric of the dielectric tensor.
+    pytest.importorskip("scipy")
+    lattice_vectors = np.array([[3.0, 3.0, 0.0], [3.0, -3.0, 0.0], [0.0, 0.0, 4.0]])
+    positions = np.array(list(itertools.product(range(2), repeat=3)))
+    potential = image_potential_at_cells(positions, lattice_vectors, ANISOTROPIC)
+    index = positions.tolist().index([1, 1, 0])
+    closest = np.array([[6.0, 0.0, 0.0]])  # larger dielectric constant along x
+    expected = ewald.image_potential(closest, 2 * lattice_vectors, ANISOTROPIC)
+    assert np.isclose(potential[index], expected[0], rtol=0, atol=1e-9)
 
 
 def test_ohno_potential(Assert):

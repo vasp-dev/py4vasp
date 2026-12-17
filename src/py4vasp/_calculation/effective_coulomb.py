@@ -23,7 +23,7 @@ from py4vasp._calculation.dispatch import (
 from py4vasp._calculation.neighbor_list import _replica_counts
 from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import graph, numeric
-from py4vasp._util import check, convert, form, index, select, slicing
+from py4vasp._util import check, convert, ewald, form, index, select, slicing
 
 _RADIUS_TOLERANCE = 1e-6  # Å
 
@@ -761,15 +761,53 @@ def transform_positions_to_radial(positions, radius_max):
     return radius[mask], mask
 
 
+def image_potential_at_cells(positions, lattice_vectors, dielectric_constants=None):
+    """Potential in eV that the periodic images of a unit charge create in every cell.
+
+    VASP evaluates the Coulomb interaction with a charge that repeats in the supercell
+    spanned by the k-point mesh. This is the contribution of all but the nearest one.
+    """
+    supercell = _supercell(positions, lattice_vectors)
+    candidates = _periodic_images(positions, lattice_vectors)
+    distances = np.linalg.norm(candidates, axis=-1)
+    if dielectric_constants is None:
+        screened_distances = distances
+    else:
+        screened_distances = np.linalg.norm(
+            candidates / np.sqrt(dielectric_constants), axis=-1
+        )
+    # If several images are at the same distance, the one with the strongest interaction
+    # is the one that is closest in the metric of the dielectric tensor.
+    is_nearest = distances <= np.min(distances, axis=0) + _RADIUS_TOLERANCE
+    index = np.argmin(np.where(is_nearest, screened_distances, np.inf), axis=0)
+    nearest = candidates[index, np.arange(len(index))]
+    return ewald.image_potential(nearest, supercell, dielectric_constants)
+
+
 def _nearest_image_distance(positions, lattice_vectors):
-    """Distance of every cell to the closest periodic image of the origin.
+    "Distance of every cell to the closest periodic image of the origin."
+    candidates = _periodic_images(positions, lattice_vectors)
+    return np.min(np.linalg.norm(candidates, axis=-1), axis=0)
+
+
+def _supercell(positions, lattice_vectors):
+    """The Wannier functions repeat in the supercell spanned by the k-point mesh.
 
     VASP numbers the cells from 0 to N - 1 along each lattice vector, where N is the
-    number of k points in that direction. The Wannier functions repeat in the supercell
-    spanned by this mesh so that the last cell is adjacent to the first one.
+    number of k points in that direction.
     """
     mesh = np.max(positions, axis=0) + 1
-    supercell = mesh[:, np.newaxis] * lattice_vectors
+    return mesh[:, np.newaxis] * lattice_vectors
+
+
+def _periodic_images(positions, lattice_vectors):
+    """Vectors to every cell from all the images of the origin that may be the nearest.
+
+    The last cell is adjacent to the first one, because the supercell is periodic. The
+    result has the shape (number of images, number of positions, 3).
+    """
+    mesh = np.max(positions, axis=0) + 1
+    supercell = _supercell(positions, lattice_vectors)
     fractional = positions / mesh
     fractional = fractional - np.rint(fractional)
     # Wrapping the coordinates finds the nearest image only for orthogonal cells, but
@@ -777,7 +815,4 @@ def _nearest_image_distance(positions, lattice_vectors):
     farthest = np.max(np.linalg.norm(fractional @ supercell, axis=-1))
     counts = _replica_counts(supercell, farthest)
     shifts = itertools.product(*[range(-count, count + 1) for count in counts])
-    distances = [
-        np.linalg.norm((fractional + shift) @ supercell, axis=-1) for shift in shifts
-    ]
-    return np.min(distances, axis=0)
+    return np.array([(fractional + shift) @ supercell for shift in shifts])
