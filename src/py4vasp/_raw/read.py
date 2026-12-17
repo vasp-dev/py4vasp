@@ -1,11 +1,28 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import re
+
 import h5py
 import numpy as np
 
 from py4vasp import exception
 from py4vasp._raw import data
 from py4vasp._util import convert, parse
+
+
+def open_file(filename):
+    """Open the HDF5 file for reading and explain the problem if that is impossible."""
+    try:
+        return h5py.File(filename, "r")
+    except FileNotFoundError:
+        message = f"{filename} could not be opened. Please make sure the file exists."
+        raise exception.FileAccessError(message) from None
+    except OSError:
+        message = (
+            f"Error when reading from {filename}. Please check whether the file "
+            "format is correct and you have the permissions to read it."
+        )
+        raise exception.FileAccessError(message)
 
 
 def select_group(h5f, name):
@@ -22,6 +39,41 @@ def select_group(h5f, name):
         )
         raise exception.FileAccessError(message)
     return group
+
+
+def find_calculations(h5f):
+    """Return the names of all groups of the file that contain the output of VASP.
+
+    The groups may be nested, then the name contains the full path to the group. The
+    search does not continue inside of a calculation. A link to something that does not
+    exist is included, because it presumably pointed to a calculation and leaving it out
+    would hide that data is missing."""
+    names = _find_calculations(h5f, ancestors=[h5f])
+    return sorted(names, key=_sort_numbers_by_value)
+
+
+def is_calculation(group):
+    "VASP writes its version to every file, so this identifies a calculation."
+    from py4vasp._raw.definition import schema  # definition imports this module
+
+    return isinstance(group, h5py.Group) and schema.version.major in group
+
+
+def _find_calculations(group, ancestors):
+    for name in group:
+        item = group.get(name)
+        if item is None or is_calculation(item):
+            yield name
+        elif isinstance(item, h5py.Group) and item not in ancestors:
+            # a link to one of the ancestors would lead to an infinite recursion
+            for nested in _find_calculations(item, [*ancestors, item]):
+                yield f"{name}/{nested}"
+
+
+def _sort_numbers_by_value(name):
+    "Sort run_2 before run_10."
+    parts = re.split(r"([0-9]+)", name)
+    return [int(part) if part.isdecimal() else part for part in parts], name
 
 
 def structure(filename):

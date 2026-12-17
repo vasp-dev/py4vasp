@@ -302,6 +302,7 @@ interface itself, a GitHub issue works too.
 
    calculation
    Calculation
+   Batch
    plot
    broadening
    exception

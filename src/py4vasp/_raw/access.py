@@ -5,8 +5,6 @@ import dataclasses
 import functools
 import pathlib
 
-import h5py
-
 from py4vasp import exception, raw
 from py4vasp._raw import read
 from py4vasp._raw.definition import DEFAULT_FILE, DEFAULT_SOURCE, schema
@@ -118,20 +116,7 @@ class _State:
             return self._files[filename]
 
     def _create_and_enter_context(self, filename):
-        try:
-            h5f = h5py.File(filename, "r")
-        except FileNotFoundError as error:
-            message = (
-                f"{filename} could not be opened. Please make sure the file exists."
-            )
-            raise exception.FileAccessError(message) from None
-        except OSError as error:
-            message = (
-                f"Error when reading from {filename}. Please check whether the file "
-                "format is correct and you have the permissions to read it."
-            )
-            raise exception.FileAccessError(message)
-        return self.exit_stack.enter_context(h5f)
+        return self.exit_stack.enter_context(read.open_file(filename))
 
     def _check_version(self, h5f, required, quantity):
         if not required:

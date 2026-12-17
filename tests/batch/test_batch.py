@@ -4,9 +4,10 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import h5py
 import pytest
 
-from py4vasp import Batch
+from py4vasp import Batch, exception
 
 
 def test_error_when_using_constructor():
@@ -165,3 +166,102 @@ def test_deprecated_names(tmp_path, suffix):
     expected = getattr(Batch, f"from_many_{suffix}")(name=filename)
     assert actual.paths() == expected.paths()
     assert hasattr(actual, "energies")
+
+
+def write_groups(filename, *names):
+    with h5py.File(filename, "w") as h5f:
+        for name in names:
+            h5f[f"{name}/version/major"] = 6
+    return filename
+
+
+def test_from_file_is_lazy(tmp_path):
+    filename = tmp_path / "batch.h5"
+    batch = Batch.from_file(filename)  # the file does not exist yet
+    write_groups(filename, "run_1")
+    assert batch.selections() == ["run_1"]
+    write_groups(filename, "run_1", "run_2")
+    assert batch.selections() == ["run_1", "run_2"]
+
+
+def test_from_file_keeps_location(tmp_path, monkeypatch):
+    write_groups(tmp_path / "batch.h5", "run_1")
+    monkeypatch.chdir(tmp_path)
+    batch = Batch.from_file("batch.h5")
+    monkeypatch.chdir("/")
+    assert batch.selections() == ["run_1"]
+
+
+def test_selections(batch_file):
+    filename, references = batch_file
+    selections = Batch.from_file(filename).selections()
+    assert selections == ["magnets/Fe3O4", "run 2, T=300K", "run_1"]
+
+
+def test_selections_sort_numbers(tmp_path):
+    names = ["data_run_10", "data_run_2", "data_run_1", "scan 3/b", "scan 3/a", "7"]
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", *names))
+    assert batch.selections() == [
+        *("7", "data_run_1", "data_run_2", "data_run_10", "scan 3/a", "scan 3/b")
+    ]
+
+
+def test_selections_with_links(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["external"] = h5py.ExternalLink("vaspout.h5", "/")
+        h5f["nested/broken"] = h5py.ExternalLink("missing.h5", "/")
+        h5f["nested/cycle"] = h5py.SoftLink("/")
+        h5f["dataset"] = 1
+        h5f["group/without/calculation"] = 2
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    # the broken link is included so that a run does not vanish without notice
+    assert batch.selections() == ["external", "nested/broken"]
+
+
+def test_selections_ignore_groups_inside_calculation(tmp_path):
+    names = ["run_1", "run_1/run_2"]
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", *names))
+    assert batch.selections() == ["run_1"]
+
+
+def test_file_without_calculations(tmp_path):
+    with h5py.File(tmp_path / "empty.h5", "w"):
+        pass
+    with pytest.raises(exception.NoData, match="empty.h5"):
+        Batch.from_file(tmp_path / "empty.h5").selections()
+
+
+def test_file_with_single_calculation(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+        h5f["results/positions/scale"] = 1.0
+    with pytest.raises(exception.NoData, match="Calculation.from_file"):
+        Batch.from_file(tmp_path / "vaspout.h5").selections()
+
+
+def test_selections_of_unreadable_file(tmp_path):
+    with pytest.raises(exception.FileAccessError):
+        Batch.from_file(tmp_path / "missing.h5").selections()
+    (tmp_path / "text.h5").write_text("not an HDF5 file")
+    with pytest.raises(exception.FileAccessError):
+        Batch.from_file(tmp_path / "text.h5").selections()
+
+
+def test_from_file_with_incorrect_input():
+    with pytest.raises(exception.IncorrectUsage):
+        Batch.from_file(1)
+
+
+@pytest.mark.parametrize("method", ["paths", "files", "number_of_calculations"])
+def test_single_file_has_no_paths(tmp_path, method):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(exception.IncorrectUsage, match="selections"):
+        getattr(batch, method)()
+
+
+def test_selections_need_single_file():
+    batch = Batch.from_many_paths(name="path")
+    with pytest.raises(exception.IncorrectUsage, match="from_file"):
+        batch.selections()

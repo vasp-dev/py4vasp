@@ -6,37 +6,75 @@ import warnings
 from typing import Dict, List
 
 from py4vasp import combine, exception
+from py4vasp._raw import read
 from py4vasp._util import convert
 
 
 class Batch:
-    """A class to handle batch of multiple calculations at once.
+    """Access many VASP calculations at once.
 
-    This class combines the functionality of the Calculation class for more than one
-    calculation. Create a Batch object using either a wildcard for a set of
-    paths or files or pass in paths and files directly. Then you can access the
-    properties of all calculations via the attributes of the object.
+    There are two ways to set up a batch that provide different functionality.
+
+    If you collected the output of many VASP calculations in a single HDF5 file, use
+    :meth:`from_file`. Every calculation is stored in a group of that file. The method
+    :meth:`selections` lists the calculations contained in the file.
+
+    If the calculations are in separate directories or files, use
+    :meth:`from_many_paths` or :meth:`from_many_files`. Then you can read the energies,
+    forces, and stresses of all calculations with the attributes *energies*, *forces*,
+    and *stresses*. These attributes are not available for a batch from a single file.
 
     Examples
     --------
-    >>> calcs = Batch.from_many_paths(calc1="path_to_calc1", calc2="path_to_calc2")
-    >>> calcs.energies.read() # returns a dictionary with the energies of calc1 and calc2
-    >>> calcs.forces.read()   # returns a dictionary with the forces of calc1 and calc2
-    >>> calcs.stresses.read() # returns a dictionary with the stresses of calc1 and calc2
+    Let's create two example calculations in a new temporary directory and print where
+    they are so that you can look at the files.
+
+    >>> import pathlib, tempfile
+    >>> import h5py
+    >>> import py4vasp
+    >>> path = pathlib.Path(tempfile.mkdtemp())
+    >>> print("The example data is in", path)
+    The example data is in ...
+    >>> for name in ("data_run_1", "data_run_2"):
+    ...     _ = py4vasp.demo.calculation(path / name)
+
+    Collect the output of both calculations in a single file. The name of the group is
+    your choice and may contain a / to organize many calculations in multiple levels.
+
+    >>> with h5py.File(path / "batch.h5", "w") as batch_file:
+    ...     for name in ("data_run_1", "data_run_2"):
+    ...         with h5py.File(path / name / "vaspout.h5", "r") as vaspout:
+    ...             vaspout.copy(vaspout["/"], batch_file, name=name)
+
+    Now you can access both calculations from this file.
+
+    >>> batch = py4vasp.Batch.from_file(path / "batch.h5")
+    >>> batch.selections()
+    ['data_run_1', 'data_run_2']
+
+    Alternatively, you can use the original directories to read the energies, forces, or
+    stresses of all calculations into a dictionary.
+
+    >>> batch = py4vasp.Batch.from_many_paths(
+    ...     first=path / "data_run_1", second=path / "data_run_2"
+    ... )
+    >>> batch.energies.read()
+    {'first': [{...}], 'second': [{...}]}
 
     Notes
     -----
-    To create new instances, you should use the classmethod :meth:`from_many_paths` or
-    :meth:`from_many_files`. This will ensure that the paths to your VASP calculations are
-    properly set and all features work as intended. Note that this is an alpha version
-    and the API might change in the future.
+    To create new instances, you should use one of the classmethods and *not* the
+    constructor. Note that this is an alpha version and the API might change in the
+    future.
     """
+
+    _file = None
 
     def __init__(self, *args, **kwargs):
         if not kwargs.get("_internal"):
             message = """\
-Please setup new Batch instance using the classmethod Batch.from_many_paths()
-or Batch.from_many_files() instead of the constructor Batch()."""
+Please setup new Batch instance using the classmethod Batch.from_file(),
+Batch.from_many_paths(), or Batch.from_many_files() instead of the constructor Batch()."""
             raise exception.IncorrectUsage(message)
 
     def _path_finder(**kwargs):
@@ -51,6 +89,60 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             else:
                 paths = [paths]
             yield key, paths
+
+    @classmethod
+    def from_file(cls, file_name):
+        """Set up a Batch for many calculations stored in a single HDF5 file.
+
+        VASP writes one file per calculation. If you run many calculations, you can
+        collect their output in a single file, where each calculation is stored in its
+        own group. The groups may be nested, e.g. *convergence/encut_400*. A group may
+        also be an external link to the vaspout.h5 file of the calculation, then you do
+        not need to copy the data.
+
+        Creating the Batch does not open the file. All data is loaded lazily, i.e., at
+        the moment when it is needed.
+
+        Use :meth:`from_many_files` instead if every calculation is in its own file.
+
+        Parameters
+        ----------
+        file_name : str or pathlib.Path
+            Name of the file in which the calculations are stored.
+
+        Returns
+        -------
+        Batch
+            A batch accessing the calculations in the given file.
+
+        Examples
+        --------
+        Let's create a file that links to two example calculations.
+
+        >>> import pathlib, tempfile
+        >>> import h5py
+        >>> import py4vasp
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> print("The example data is in", path)
+        The example data is in ...
+        >>> with h5py.File(path / "batch.h5", "w") as batch_file:
+        ...     for name in ("encut_400", "encut_500"):
+        ...         _ = py4vasp.demo.calculation(path / name)
+        ...         link = h5py.ExternalLink(f"{name}/vaspout.h5", "/")
+        ...         batch_file[f"convergence/{name}"] = link
+
+        Now you can access the calculations in the file.
+
+        >>> batch = py4vasp.Batch.from_file(path / "batch.h5")
+        >>> batch.selections()
+        ['convergence/encut_400', 'convergence/encut_500']
+        """
+        if not isinstance(file_name, (str, pathlib.Path)):
+            message = "Please provide the name of the file as a string or pathlib.Path."
+            raise exception.IncorrectUsage(message)
+        batch = cls(_internal=True)
+        batch._file = pathlib.Path(file_name).expanduser().resolve()
+        return batch
 
     @classmethod
     def from_many_paths(cls, **kwargs):
@@ -113,17 +205,62 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         _warn_about_new_name("from_files", "from_many_files")
         return cls.from_many_files(**kwargs)
 
+    def selections(self) -> List[str]:
+        """List the names of all calculations in the file.
+
+        This requires that you created the batch with :meth:`from_file`. Every group
+        that contains the version of VASP is a calculation. The name is the full path of
+        the group in the file. Only the structure of the file is inspected, no data of
+        the calculations is loaded. A link to a file that does not exist is included in
+        the list.
+
+        Returns
+        -------
+        list[str]
+            The names of the calculations. They are sorted alphabetically, but numbers
+            are sorted by their value so that *run_2* comes before *run_10*.
+        """
+        self._raise_error_if_not_from_file()
+        with read.open_file(self._file) as h5f:
+            result = read.find_calculations(h5f)
+            if not result:
+                raise exception.NoData(self._no_calculation_message(h5f))
+        return result
+
+    def _no_calculation_message(self, h5f):
+        message = f"The file {self._file} does not contain any group with the output of a VASP calculation."
+        if read.is_calculation(h5f):
+            message += f""" It is the output of a single calculation, which you can read with
+Calculation.from_file("{self._file}")."""
+        return message
+
+    def _raise_error_if_not_from_file(self):
+        if self._file is None:
+            message = (
+                "This is only available if you created the batch with Batch.from_file."
+            )
+            raise exception.IncorrectUsage(message)
+
+    def _raise_error_if_from_file(self):
+        if self._file is not None:
+            message = """\
+All calculations of this batch are in a single file, so they have no separate paths or
+files. Please use selections() to list the calculations in the file."""
+            raise exception.IncorrectUsage(message)
+
     def paths(self) -> Dict[str, List[pathlib.Path]]:
         """Return the paths of the calculations."""
+        self._raise_error_if_from_file()
         return self._paths
 
     def files(self) -> Dict[str, List[pathlib.Path]]:
         """Return the files of the calculations."""
+        self._raise_error_if_from_file()
         return self._files
 
     def number_of_calculations(self) -> Dict[str, int]:
         """Return the number of calculations for each calculation."""
-        return {key: len(value) for key, value in self._paths.items()}
+        return {key: len(value) for key, value in self.paths().items()}
 
 
 def _warn_about_new_name(old_name, new_name):
