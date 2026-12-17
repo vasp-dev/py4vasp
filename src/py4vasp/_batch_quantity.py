@@ -1,9 +1,17 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import inspect
+
 from py4vasp import exception
-from py4vasp._calculation.dispatch import UNAVAILABLE_EXCEPTIONS, count_steps_of_source
+from py4vasp._calculation.dispatch import (
+    UNAVAILABLE_EXCEPTIONS,
+    _availability_quantity_of,
+    _parse_selections,
+    count_steps_of_source,
+)
 
 _DEFAULT_STEPS = object()  # None is different, because it could be passed by the user
+_HOW_TO_SKIP = "Set skip_unavailable=True to leave out calculations without this data."
 
 
 class BatchQuantity:
@@ -25,24 +33,36 @@ class BatchQuantity:
     def __getitem__(self, steps) -> "BatchQuantity":
         return BatchQuantity(self._batch, self._name, steps)
 
-    def read(self, *args, **kwargs):
+    def read(self, *args, skip_unavailable=False, **kwargs):
         """Read the quantity for every calculation of the batch.
 
         Parameters
         ----------
         *args, **kwargs
-            All arguments are passed on to the *read* method of the quantity, please
-            check the documentation there.
+            All other arguments are passed on to the *read* method of the quantity,
+            please check the documentation there.
+        skip_unavailable : bool
+            By default, py4vasp raises an error if any calculation does not contain the
+            data. Set this to True to leave out these calculations instead. Other
+            errors, e.g. a typo in the selection, are always raised.
 
         Returns
         -------
         dict
             The names of the calculations are the keys and the results of *read* are
-            the values.
+            the values. Use :meth:`is_available` to find out which calculations are
+            left out if you set *skip_unavailable*.
         """
-        return {
-            name: self._read(name, *args, **kwargs) for name in self._batch.selections()
-        }
+        result = {}
+        for name in self._batch.selections():
+            try:
+                result[name] = self._read(name, args, kwargs, skip_unavailable)
+            except UNAVAILABLE_EXCEPTIONS as error:
+                if skip_unavailable:
+                    continue
+                _explain(error, _HOW_TO_SKIP)
+                raise
+        return result
 
     def is_available(self, selection=None, method=None):
         """Check for every calculation of the batch whether the quantity is available.
@@ -85,12 +105,29 @@ class BatchQuantity:
         except UNAVAILABLE_EXCEPTIONS:
             return False
 
-    def _read(self, calculation, *args, **kwargs):
+    def _read(self, calculation, args, kwargs, check_steps):
         try:
-            return self._select(calculation).read(*args, **kwargs)
+            quantity = self._select(calculation)
+            if check_steps:  # reading all of zero steps does not raise an error
+                self._raise_error_if_no_steps(calculation, args, kwargs)
+            return quantity.read(*args, **kwargs)
         except (exception.Py4VaspError, IndexError) as error:
-            _name_calculation(error, calculation)
+            if not isinstance(error, UNAVAILABLE_EXCEPTIONS):
+                # without any steps, quantities raise the same errors as for wrong input
+                self._raise_error_if_no_steps(calculation, args, kwargs)
+            if f"'{calculation}'" not in str(error):
+                _explain(error, f"The error occurred in the calculation '{calculation}'.")
             raise
+
+    def _raise_error_if_no_steps(self, calculation, args, kwargs):
+        quantity = self._select_all(calculation)
+        arguments = inspect.signature(quantity.read).bind(*args, **kwargs).arguments
+        for source in _selected_sources(quantity, arguments.get("selection")):
+            if count_steps_of_source(quantity, source) == 0:
+                message = f"""\
+The calculation '{calculation}' does not contain a single step for the quantity \
+{self._name}. Please check that VASP did not stop in the first step."""
+                raise exception.NoData(message)
 
     def _select(self, calculation):
         quantity = self._select_all(calculation)
@@ -105,8 +142,10 @@ class BatchQuantity:
         return getattr(self._batch[calculation], self._name)
 
 
-def _name_calculation(error, calculation):
-    message = str(error)
-    if f"'{calculation}'" not in message:
-        explanation = f" The error occurred in the calculation '{calculation}'."
-        error.args = (message + explanation, *error.args[1:])
+def _selected_sources(quantity, selection):
+    contexts = _parse_selections(_availability_quantity_of(quantity), selection)
+    return {context.selection_name for context in contexts}
+
+
+def _explain(error, explanation):
+    error.args = (f"{error} {explanation}", *error.args[1:])

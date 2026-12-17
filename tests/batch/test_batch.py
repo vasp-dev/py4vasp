@@ -514,11 +514,12 @@ def test_error_selecting_steps_of_quantity_without_steps(batch_file):
         batch.system[0].read()
 
 
-@pytest.fixture
-def batch_with_broken_runs(tmp_path):
+@pytest.fixture(scope="module")
+def batch_with_broken_runs(tmp_path_factory):
     "Only the calculations good and short contain the energy and force."
     from py4vasp import demo
 
+    tmp_path = tmp_path_factory.mktemp("broken_runs")
     names = ["good", "link_gone", "no_data", "no_steps", "short", "truncated"]
     with h5py.File(tmp_path / "batch.h5", "w") as h5f:
         for name in names:
@@ -563,3 +564,55 @@ def test_is_available_passes_arguments(batch_with_broken_runs):
     assert not any(batch.energy.is_available("afqmc").values())
     # the exciton supercell does not depend on the steps of the relaxation
     assert batch.structure.is_available("exciton")["no_steps"]
+
+
+@pytest.mark.parametrize("quantity", ["energy", "force", "stress", "structure"])
+@pytest.mark.parametrize("steps", [None, slice(None)])
+def test_skip_unavailable_calculations(batch_with_broken_runs, quantity, steps):
+    quantity = getattr(batch_with_broken_runs, quantity)
+    quantity = quantity if steps is None else quantity[steps]
+    assert list(quantity.read(skip_unavailable=True)) == ["good", "short"]
+
+
+def test_skip_unavailable_source(batch_with_broken_runs):
+    batch = batch_with_broken_runs
+    assert batch.energy.read("afqmc", skip_unavailable=True) == {}
+    structures = batch.structure.read(selection="exciton", skip_unavailable=True)
+    assert list(structures) == ["good", "no_data", "no_steps", "short"]
+
+
+@pytest.mark.parametrize("skip_unavailable", [True, False])
+def test_skip_does_not_hide_wrong_usage(batch_with_broken_runs, skip_unavailable):
+    batch = batch_with_broken_runs
+    arguments = {"skip_unavailable": skip_unavailable}
+    with pytest.raises(exception.IncorrectUsage, match="TOTEN"):
+        batch.energy.read("TOTNE", **arguments)
+    with pytest.raises(TypeError):
+        batch.energy.read(unknown_argument=1, **arguments)
+    with pytest.raises(exception.IncorrectUsage, match="system"):
+        batch.system[0].read(**arguments)
+
+
+@pytest.mark.parametrize("quantity", ["energy", "force"])
+def test_skip_does_not_hide_missing_step(batch_with_broken_runs, quantity):
+    quantity = getattr(batch_with_broken_runs, quantity)
+    with pytest.raises((IndexError, exception.IncorrectUsage), match="'short'"):
+        quantity[5].read(skip_unavailable=True)
+
+
+def test_skip_does_not_hide_missing_file(tmp_path):
+    with pytest.raises(exception.FileAccessError):
+        Batch.from_file(tmp_path / "missing.h5").energy.read(skip_unavailable=True)
+
+
+@pytest.mark.parametrize("quantity", ["energy", "force"])
+def test_error_if_calculation_has_no_steps(tmp_path, quantity):
+    from py4vasp import demo
+
+    demo.calculation(tmp_path / "run")
+    keep_steps(tmp_path / "run/vaspout.h5", 0)
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["no_steps"] = h5py.ExternalLink("run/vaspout.h5", "/")
+    quantity = getattr(Batch.from_file(tmp_path / "batch.h5"), quantity)
+    with pytest.raises(exception.NoData, match="'no_steps'.*skip_unavailable"):
+        quantity.read()
