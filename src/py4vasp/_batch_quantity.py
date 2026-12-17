@@ -1,9 +1,12 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import inspect
+import operator
 
 from py4vasp import exception
+from py4vasp._calculation import GROUPS
 from py4vasp._calculation.dispatch import (
+    _REGISTRY,
     UNAVAILABLE_EXCEPTIONS,
     _availability_quantity_of,
     _parse_selections,
@@ -56,7 +59,9 @@ class BatchQuantity:
         result = {}
         for name in self._batch.selections():
             try:
-                result[name] = self._read(name, args, kwargs, skip_unavailable)
+                if skip_unavailable and not self._can_read(name, args, kwargs):
+                    continue
+                result[name] = self._read(name, args, kwargs)
             except UNAVAILABLE_EXCEPTIONS as error:
                 if skip_unavailable:
                     continue
@@ -96,21 +101,19 @@ class BatchQuantity:
                 for source in selection
             }
         try:
-            quantity = self._select(calculation)
-            if not hasattr(quantity, "is_available"):
-                # [] selects something else than steps, e.g. one of the instances
-                quantity = self._select_all(calculation)
+            quantity = self._select_for_availability(calculation)
             available = quantity.is_available(selection, method=method)
             return available and count_steps_of_source(quantity, selection) != 0
         except UNAVAILABLE_EXCEPTIONS:
             return False
 
-    def _read(self, calculation, args, kwargs, check_steps):
+    def _can_read(self, calculation, args, kwargs):
+        sources = self._selected_sources(calculation, args, kwargs)
+        return all(self._is_available(calculation, source, "read") for source in sources)
+
+    def _read(self, calculation, args, kwargs):
         try:
-            quantity = self._select(calculation)
-            if check_steps:  # reading all of zero steps does not raise an error
-                self._raise_error_if_no_steps(calculation, args, kwargs)
-            return quantity.read(*args, **kwargs)
+            return self._select(calculation).read(*args, **kwargs)
         except (exception.Py4VaspError, IndexError) as error:
             if not isinstance(error, UNAVAILABLE_EXCEPTIONS):
                 # without any steps, quantities raise the same errors as for wrong input
@@ -121,13 +124,20 @@ class BatchQuantity:
 
     def _raise_error_if_no_steps(self, calculation, args, kwargs):
         quantity = self._select_all(calculation)
-        arguments = inspect.signature(quantity.read).bind(*args, **kwargs).arguments
-        for source in _selected_sources(quantity, arguments.get("selection")):
+        for source in self._selected_sources(calculation, args, kwargs):
             if count_steps_of_source(quantity, source) == 0:
                 message = f"""\
 The calculation '{calculation}' does not contain a single step for the quantity \
 {self._name}. Please check that VASP did not stop in the first step."""
                 raise exception.NoData(message)
+
+    def _selected_sources(self, calculation, args, kwargs):
+        quantity = self._select_all(calculation)
+        arguments = inspect.signature(quantity.read).bind(*args, **kwargs).arguments
+        contexts = _parse_selections(
+            _availability_quantity_of(quantity), arguments.get("selection")
+        )
+        return {context.selection_name for context in contexts}
 
     def _select(self, calculation):
         quantity = self._select_all(calculation)
@@ -138,13 +148,52 @@ The calculation '{calculation}' does not contain a single step for the quantity 
             raise exception.IncorrectUsage(message)
         return quantity[self._steps]
 
+    def _select_for_availability(self, calculation):
+        # Whether the data exists does not depend on the steps. However, [] may also
+        # select the source of a density or one of many instances of the same quantity.
+        try:
+            quantity = self._select(calculation)
+        except IndexError:
+            return self._select_all(calculation)
+        if hasattr(quantity, "is_available"):
+            return quantity
+        return self._select_all(calculation)
+
     def _select_all(self, calculation):
-        return getattr(self._batch[calculation], self._name)
+        return operator.attrgetter(self._name)(self._batch[calculation])
+
+    def __getattr__(self, name):
+        # called only if the attribute does not exist
+        if name.startswith("_"):
+            raise AttributeError(name)
+        message = f"The quantity {self._name} of a batch has no attribute '{name}'."
+        if hasattr(_class_of(self._name), name):
+            message += f""" It is available for a single calculation, please use
+batch[name].{self._name}.{name} instead."""
+        raise AttributeError(message)
 
 
-def _selected_sources(quantity, selection):
-    contexts = _parse_selections(_availability_quantity_of(quantity), selection)
-    return {context.selection_name for context in contexts}
+class BatchGroup:
+    "Namespace for the quantities of a group, e.g. *batch.phonon.dos*."
+
+    def __init__(self, batch, name):
+        self._batch = batch
+        self._name = name
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        if name not in GROUPS[self._name]:
+            raise AttributeError(f"The group {self._name} has no quantity '{name}'.")
+        return BatchQuantity(self._batch, f"{self._name}.{name}")
+
+    def __dir__(self):
+        return list(GROUPS[self._name])
+
+
+def _class_of(quantity_name):
+    group, _, member = quantity_name.rpartition(".")
+    return _REGISTRY[group][member] if group else _REGISTRY[member]
 
 
 def _explain(error, explanation):

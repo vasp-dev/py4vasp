@@ -6,8 +6,8 @@ import warnings
 from typing import Dict, Iterator, List
 
 from py4vasp import combine, exception
-from py4vasp._batch_quantity import BatchQuantity
-from py4vasp._calculation import QUANTITIES, Calculation
+from py4vasp._batch_quantity import BatchGroup, BatchQuantity
+from py4vasp._calculation import GROUPS, QUANTITIES, Calculation
 from py4vasp._calculation.dispatch import FileSource
 from py4vasp._raw import read
 from py4vasp._util import convert, suggest
@@ -326,12 +326,19 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         # called only if the attribute does not exist
         if name in QUANTITIES:
             return BatchQuantity(self, name)
+        if name in GROUPS:
+            return BatchGroup(self, name)
         message = f"'Batch' object has no attribute '{name}'"
         if name in _QUANTITY_OF_ATTRIBUTE:
             quantity = _QUANTITY_OF_ATTRIBUTE[name]
             message += f""" if it is created from a single file. Please use
 {{name: batch[name].{quantity}.read() for name in batch}} instead."""
         raise AttributeError(message)
+
+    def __dir__(self):
+        # the quantities are resolved in __getattr__, so Tab completion only finds
+        # them if they are named here
+        return sorted({*super().__dir__(), *QUANTITIES, *GROUPS})
 
     def __iter__(self) -> Iterator[str]:
         "Iterate over the names of all calculations in the file."

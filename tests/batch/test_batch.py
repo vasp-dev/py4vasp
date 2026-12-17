@@ -1,5 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import copy
+import operator
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -616,3 +618,60 @@ def test_error_if_calculation_has_no_steps(tmp_path, quantity):
     quantity = getattr(Batch.from_file(tmp_path / "batch.h5"), quantity)
     with pytest.raises(exception.NoData, match="'no_steps'.*skip_unavailable"):
         quantity.read()
+
+
+def test_every_quantity_is_accessible(tmp_path):
+    from py4vasp import demo
+
+    calculation = demo.calculation(tmp_path / "run")
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["run"] = h5py.ExternalLink("run/vaspout.h5", "/")
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    in_group = batch["run"]
+    for name in calculation.selections():
+        get_quantity = operator.attrgetter(name)
+        available = get_quantity(in_group).is_available()
+        assert get_quantity(batch).is_available() == {"run": available}, name
+        if name in ("neighbor_list", "reaction_path"):
+            continue  # these need additional arguments
+        result = get_quantity(batch).read(skip_unavailable=True)
+        assert list(result) == (["run"] if available else []), name
+
+
+def test_arguments_are_passed_to_quantity(batch_file):
+    batch = Batch.from_file(batch_file[0])
+    neighbor_lists = batch.neighbor_list.read(cutoff=3.0)
+    assert list(neighbor_lists) == batch.selections()
+    with pytest.raises(TypeError, match="cutoff"):
+        batch.neighbor_list.read()
+
+
+def test_operator_selects_something_else_than_steps(batch_file, Assert):
+    batch = Batch.from_file(batch_file[0])
+    actual = batch.density["charge"].read(skip_unavailable=True)["run_1"]
+    expected = batch["run_1"].density["charge"].read()
+    Assert.allclose(actual["charge"], expected["charge"])
+    # the example data contains zero instances of the self energy
+    self_energy = batch.electron_phonon.self_energy[0]
+    assert not any(self_energy.is_available().values())
+    assert self_energy.read(skip_unavailable=True) == {}
+
+
+def test_tab_completion(tmp_path):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    assert {"energy", "phonon", "selections"} <= set(dir(batch))
+    assert {"dos", "band"} <= set(dir(batch.phonon))
+    assert {"read", "is_available"} <= set(dir(batch.energy))
+
+
+def test_unknown_attributes(tmp_path):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(AttributeError, match="'Batch'.*unknown"):
+        batch.unknown
+    with pytest.raises(AttributeError, match="phonon.*unknown"):
+        batch.phonon.unknown
+    with pytest.raises(AttributeError, match=r"batch\[name\]\.phonon\.dos\.plot"):
+        batch.phonon.dos.plot
+    with pytest.raises(AttributeError, match="unknown"):
+        batch.energy.unknown
+    assert copy.deepcopy(batch.energy)._name == "energy"
