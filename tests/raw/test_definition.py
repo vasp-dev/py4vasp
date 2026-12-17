@@ -1,9 +1,13 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import dataclasses
 from unittest.mock import patch
+
+import pytest
 
 from py4vasp import raw
 from py4vasp._raw.definition import schema
+from py4vasp._raw.schema import Fallback, Length
 
 
 def test_all_quantities_have_default():
@@ -17,6 +21,32 @@ def test_all_quantities_have_default():
 
 def test_schema_is_valid():
     schema.verify()
+
+
+@pytest.mark.parametrize("quantity", schema.sources)
+def test_datasets_are_relative_to_the_calculation(quantity):
+    # HDF5 resolves an absolute path from the root of the file, so a calculation stored
+    # in a group would read the data of something else or none at all
+    absolute_paths = [
+        (source, path)
+        for source, specification in schema.sources[quantity].items()
+        for path in _dataset_paths(specification.data)
+        if path.startswith("/")
+    ]
+    assert absolute_paths == []
+
+
+def _dataset_paths(data):
+    if data is None:
+        return
+    for field in dataclasses.fields(data):
+        value = getattr(data, field.name)
+        if isinstance(value, Fallback):
+            yield from value.datasets
+        elif isinstance(value, Length):
+            yield value.dataset
+        elif isinstance(value, str):
+            yield value
 
 
 def test_structure_links_symmetry():
