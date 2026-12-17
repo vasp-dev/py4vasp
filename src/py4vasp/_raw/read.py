@@ -75,7 +75,7 @@ def find_calculations(h5f):
     included, because it presumably pointed to a calculation and leaving it out would
     hide that data is missing."""
     names = _find_calculations(h5f, ancestors=[h5f])
-    return sorted(names, key=_sort_numbers_by_value)
+    return sorted(names, key=sort_numbers_by_value)
 
 
 def is_calculation(group):
@@ -127,7 +127,7 @@ def _find_calculations(group, ancestors):
                 yield f"{name}/{nested}"
 
 
-def _sort_numbers_by_value(name):
+def sort_numbers_by_value(name):
     "Sort run_2 before run_10."
     parts = re.split(r"([0-9]+)", name)
     return [int(part) if part.isdecimal() else part for part in parts], name

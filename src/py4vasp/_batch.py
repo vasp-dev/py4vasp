@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import functools
 import inspect
 import pathlib
 import warnings
@@ -113,12 +114,12 @@ Batch.from_many_paths(), or Batch.from_many_files() instead of the constructor B
                 message = """\
 Please provide a path to a VASP calculation as a string or pathlib.Path."""
                 raise exception.IncorrectUsage(message)
-            paths = pathlib.Path(value).expanduser().absolute()
-            if "*" in paths.as_posix():
-                paths = sorted(list(paths.parent.glob(paths.name)))
+            pattern = pathlib.Path(value).expanduser().absolute()
+            if _has_wildcard(pattern):
+                paths = sorted(list(pattern.parent.glob(pattern.name)))
             else:
-                paths = [paths]
-            yield key, paths
+                paths = [pattern]
+            yield key, pattern, paths
 
     @classmethod
     def from_file(cls, file_name):
@@ -189,12 +190,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         ----------
         **kwargs : Dict[str, str or pathlib.Path]
             A dictionary with the name of the calculation as key and the path to the
-            calculation as value. Wildcards are allowed.
+            calculation as value. The last part of the path may contain the wildcard *,
+            then the batch contains all matching directories.
         """
         calculations = cls(_internal=True)
         calculations._paths = {}
-        for key, paths in cls._path_finder(**kwargs):
+        calculations._patterns = {}
+        for key, pattern, paths in cls._path_finder(**kwargs):
             calculations._paths[key] = paths
+            calculations._patterns[key] = pattern
         calculations = _add_all_combination_classes(
             calculations, _add_attribute_from_path
         )
@@ -213,12 +217,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         ----------
         **kwargs : Dict[str, str or pathlib.Path]
             A dictionary with the name of the calculation as key and the files to the
-            calculation as value. Wildcards are allowed.
+            calculation as value. The name of the file may contain the wildcard *, then
+            the batch contains all matching files.
         """
         calculations = cls(_internal=True)
         calculations._paths = {}
         calculations._files = {}
-        for key, paths in cls._path_finder(**kwargs):
+        calculations._patterns = {}
+        for key, pattern, paths in cls._path_finder(**kwargs):
+            calculations._patterns[key] = pattern
             basedir_paths = [path.parent for path in paths]
             calculations._paths[key] = basedir_paths
             calculations._files[key] = paths
@@ -240,21 +247,27 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         return cls.from_many_files(**kwargs)
 
     def selections(self) -> List[str]:
-        """List the names of all calculations in the file.
+        """List the names of all calculations in the batch.
 
-        This requires that you created the batch with :meth:`from_file`. Every group
-        that contains the version of VASP is a calculation. The name is the full path of
-        the group in the file. Only the structure of the file is inspected, no data of
-        the calculations is loaded. A link to a file that does not exist is included in
-        the list.
+        If you created the batch with :meth:`from_file`, every group of the file that
+        contains the version of VASP is a calculation. The name is the full path of the
+        group in the file. Only the structure of the file is inspected, no data of the
+        calculations is loaded. A link to a file that does not exist is included in the
+        list.
+
+        If you created the batch with :meth:`from_many_paths` or :meth:`from_many_files`,
+        the names are the ones you chose. If the path contains a wildcard, the name of
+        every matching directory or file is appended, e.g. *name/run_1* and *name/run_2*.
 
         Returns
         -------
         list[str]
             The names of the calculations. They are sorted alphabetically, but numbers
-            are sorted by their value so that *run_2* comes before *run_10*.
+            are sorted by their value so that *run_2* comes before *run_10*. The names
+            you chose yourself keep the order in which you passed them.
         """
-        self._raise_error_if_not_from_file()
+        if self._file is None:
+            return list(self._locations)
         with read.open_file(self._file) as h5f:
             result = read.find_calculations(h5f)
             if not result:
@@ -262,16 +275,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         return result
 
     def __getitem__(self, selection: str) -> Calculation:
-        """Access one of the calculations in the file.
+        """Access one of the calculations in the batch.
 
-        This requires that you created the batch with :meth:`from_file`. py4vasp checks
-        immediately that the calculation exists, but loads its data only when you use
-        one of the quantities.
+        py4vasp checks immediately that the batch contains the calculation, but loads
+        its data only when you use one of the quantities.
 
-        If you save an image or csv file of a quantity without specifying a filename,
-        it is written next to the file of the batch with a name that depends only on
-        the quantity. Specify the filename to keep the output of more than one
-        calculation.
+        If you created the batch with :meth:`from_file` and save an image or csv file of
+        a quantity without specifying a filename, it is written next to the file of the
+        batch with a name that depends only on the quantity. Specify the filename to
+        keep the output of more than one calculation.
 
         Parameters
         ----------
@@ -282,8 +294,8 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         -------
         Calculation
             Provides the same quantities as any other calculation. The INCAR, KPOINTS,
-            and POSCAR files are not part of the batch, so you can only access what VASP
-            stored in the HDF5 file.
+            and POSCAR files are not part of a single HDF5 file, so for a batch created
+            with :meth:`from_file` you can only access what VASP stored in there.
 
         Examples
         --------
@@ -307,13 +319,14 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         >>> calculation.bandgap.read()
         {...}
         """
-        self._raise_error_if_not_from_file()
         if not isinstance(selection, str):
             message = (
                 f"Please select the calculation with its name as a string, not "
                 f"{selection!r}. Use selections() to list the available names."
             )
             raise exception.IncorrectUsage(message)
+        if self._file is None:
+            return self._separate_calculation(selection)
         with read.open_file(self._file) as h5f:
             # the lookup avoids the search through the whole file
             found = read.contains_calculation(h5f, selection)
@@ -321,6 +334,33 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             self._raise_error_calculation_not_found(selection)
         source = FileSource(self._file.parent, file=self._file.name, group=selection)
         return Calculation._from_source(source, file=self._file.name)
+
+    def _separate_calculation(self, selection):
+        location = self._locations.get(selection)
+        if location is None:
+            self._raise_error_calculation_not_found(selection)
+        if hasattr(self, "_files"):
+            return Calculation.from_file(location)
+        return Calculation.from_path(location)
+
+    @functools.cached_property
+    def _locations(self):
+        "Map the name of every calculation to its path or file."
+        matches = self._files if hasattr(self, "_files") else self._paths
+        result = {}
+        for key, pattern in self._patterns.items():
+            if not matches[key]:
+                _raise_error_no_match(key, pattern)
+            paths = {path.name: path for path in matches[key]}
+            for path_name in sorted(paths, key=read.sort_numbers_by_value):
+                name = f"{key}/{path_name}" if _has_wildcard(pattern) else key
+                if name in result:
+                    message = f"""\
+The name "{name}" refers to more than one calculation, because {key} contains a \
+wildcard. Please choose different names."""
+                    raise exception.IncorrectUsage(message)
+                result[name] = paths[path_name]
+        return result
 
     def __getattr__(self, name):
         # called only if the attribute does not exist
@@ -341,11 +381,11 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         return sorted({*super().__dir__(), *QUANTITIES, *GROUPS})
 
     def __iter__(self) -> Iterator[str]:
-        "Iterate over the names of all calculations in the file."
+        "Iterate over the names of all calculations in the batch."
         return iter(self.selections())
 
     def __len__(self) -> int:
-        "The number of calculations in the file."
+        "The number of calculations in the batch."
         return len(self.selections())
 
     def __bool__(self) -> bool:
@@ -354,14 +394,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
 
     def _raise_error_calculation_not_found(self, selection):
         available = self.selections()
-        if selection in available:  # it is a link, opening it explains the problem
+        if self._file is not None and selection in available:  # it is a link, opening it explains the problem
             with read.open_calculation(self._file, selection):
                 pass
         names = [f'"{name}"' for name in available[:MAX_NAMES_IN_ERROR]]
         if len(available) > len(names):
             names.append(f"... ({len(available)} in total)")
+        container = "The batch" if self._file is None else f"The file {self._file}"
         message = (
-            f'The file {self._file} does not contain the calculation "{selection}". '
+            f'{container} does not contain the calculation "{selection}". '
             f"{suggest.did_you_mean(selection, available)}Available calculations are: "
             f"{', '.join(names)}."
         )
@@ -373,13 +414,6 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             message += f""" It is the output of a single calculation, which you can read with
 Calculation.from_file("{self._file}")."""
         return message
-
-    def _raise_error_if_not_from_file(self):
-        if self._file is None:
-            message = (
-                "This is only available if you created the batch with Batch.from_file."
-            )
-            raise exception.IncorrectUsage(message)
 
     def _raise_error_if_from_file(self):
         if self._file is not None:
@@ -401,6 +435,17 @@ files. Please use selections() to list the calculations in the file."""
     def number_of_calculations(self) -> Dict[str, int]:
         """Return the number of calculations for each calculation."""
         return {key: len(value) for key, value in self.paths().items()}
+
+
+def _has_wildcard(path):
+    return "*" in path.as_posix()
+
+
+def _raise_error_no_match(key, pattern):
+    message = f'There is no calculation for "{key}", because nothing matches {pattern}.'
+    if _has_wildcard(pattern.parent):
+        message += " Only the last part of the path may contain a wildcard."
+    raise exception.IncorrectUsage(message)
 
 
 def _warn_about_new_name(old_name, new_name):

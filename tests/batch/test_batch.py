@@ -265,12 +265,6 @@ def test_single_file_has_no_paths(tmp_path, method):
         getattr(batch, method)()
 
 
-def test_selections_need_single_file():
-    batch = Batch.from_many_paths(name="path")
-    with pytest.raises(exception.IncorrectUsage, match="from_file"):
-        batch.selections()
-
-
 def test_getitem(batch_file, Assert):
     filename, references = batch_file
     batch = Batch.from_file(filename)
@@ -355,12 +349,6 @@ def test_getitem_needs_string(tmp_path, selection):
         batch[selection]
 
 
-def test_getitem_needs_single_file():
-    batch = Batch.from_many_paths(name="path")
-    with pytest.raises(exception.IncorrectUsage, match="from_file"):
-        batch["name"]
-
-
 def test_iterate_over_batch(batch_file):
     filename, _ = batch_file
     batch = Batch.from_file(filename)
@@ -372,13 +360,6 @@ def test_iterate_over_batch(batch_file):
 def test_len(batch_file, tmp_path):
     filename, references = batch_file
     assert len(Batch.from_file(filename)) == len(references)
-
-
-@pytest.mark.parametrize("function", [list, len])
-def test_iteration_needs_single_file(function):
-    batch = Batch.from_many_paths(name="path")
-    with pytest.raises(exception.IncorrectUsage, match="from_file"):
-        function(batch)
 
 
 def test_truth_value_does_not_open_file(tmp_path):
@@ -675,3 +656,88 @@ def test_unknown_attributes(tmp_path):
     with pytest.raises(AttributeError, match="unknown"):
         batch.energy.unknown
     assert copy.deepcopy(batch.energy)._name == "energy"
+
+
+@pytest.fixture(scope="module")
+def separate_runs(tmp_path_factory):
+    from py4vasp import demo
+
+    path = tmp_path_factory.mktemp("separate_runs")
+    for name in ("run_1", "run_2", "run_10", "other"):
+        demo.calculation(path / name)
+    (path / "files").mkdir()
+    for name in ("run_1", "run_2", "run_10"):
+        os.symlink(path / name / "vaspout.h5", path / "files" / f"{name}.h5")
+    return path
+
+
+def test_wildcard_expands_to_names(separate_runs):
+    path = separate_runs
+    batch = Batch.from_many_paths(first=path / "run_*", second=path / "other")
+    names = ["first/run_1", "first/run_2", "first/run_10", "second"]
+    assert batch.selections() == list(batch) == names
+    assert len(batch) == 4
+    assert "first/run_2" in batch
+    assert list(batch.energy.read()) == names
+    assert batch.energy.is_available() == {name: True for name in names}
+    assert batch["first/run_2"].path() == path / "run_2"
+    assert batch["second"].path() == path / "other"
+
+
+def test_names_of_many_files(separate_runs):
+    path = separate_runs / "files"
+    batch = Batch.from_many_files(first=path / "run_*.h5", second=path / "run_1.h5")
+    names = ["first/run_1.h5", "first/run_2.h5", "first/run_10.h5", "second"]
+    assert batch.selections() == names
+    actual = batch.force[:].read()
+    assert list(actual) == names
+    assert actual["second"]["forces"].shape == (12, 7, 3)
+    # only the file but not the rest of the directory is accessed
+    assert not batch["second"].density.is_available()
+
+
+def test_wildcard_with_single_match_is_expanded(separate_runs):
+    # the names do not depend on how many calculations there are
+    batch = Batch.from_many_paths(name=separate_runs / "oth*")
+    assert batch.selections() == ["name/other"]
+
+
+def test_wildcard_without_match_raises_error(tmp_path):
+    batch = Batch.from_many_paths(good=tmp_path, bad=tmp_path / "missing_*")
+    for function in (Batch.selections, lambda batch: batch.energy.read()):
+        with pytest.raises(exception.IncorrectUsage, match=r"missing_\*") as error:
+            function(batch)
+    assert "last part" not in str(error.value)
+    # this result does not change, because MLFFErrorAnalysis relies on it
+    assert batch.paths() == {"good": [tmp_path], "bad": []}
+
+
+def test_wildcard_in_directory_explains_limitation(separate_runs):
+    batch = Batch.from_many_files(name=separate_runs / "run_*" / "vaspout*.h5")
+    with pytest.raises(exception.IncorrectUsage, match="last part"):
+        batch.selections()
+
+
+def test_getitem_unknown_name_of_many_paths(separate_runs):
+    batch = Batch.from_many_paths(first=separate_runs / "run_*")
+    with pytest.raises(exception.IncorrectUsage, match='Did you mean "first/run_1"'):
+        batch["first/run1"]
+    with pytest.raises(exception.IncorrectUsage, match="first/run_10"):
+        batch["first"]
+    with pytest.raises(exception.IncorrectUsage, match="string"):
+        batch[0]
+
+
+def test_ambiguous_names_of_many_paths(separate_runs):
+    path = separate_runs
+    batch = Batch.from_many_paths(**{"a": path / "run_*", "a/run_1": path / "other"})
+    with pytest.raises(exception.IncorrectUsage, match="a/run_1"):
+        batch.selections()
+
+
+def test_missing_calculation_of_many_paths(separate_runs, tmp_path):
+    batch = Batch.from_many_paths(good=separate_runs / "other", bad=tmp_path / "bad")
+    assert batch.energy.is_available() == {"good": True, "bad": False}
+    assert list(batch.energy.read(skip_unavailable=True)) == ["good"]
+    with pytest.raises(exception.FileAccessError, match="'bad'.*skip_unavailable"):
+        batch.energy.read()
