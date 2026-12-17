@@ -381,3 +381,62 @@ def test_iteration_needs_single_file(function):
 def test_truth_value_does_not_open_file(tmp_path):
     assert Batch.from_many_paths(name="path")
     assert Batch.from_file(tmp_path / "missing.h5")
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda calculation: calculation.energy.read(),  # no datasets
+        lambda calculation: calculation.bandgap.read(),  # VASP version is too old
+        lambda calculation: calculation.density.read(),  # error of the quantity itself
+        lambda calculation: calculation.electron_phonon.bandgap.read(),
+    ],
+)
+def test_error_names_calculation(tmp_path, read):
+    filename = write_groups(tmp_path / "batch.h5", "run_1", "run_2")
+    with h5py.File(filename, "a") as h5f:
+        h5f["run_2/version/minor"] = h5f["run_2/version/patch"] = 0
+    with pytest.raises(exception.Py4VaspError) as error:
+        read(Batch.from_file(filename)["run_2"])
+    message = str(error.value)
+    assert message.count("'run_2'") == 1
+    assert "batch.h5" in message
+
+
+def test_error_explains_where_wave_data_is_expected(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    calculation = Batch.from_file(filename)["run_1"]
+    with pytest.raises(exception.NoData, match="vaspwave.h5 .* same group"):
+        calculation.density.read()
+    with pytest.raises(exception.NoData) as error:
+        calculation.energy.read()
+    assert "vaspwave.h5" not in str(error.value)
+
+
+@pytest.mark.parametrize("quantity", ["energy", "bandgap"])
+def test_reading_batch_as_single_calculation(tmp_path, quantity):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    calculation = Calculation.from_file(filename)
+    with pytest.raises(exception.Py4VaspError, match="Batch.from_file"):
+        getattr(calculation, quantity).read()
+
+
+def test_reading_missing_data_of_single_calculation(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+    with pytest.raises(exception.NoData) as error:
+        Calculation.from_file(tmp_path / "vaspout.h5").energy.read()
+    assert "Batch" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "name, quantity",
+    [("energies", "energy"), ("forces", "force"), ("stresses", "stress")],
+)
+def test_single_file_explains_missing_attributes(tmp_path, name, quantity):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(AttributeError, match=rf"batch\[name\]\.{quantity}\.read"):
+        getattr(batch, name)
+    assert not hasattr(batch, name)
+    with pytest.raises(AttributeError, match="unknown"):
+        batch.unknown

@@ -12,6 +12,7 @@ from py4vasp._raw import read
 from py4vasp._util import convert, suggest
 
 MAX_NAMES_IN_ERROR = 10
+_QUANTITY_OF_ATTRIBUTE = {"energies": "energy", "forces": "force", "stresses": "stress"}
 
 
 class Batch:
@@ -60,10 +61,25 @@ class Batch:
     >>> calculation.dos.plot()
     Graph(series=[...], ...)
 
-    Iterate over the batch to compare all calculations.
+    Iterate over the batch to compare all calculations. If some of them did not finish,
+    check that the quantity is available to skip those.
 
-    >>> {name: batch[name].bandgap.fundamental() for name in batch}
-    {'data_run_1': ..., 'data_run_2': ...}
+    >>> {
+    ...     name: batch[name].energy.read()
+    ...     for name in batch
+    ...     if batch[name].energy.is_available()
+    ... }
+    {'data_run_1': {'free energy    TOTEN': ...}, 'data_run_2': {...}}
+
+    The charge density is not part of vaspout.h5, because VASP writes it to vaspwave.h5.
+    If you need it, add the group *charge* of that file to the same calculation.
+
+    >>> with h5py.File(path / "batch.h5", "a") as batch_file:
+    ...     for name in ("data_run_1", "data_run_2"):
+    ...         with h5py.File(path / name / "vaspwave.h5", "r") as vaspwave:
+    ...             vaspwave.copy("charge", batch_file[name])
+    >>> batch["data_run_1"].density.read()
+    {'structure': {...}, 'charge': array(...)}
 
     Alternatively, you can use the original directories to read the energies, forces, or
     stresses of all calculations into a dictionary.
@@ -109,9 +125,13 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
 
         VASP writes one file per calculation. If you run many calculations, you can
         collect their output in a single file, where each calculation is stored in its
-        own group. The groups may be nested, e.g. *convergence/encut_400*. A group may
-        also be an external link to the vaspout.h5 file of the calculation, then you do
-        not need to copy the data.
+        own group. The groups may be nested, e.g. *convergence/encut_400*. The examples of
+        :class:`Batch` show how to copy the data.
+
+        A group may also be an external link to the vaspout.h5 file of the calculation,
+        then you do not need to copy the data. In this case, you need to keep the
+        original files where they are and the data in vaspwave.h5, e.g. the charge
+        density, is not available.
 
         Creating the Batch does not open the file. All data is loaded lazily, i.e., at
         the moment when it is needed.
@@ -300,6 +320,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             self._raise_error_calculation_not_found(selection)
         source = FileSource(self._file.parent, file=self._file.name, group=selection)
         return Calculation._from_source(source, file=self._file.name)
+
+    def __getattr__(self, name):
+        # called only if the attribute does not exist
+        message = f"'Batch' object has no attribute '{name}'"
+        if name in _QUANTITY_OF_ATTRIBUTE:
+            quantity = _QUANTITY_OF_ATTRIBUTE[name]
+            message += f""" if it is created from a single file. Please use
+{{name: batch[name].{quantity}.read() for name in batch}} instead."""
+        raise AttributeError(message)
 
     def __iter__(self) -> Iterator[str]:
         "Iterate over the names of all calculations in the file."

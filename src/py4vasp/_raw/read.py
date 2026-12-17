@@ -100,6 +100,15 @@ def contains_calculation(h5f, name):
     return is_calculation(group)
 
 
+def contains_only_batch(filename):
+    "Are there calculations in the groups of the file but none in the file itself?"
+    try:
+        with open_file(filename) as h5f:
+            return not is_calculation(h5f) and any(_find_calculations(h5f, [h5f]))
+    except exception.FileAccessError:
+        return False
+
+
 def _find_calculations(group, ancestors):
     for name in group:
         if isinstance(name, bytes):
