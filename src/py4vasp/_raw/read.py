@@ -8,6 +8,22 @@ from py4vasp._raw import data
 from py4vasp._util import convert, parse
 
 
+def select_group(h5f, name):
+    """Return the group of the file that contains the output of VASP. Without a name
+    this is the file itself, because VASP writes to the root of the file."""
+    if name is None:
+        return h5f
+    group = h5f.get(name)  # None if the group is a link to a file that does not exist
+    if not isinstance(group, h5py.Group):
+        message = (
+            f"The file {h5f.filename} does not contain a group '{name}'. Please check "
+            "the spelling and, if the group is a link to another file, that this file "
+            "exists."
+        )
+        raise exception.FileAccessError(message)
+    return group
+
+
 def structure(filename):
     contcar = CONTCAR(filename)
     return contcar.structure

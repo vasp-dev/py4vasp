@@ -173,6 +173,66 @@ def test_access_from_file(mock_access):
         assert with_link.simple.bar[:] == reference.bar[:]
 
 
+@pytest.fixture
+def file_with_groups(tmp_path):
+    """A file with two calculations next to a third one in the root of the file."""
+    from py4vasp import _demo
+    from py4vasp._raw.write import write
+
+    filename = tmp_path / "batch.h5"
+    structures = {
+        "/": _demo.structure.Fe3O4(),
+        "run_1": _demo.structure.Sr2TiO4(),
+        "nested/run 2, T=300K": _demo.structure.Ca3AsBr3(),
+    }
+    with h5py.File(filename, "w") as h5f:
+        for name, structure in structures.items():
+            group = h5f.require_group(name)
+            write(group, raw.Version(99, 99, 99))
+            write(group, structure)
+        h5f["not_a_group"] = 1
+        h5f["broken_link"] = h5py.ExternalLink("missing.h5", "/")
+    return filename, structures
+
+
+@pytest.mark.parametrize("group", ["run_1", "nested/run 2, T=300K"])
+def test_access_group(file_with_groups, group, Assert):
+    filename, structures = file_with_groups
+    expected = structures[group]
+    with raw.access("structure", file=filename, group=group) as structure:
+        Assert.allclose(structure.positions, expected.positions)
+        # stoichiometry and cell are links, so they must stay in the same group
+        Assert.allclose(structure.cell.lattice_vectors, expected.cell.lattice_vectors)
+        Assert.allclose(
+            structure.stoichiometry.number_ion_types,
+            expected.stoichiometry.number_ion_types,
+        )
+
+
+def test_access_group_opens_file_once(file_with_groups):
+    filename, _ = file_with_groups
+    with patch("h5py.File", wraps=h5py.File) as mock_file:
+        with raw.access("structure", file=filename, group="run_1"):
+            mock_file.assert_called_once_with(filename, "r")
+
+
+@pytest.mark.parametrize("group", ["missing", "not_a_group", "broken_link"])
+def test_access_missing_group(file_with_groups, group):
+    filename, _ = file_with_groups
+    with pytest.raises(exception.FileAccessError, match=group):
+        with raw.access("structure", file=filename, group=group):
+            pass
+
+
+def test_access_group_without_version_names_the_file(tmp_path):
+    filename = tmp_path / "batch.h5"
+    with h5py.File(filename, "w") as h5f:
+        h5f.create_group("run_1")
+    with pytest.raises(exception.OutdatedVaspVersion, match="batch.h5"):
+        with raw.access("bandgap", file=filename, group="run_1"):
+            pass
+
+
 def test_required_version(mock_access):
     mock_file, sources = mock_access
     mock_get_version = initialize_version_mock(mock_file)

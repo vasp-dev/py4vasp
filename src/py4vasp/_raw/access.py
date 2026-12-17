@@ -8,6 +8,7 @@ import pathlib
 import h5py
 
 from py4vasp import exception, raw
+from py4vasp._raw import read
 from py4vasp._raw.definition import DEFAULT_FILE, DEFAULT_SOURCE, schema
 from py4vasp._raw.mapping import Mapping
 from py4vasp._raw.schema import Fallback, Length, Link, error_message
@@ -15,7 +16,7 @@ from py4vasp._util import check, convert
 
 
 @contextlib.contextmanager
-def _access(quantity, *, selection=None, path=None, file=None):
+def _access(quantity, *, selection=None, path=None, file=None, group=None):
     """Create access to a particular quantity from the VASP output.
 
     Parameters
@@ -30,6 +31,10 @@ def _access(quantity, *, selection=None, path=None, file=None):
     file : str, optional
         Keyword-only argument to set the file from which VASP output is read. Defaults
         are set in the schema.
+    group : str, optional
+        Keyword-only argument to set the HDF5 group in which the output of VASP is
+        stored if the file contains more than one calculation. Defaults to the root of
+        the file.
 
     Returns
     -------
@@ -38,7 +43,7 @@ def _access(quantity, *, selection=None, path=None, file=None):
         that the access terminates at the end of the context to ensure all VASP files
         are properly closed.
     """
-    state = _State(path, file)
+    state = _State(path, file, group)
     with state.exit_stack:
         yield state.access(quantity, selection)
 
@@ -56,11 +61,12 @@ def access(*args, **kwargs):
 
 
 class _State:
-    def __init__(self, path, file):
+    def __init__(self, path, file, group):
         self.exit_stack = contextlib.ExitStack()
         self._files = {}
         self._path = path or pathlib.Path(".")
         self._file = file
+        self._group = group
 
     def access(self, quantity, source):
         source = self._get_source(quantity, source)
@@ -96,8 +102,8 @@ class _State:
             return self._files[filename]
         else:
             file = self._create_and_enter_context(filename)
-            self._files[filename] = file
-            return file
+            self._files[filename] = read.select_group(file, self._group)
+            return self._files[filename]
 
     def _create_and_enter_context(self, filename):
         try:
@@ -127,7 +133,7 @@ class _State:
         except KeyError:
             # A file without version datasets cannot satisfy a version requirement;
             # treat it as an outdated version so optional links degrade to no data.
-            message = f"The {quantity} is not available because {h5f.filename} does not specify a VASP version. It requires at least {required}."
+            message = f"The {quantity} is not available because {h5f.file.filename} does not specify a VASP version. It requires at least {required}."
             raise exception.OutdatedVaspVersion(message) from None
         if version < required:
             message = f"The {quantity} is not available in VASP {version}. It requires at least {required}."
