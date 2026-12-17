@@ -18,8 +18,10 @@ provides `batch.selections()`, `batch[selection]`, and iteration. Left open:
   KPOINTS, and POSCAR files have no place in the group yet.
 - **The path does not identify the calculation.** `Calculation.path()` is the directory of
   the file for every calculation in it. Hence, `_to_database` stores the same path for all
-  of them, the `repr` of a quantity does not reproduce it, and the default filename of
-  `to_image` and `to_csv` is the same for all calculations.
+  of them, and neither the `repr` of the calculation nor of its quantities names it. The
+  default filename of `to_image` and `to_csv` is the same for all calculations, so a loop
+  over them silently keeps only the last image.
+- **Command line.** `py4vasp convert` has no option to select a calculation of such a file.
 - **Remove the deprecated names.** `Batch.from_paths` and `Batch.from_files` warn since
   they were renamed to `from_many_paths` and `from_many_files`. `MLFFErrorAnalysis` keeps
   the old names, because the public tutorial on MLFF uses `from_files`.
