@@ -75,13 +75,25 @@ class _State:
         if source.data is not None:
             return self._access_data_from_hdf5(quantity, source, path)
         try:
-            return source.data_factory(path)
+            return self._run_data_factory(source, path)
         except FileNotFoundError:
             message = f"{path} could not be opened. Please make sure the file exists."
             raise exception.FileAccessError(message) from None
         except UnicodeDecodeError:
             message = f"{path} is not a text file and cannot be read as {source.file}."
             raise exception.FileAccessError(message) from None
+
+    def _run_data_factory(self, source, path):
+        if self._group is None:
+            return source.data_factory(path)
+        if source.file is not None:  # the factory reads a file other than vaspout.h5
+            message = (
+                f"The data of {source.file} is not available, because the calculation "
+                f"is stored in the group '{self._group}' of {path} and that does not "
+                f"include the file {source.file}."
+            )
+            raise exception.FileAccessError(message)
+        return source.data_factory(path, group=self._group)
 
     def _get_source(self, quantity, source):
         source = source or DEFAULT_SOURCE

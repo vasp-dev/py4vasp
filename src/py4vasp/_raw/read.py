@@ -42,16 +42,17 @@ def incar_file(filename):
         return data.INCAR(content=file.read())
 
 
-def incar(filename):
+def incar(filename, group=None):
     """Read the INCAR VASP stored in the file: the content as the user wrote it and the
     group of the tags VASP read with their types. The data is read eagerly so that the
     file can be closed before returning. The content is None if VASP did not store it,
     e.g., in older versions, and the tags are empty if VASP did not store them."""
     with h5py.File(filename, "r") as h5f:
-        content = h5f.get("original/incar/content")
+        root = select_group(h5f, group)
+        content = root.get("original/incar/content")
         content = None if content is None else _decode(content[()])
-        group = h5f.get("input/incar")
-        tags = {} if group is None else _read_incar_group(group)
+        tags = root.get("input/incar")
+        tags = {} if tags is None else _read_incar_group(tags)
     return data.INCAR(content=content, tags=tags)
 
 
@@ -71,7 +72,7 @@ def _read_incar_group(group):
     }
 
 
-def run_info_extension(filename):
+def run_info_extension(filename, group=None):
     """Read every section of the /setup and /metadata groups VASP wrote into the file.
 
     The sections of /setup keep their name, the ones of /metadata get the prefix
@@ -84,10 +85,11 @@ def run_info_extension(filename):
 
     required = schema.sources["run_info_extension"][DEFAULT_SOURCE].required
     with h5py.File(filename, "r") as h5f:
-        _check_version(h5f, required, filename)
+        root = select_group(h5f, group)
+        _check_version(root, required, filename)
         sections = {
-            **_read_sections(h5f, "setup", prefix=""),
-            **_read_sections(h5f, "metadata", prefix="metadata/"),
+            **_read_sections(root, "setup", prefix=""),
+            **_read_sections(root, "metadata", prefix="metadata/"),
         }
     return data.RunInfoExtension(sections=sections)
 

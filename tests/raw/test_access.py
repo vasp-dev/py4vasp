@@ -233,6 +233,51 @@ def test_access_group_without_version_names_the_file(tmp_path):
             pass
 
 
+@pytest.fixture
+def file_with_settings(tmp_path):
+    """Two calculations in groups next to a third one in the root of the file."""
+    filename = tmp_path / "batch.h5"
+    with h5py.File(filename, "w") as h5f:
+        for name, encut in {"/": 100.0, "run_1": 200.0, "run_2": 300.0}.items():
+            group = h5f.require_group(name)
+            for key, number in zip(("major", "minor", "patch"), (6, 7, 0)):
+                group[f"version/{key}"] = number
+            group["original/incar/content"] = f"ENCUT = {encut}".encode()
+            group["input/incar/ENCUT"] = encut
+            group["setup/plane_waves/ENCUT"] = encut
+    return filename
+
+
+@pytest.mark.parametrize("group, encut", [("run_1", 200.0), ("run_2", 300.0)])
+def test_access_group_with_data_factory(file_with_settings, group, encut):
+    with raw.access("incar", file=file_with_settings, group=group) as incar:
+        assert incar.content == f"ENCUT = {encut}"
+        assert incar.tags == {"ENCUT": encut}
+    with raw.access("run_info", file=file_with_settings, group=group) as run_info:
+        sections = run_info.extension.sections
+        assert sections["plane_waves"].values == {"ENCUT": encut}
+
+
+@pytest.mark.parametrize("quantity", ["incar", "run_info_extension"])
+def test_access_missing_group_with_data_factory(file_with_settings, quantity):
+    with pytest.raises(exception.FileAccessError, match="missing"):
+        with raw.access(quantity, file=file_with_settings, group="missing"):
+            pass
+
+
+@pytest.mark.parametrize(
+    "quantity, selection, text_file",
+    [("incar", "file", "INCAR"), ("structure", "poscar", "POSCAR")],
+)
+def test_access_text_file_in_group(file_with_settings, quantity, selection, text_file):
+    # the group holds the data of the HDF5 file only, so there is no text file to read
+    with pytest.raises(exception.FileAccessError, match=text_file):
+        with raw.access(
+            quantity, selection=selection, file=file_with_settings, group="run_1"
+        ):
+            pass
+
+
 def test_required_version(mock_access):
     mock_file, sources = mock_access
     mock_get_version = initialize_version_mock(mock_file)
