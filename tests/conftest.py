@@ -3,6 +3,7 @@
 import dataclasses
 import json
 
+import h5py
 import hypothesis
 import numpy as np
 import pytest
@@ -528,3 +529,23 @@ class RawDataFactory:
 @pytest.fixture(scope="session")
 def raw_data():
     return RawDataFactory
+
+
+@pytest.fixture
+def batch_file(tmp_path):
+    """A file storing three calculations in groups and the directories containing the
+    same calculations written by themselves."""
+    from py4vasp import demo
+
+    selections = {"run_1": None, "magnets/Fe3O4": "collinear", "run 2, T=300K": "metal"}
+    filename = tmp_path / "batch.h5"
+    references = {}
+    with h5py.File(filename, "w") as h5f:
+        for number, (name, selection) in enumerate(selections.items()):
+            calculation = demo.calculation(tmp_path / f"reference_{number}", selection)
+            references[name] = calculation.path()
+            group = h5f.create_group(name)
+            # the data of the wave file is stored in the same group as everything else
+            generator = demo._find_generator(selection)
+            demo._write_calculation_data(generator, group, waveh5f=group)
+    return filename, references

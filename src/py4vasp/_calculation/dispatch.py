@@ -198,11 +198,15 @@ class FileSource:
         Directory of the VASP calculation.
     file : str or pathlib.Path or None
         Specific HDF5 file to read from. If None, the schema default is used.
+    group : str or None
+        Group of the HDF5 file in which the calculation is stored. If None, the
+        calculation is in the root of the file, where VASP writes it.
     """
 
-    def __init__(self, path, file=None):
+    def __init__(self, path, file=None, group=None):
         self._path = pathlib.Path(path).expanduser().resolve()
         self._file = file
+        self._group = group
 
     @property
     def path(self):
@@ -211,9 +215,10 @@ class FileSource:
 
     @contextlib.contextmanager
     def access(self, quantity, selection=None):
-        with _raw_module.access(
-            quantity, selection=selection, path=self._path, file=self._file
-        ) as raw:
+        arguments = {"selection": selection, "path": self._path, "file": self._file}
+        if self._group is not None:
+            arguments["group"] = self._group
+        with _raw_module.access(quantity, **arguments) as raw:
             yield raw
 
 

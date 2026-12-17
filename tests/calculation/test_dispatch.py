@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from py4vasp import demo, exception, raw
+from py4vasp import Calculation, demo, exception, raw
 from py4vasp._calculation.dispatch import (
     _REGISTRY,
     ArchiveSource,
@@ -1153,6 +1153,22 @@ class TestFileSource:
             mock_raw_access.assert_called_once_with(
                 "energy", selection=None, path=source.path, file=file_name
             )
+
+    def test_access_reads_from_group(self, batch_file, Assert):
+        filename, references = batch_file
+        for group, directory in references.items():
+            source = FileSource(filename.parent, file=filename.name, group=group)
+            assert source.path == filename.parent
+            with source.access("structure") as actual:
+                with FileSource(directory).access("structure") as expected:
+                    Assert.same_raw_structure(actual, expected)
+
+    def test_group_makes_the_same_data_available(self, batch_file):
+        filename, references = batch_file
+        for group, directory in references.items():
+            source = FileSource(filename.parent, file=filename.name, group=group)
+            actual = Calculation._from_source(source).is_available()
+            assert actual == Calculation.from_path(directory).is_available()
 
 
 class TestSourcePathProperty:
