@@ -372,11 +372,17 @@ TRICLINIC = np.array([[3.0, 0.0, 0.0], [1.0, 4.0, 0.0], [0.5, 0.7, 5.0]])
 SKEWED = np.array([[3.0, 0.0, 0.0], [7.0, 3.0, 0.0], [0.0, 0.0, 4.0]])
 
 
-def two_center_coulomb(lattice_vectors, mesh):
-    "One Wannier state in every cell of the mesh; the potential enumerates the cells."
+def two_center_coulomb(lattice_vectors, mesh, potential_function=None):
+    """One Wannier state in every cell of the mesh.
+
+    The potential is the given function of the distance or enumerates the cells."""
     positions = np.array(list(itertools.product(*map(range, mesh))), dtype=np.float64)
     potential = np.zeros((1, 1, len(positions), 2))
-    potential[..., 0] = np.arange(len(positions))
+    if potential_function is None:
+        potential[..., 0] = np.arange(len(positions))
+    else:
+        radius = nearest_image_distance(positions, lattice_vectors)
+        potential[..., 0] = potential_function(radius)
     raw_coulomb = raw.EffectiveCoulomb(
         number_wannier_states=1,
         spin_labels=raw.VaspData(np.array(["total"])),
@@ -518,6 +524,34 @@ def test_plot_radial_interpolation_spin_selection(collinear_crpa, Assert):
         Assert.allclose(series.x, radius_out)
         Assert.allclose(series.y, interpolate_r(radius_in, ref_series.y, radius_out))
         assert series.label == label
+
+
+def test_ohno_potential(Assert):
+    delta = 0.5
+    radius = np.array([0.0, delta, np.sqrt(3) * delta])
+    expected = [1.0, 1 / np.sqrt(2), 0.5]
+    Assert.allclose(EffectiveCoulomb.ohno_potential(radius, delta), expected)
+    # a fit may return a negative parameter
+    Assert.allclose(EffectiveCoulomb.ohno_potential(radius, -delta), expected)
+
+
+def test_ohno_potential_decays_like_coulomb_potential():
+    delta = 0.5
+    radius = np.array([1e3, 1e4])
+    potential = EffectiveCoulomb.ohno_potential(radius, delta)
+    assert np.allclose(potential, delta / radius, rtol=1e-6, atol=0)
+
+
+def test_plot_radial_fits_ohno_potential(Assert):
+    pytest.importorskip("scipy")
+
+    def screened_potential(radius):
+        return 7.5 / np.sqrt(1 + (radius / 0.6) ** 2)
+
+    effective_coulomb, _ = two_center_coulomb(FCC, (4, 4, 4), screened_potential)
+    radius = np.array([0.0, 1.0, 2.0, 20.0])
+    series = effective_coulomb.plot("U", radius=radius)[0]
+    Assert.allclose(series.y, screened_potential(radius), tolerance=1e6)
 
 
 def interpolate_r(radius_in, potential, radius_out):

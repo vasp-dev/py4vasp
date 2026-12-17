@@ -247,10 +247,11 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
             are used. These are the distances to the nearest periodic image, because the
             data repeats in the supercell spanned by the k-point mesh. You can also
-            provide specific radii in Å, then the Ohno potential U(r) = U(0) √(δ/(r+δ))
-            is fitted to the data and evaluated at the selected radii. With δ as the
-            only parameter, the fit reproduces the data at r=0 but may deviate from it
-            elsewhere; plot both to judge the quality of the fit.
+            provide specific radii in Å, then the Ohno potential
+            U(r) = U(0) / √(1 + (r/δ)²) is fitted to the data and evaluated at the
+            selected radii. With δ as the only parameter, the fit reproduces the data at
+            r=0 but may deviate from it elsewhere; plot both to judge the quality of the
+            fit.
 
         radius_max
             Maximum radius in Å for radial-dependent plots. If set, all data for radii
@@ -510,10 +511,11 @@ class EffectiveCoulomb(graph.Mixin):
             will be for r=0. If set to ellipsis (...), the radial points used in VASP
             are used. These are the distances to the nearest periodic image, because the
             data repeats in the supercell spanned by the k-point mesh. You can also
-            provide specific radii in Å, then the Ohno potential U(r) = U(0) √(δ/(r+δ))
-            is fitted to the data and evaluated at the selected radii. With δ as the
-            only parameter, the fit reproduces the data at r=0 but may deviate from it
-            elsewhere; plot both to judge the quality of the fit.
+            provide specific radii in Å, then the Ohno potential
+            U(r) = U(0) / √(1 + (r/δ)²) is fitted to the data and evaluated at the
+            selected radii. With δ as the only parameter, the fit reproduces the data at
+            r=0 but may deviate from it elsewhere; plot both to judge the quality of the
+            fit.
 
         radius_max : float | None
             Maximum radius in Å for radial-dependent plots. If set, all data for radii
@@ -589,15 +591,17 @@ class EffectiveCoulomb(graph.Mixin):
     def ohno_potential(radius: ArrayLike, delta: float) -> np.ndarray:
         """Ohno potential for given radius/radii and delta.
 
-        The potential is √(δ/(r+δ)) so that it is 1 at r=0. It is fitted to the Coulomb
-        potential to evaluate it at other radii.
+        The potential is 1 / √(1 + (r/δ)²) so that it is 1 at r=0 and decays like the
+        Coulomb potential δ/r for large radii. It is fitted to the effective Coulomb
+        interaction to evaluate it at other radii.
 
         Parameters
         ----------
         radius
-            The radial distance(s) at which to evaluate the potential.
+            The radial distance(s) in Å at which to evaluate the potential.
         delta
-            The delta parameter for the Ohno potential.
+            The distance in Å at which the potential changes from the on-site value to the
+            Coulomb potential. The sign is ignored.
 
         Returns
         -------
@@ -605,7 +609,7 @@ class EffectiveCoulomb(graph.Mixin):
             The Ohno potential evaluated at the given radius/radii.
         """
         delta = np.abs(delta)
-        return np.sqrt(delta / (radius + delta))
+        return delta / np.hypot(radius, delta)
 
     def _to_database(self) -> dict:
         """Return {quantity[_selection]: handler_result} for database storage."""
