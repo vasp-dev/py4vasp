@@ -751,6 +751,48 @@ def test_fit_ohno_without_dielectric_function_uses_vacuum_for_bare_potential():
         assert fit["bare V"]["delta"] == pytest.approx(0.6)
 
 
+def test_fit_ohno_raises_error_for_unknown_image_correction():
+    with pytest.raises(exception.IncorrectUsage) as error:
+        ohno_coulomb().fit_ohno("U", image_correction="flie")
+    assert error.value.field == "image_correction"
+    assert '"file"' in str(error.value)
+
+
+def test_fit_ohno_raises_error_if_file_lacks_dielectric_function():
+    with pytest.raises(exception.DataMismatch, match="dielectric function"):
+        ohno_coulomb().fit_ohno("U", image_correction="file")
+
+
+@pytest.mark.parametrize("selection", ["J", "bare(J)", "U J", "U - u", "J + J"])
+@pytest.mark.parametrize("image_correction", ["auto", "none"])
+def test_fit_ohno_raises_error_without_coulomb_tail(selection, image_correction):
+    # these integrals vanish at large distances instead of decaying like 1/r
+    with pytest.raises(exception.IncorrectUsage) as error:
+        ohno_coulomb().fit_ohno(selection, image_correction=image_correction)
+    assert error.value.field == "selection"
+
+
+def test_fit_ohno_of_combined_potentials():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    single = effective_coulomb.fit_ohno("U")["screened U"]
+    (double,) = effective_coulomb.fit_ohno("U(total) + U(total)").values()
+    assert double["U0"] == pytest.approx(2 * single["U0"])
+    for key in ("delta", "epsilon", "epsilon_fit"):
+        assert double[key] == pytest.approx(single[key])
+
+
+@pytest.mark.parametrize("selection", ["crpa", "crpar"])
+def test_fit_ohno_raises_error_without_positions(raw_data, selection):
+    effective_coulomb = EffectiveCoulomb.from_data(
+        raw_data.effective_coulomb(selection)
+    )
+    with pytest.raises(exception.DataMismatch, match="position"):
+        effective_coulomb.fit_ohno("U")
+
+
 def interpolate_r(radius_in, potential, radius_out):
     U0 = potential[0]
     interpolation = numeric.interpolate_with_function(

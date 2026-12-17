@@ -23,9 +23,19 @@ from py4vasp._calculation.dispatch import (
 from py4vasp._calculation.neighbor_list import _replica_counts
 from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import graph, numeric
-from py4vasp._util import check, convert, ewald, form, index, select, slicing
+from py4vasp._util import (
+    check,
+    convert,
+    ewald,
+    form,
+    index,
+    select,
+    slicing,
+    suggest,
+)
 
 _RADIUS_TOLERANCE = 1e-6  # Å
+_IMAGE_CORRECTIONS = ("auto", "file", "fit", "none")
 
 
 class EffectiveCoulombHandler:
@@ -309,6 +319,8 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
             positions, radius_max, image_correction, self._dielectric_constants()
         )
         potentials = self._get_effective_potentials(tree, plotter)
+        for potential in potentials:
+            _raise_error_if_no_coulomb_tail(potential)
         return {
             potential.label: asdict(fitter.fit(potential)) for potential in potentials
         }
@@ -364,7 +376,8 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         selector = index.Selector(maps, potential, reduction=np.average)
         V = convert.to_complex(selector[selection])
         V = plotter.interpolate_bare_if_necessary(V)
-        return _CoulombPotential("bare", selector.label(selection), V)
+        tail = _coulomb_tail(selection)
+        return _CoulombPotential("bare", selector.label(selection), V, tail)
 
     def _get_screened_potential(self, selection, plotter):
         selection = self._filter_component_from_selection(selection)
@@ -373,7 +386,8 @@ screened Hubbard J = {data["screened_J_uppercase"].real:8.4f} {data["screened_J_
         selector = index.Selector(maps, potential, reduction=np.average)
         U = convert.to_complex(selector[selection])
         U = plotter.interpolate_screened_if_necessary(U)
-        return _CoulombPotential("screened", selector.label(selection), U)
+        tail = _coulomb_tail(selection)
+        return _CoulombPotential("screened", selector.label(selection), U, tail)
 
     def _filter_component_from_selection(self, selection):
         return tuple(part for part in selection if part not in {"bare", "screened"})
@@ -690,6 +704,8 @@ class _CoulombPotential:
     component: str
     selector_label: str
     strength: ArrayLike
+    tail: int
+    "The potential decays like this multiple of the one between two charges."
 
     @property
     def label(self):
@@ -721,6 +737,7 @@ class _OhnoFitter:
     come from that screen the potential of these images."""
 
     def __init__(self, positions, radius_max, image_correction, dielectric_constants):
+        _raise_error_if_unknown_image_correction(image_correction)
         self._radius, self._mask = transform_positions_to_radial(positions, radius_max)
         self._positions = positions
         self._image_correction = image_correction
@@ -733,7 +750,7 @@ class _OhnoFitter:
         images = np.zeros_like(self._radius)
         images_per_delta = np.zeros_like(self._radius)
         if constants is not None:
-            images = self._image_potential(constants)
+            images = potential.tail * self._image_potential(constants)
         elif self._image_correction != "none":
             # At large distances, the Ohno potential is U0 δ / r and the one of a charge
             # e² / ε r. Hence, δ also determines how strongly the images are screened.
@@ -751,7 +768,9 @@ class _OhnoFitter:
             U0=float(U0),
             delta=float(np.abs(delta)),
             epsilon=epsilon,
-            epsilon_fit=float(convert.COULOMB_CONSTANT / (U0 * np.abs(delta))),
+            epsilon_fit=float(
+                potential.tail * convert.COULOMB_CONSTANT / (U0 * np.abs(delta))
+            ),
             rms=float(np.sqrt(np.mean(residual**2))),
         )
 
@@ -761,6 +780,12 @@ class _OhnoFitter:
             return None
         if potential.is_bare:
             return np.ones(3)
+        if self._image_correction == "file" and self._dielectric_constants is None:
+            raise exception.DataMismatch(
+                "The output does not contain the dielectric function that screens the "
+                'periodic images. Set image_correction="fit" to determine the dielectric '
+                "constant from the decay of the interaction instead."
+            )
         return self._dielectric_constants
 
     def _image_potential(self, dielectric_constants=None):
@@ -867,6 +892,45 @@ class _RadialPlotter:
             label=potential.label,
             marker=self.marker,
         )
+
+
+def _coulomb_tail(selection):
+    """Number of charge pairs that interact at large distances.
+
+    U, u, V, and v are interactions of two charge densities. In contrast, the exchange J
+    is the one of two overlaps of different Wannier states. Because these are orthogonal,
+    the overlaps have no charge and J vanishes instead of decaying like 1/r."""
+    if any(part == "J" for part in selection):
+        return 0
+    operations = (part for part in selection if isinstance(part, select.Operation))
+    operation = next(operations, None)
+    if operation is None:
+        return 1
+    left = 0 if operation.unary() else _coulomb_tail(operation.left_operand)
+    right = _coulomb_tail(operation.right_operand)
+    return left - right if operation.operator == "-" else left + right
+
+
+def _raise_error_if_no_coulomb_tail(potential):
+    if potential.tail != 0:
+        return
+    raise exception.IncorrectUsage(
+        f"The Ohno potential does not describe '{potential.label}', because it decays "
+        "faster than the Coulomb interaction of two charges. Select U, u, V, or v.",
+        field="selection",
+    )
+
+
+def _raise_error_if_unknown_image_correction(image_correction):
+    if image_correction in _IMAGE_CORRECTIONS:
+        return
+    choices = ", ".join(f'"{choice}"' for choice in _IMAGE_CORRECTIONS)
+    raise exception.IncorrectUsage(
+        f"The image correction {image_correction!r} is not implemented. "
+        f"{suggest.did_you_mean(image_correction, _IMAGE_CORRECTIONS)}"
+        f"Please select one of {choices}.",
+        field="image_correction",
+    )
 
 
 def transform_positions_to_radial(positions, radius_max):
