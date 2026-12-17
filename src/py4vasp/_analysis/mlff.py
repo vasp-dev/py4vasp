@@ -74,7 +74,7 @@ class MLFFErrorAnalysis:
             Path to the MLFF data. Accepts wildcards.
         """
         mlff_error_analysis = cls(_internal=True)
-        batch = py4vasp.Batch.from_paths(dft_data=dft_data, mlff_data=mlff_data)
+        batch = py4vasp.Batch.from_many_paths(dft_data=dft_data, mlff_data=mlff_data)
         mlff_error_analysis._batch = batch
         set_appropriate_attrs(mlff_error_analysis)
         return mlff_error_analysis
@@ -95,7 +95,7 @@ class MLFFErrorAnalysis:
             Path to the MLFF data. Accepts wildcards.
         """
         mlff_error_analysis = cls(_internal=True)
-        batch = py4vasp.Batch.from_files(dft_data=dft_data, mlff_data=mlff_data)
+        batch = py4vasp.Batch.from_many_files(dft_data=dft_data, mlff_data=mlff_data)
         mlff_error_analysis._batch = batch
         set_appropriate_attrs(mlff_error_analysis)
         return mlff_error_analysis

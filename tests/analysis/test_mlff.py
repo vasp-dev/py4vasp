@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import warnings
 from collections import defaultdict
 from pathlib import Path
 from typing import Dict
@@ -357,3 +358,13 @@ def test_multiple_stress_computation(mock_multiple_calculations):
         normalize_by_configurations=True
     )
     assert np.array_equal(expected_stress_error, output_stress_error)
+
+
+@pytest.mark.parametrize("suffix", ["paths", "files"])
+def test_error_analysis_does_not_warn_about_batch(suffix, tmp_path):
+    # the names of the methods of MLFFErrorAnalysis are unaffected by the ones of Batch
+    create = getattr(MLFFErrorAnalysis, f"from_{suffix}")
+    with patch("py4vasp._analysis.mlff.set_appropriate_attrs"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            create(dft_data=tmp_path / "dft", mlff_data=tmp_path / "mlff")

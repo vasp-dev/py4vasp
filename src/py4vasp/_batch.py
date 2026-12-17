@@ -2,6 +2,7 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import inspect
 import pathlib
+import warnings
 from typing import Dict, List
 
 from py4vasp import combine, exception
@@ -18,15 +19,15 @@ class Batch:
 
     Examples
     --------
-    >>> calcs = Batch.from_paths(calc1="path_to_calc1", calc2="path_to_calc2")
+    >>> calcs = Batch.from_many_paths(calc1="path_to_calc1", calc2="path_to_calc2")
     >>> calcs.energies.read() # returns a dictionary with the energies of calc1 and calc2
     >>> calcs.forces.read()   # returns a dictionary with the forces of calc1 and calc2
     >>> calcs.stresses.read() # returns a dictionary with the stresses of calc1 and calc2
 
     Notes
     -----
-    To create new instances, you should use the classmethod :meth:`from_paths` or
-    :meth:`from_files`. This will ensure that the paths to your VASP calculations are
+    To create new instances, you should use the classmethod :meth:`from_many_paths` or
+    :meth:`from_many_files`. This will ensure that the paths to your VASP calculations are
     properly set and all features work as intended. Note that this is an alpha version
     and the API might change in the future.
     """
@@ -34,8 +35,8 @@ class Batch:
     def __init__(self, *args, **kwargs):
         if not kwargs.get("_internal"):
             message = """\
-Please setup new Batch instance using the classmethod Batch.from_paths()
-or Batch.from_files() instead of the constructor Batch()."""
+Please setup new Batch instance using the classmethod Batch.from_many_paths()
+or Batch.from_many_files() instead of the constructor Batch()."""
             raise exception.IncorrectUsage(message)
 
     def _path_finder(**kwargs):
@@ -52,7 +53,7 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             yield key, paths
 
     @classmethod
-    def from_paths(cls, **kwargs):
+    def from_many_paths(cls, **kwargs):
         """Set up a Batch object for paths.
 
         Setup a calculation for paths by passing in a dictionary with the name of the
@@ -74,13 +75,13 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         return calculations
 
     @classmethod
-    def from_files(cls, **kwargs):
+    def from_many_files(cls, **kwargs):
         """Set up a Batch object from files.
 
         Setup a calculation for files by passing in a dictionary with the name of the
         calculation as key and the path to the calculation as value. Note that this
         limits the amount of information, you have access to, so prefer creating the
-        instance with the :meth:`from_paths` if possible.
+        instance with the :meth:`from_many_paths` if possible.
 
         Parameters
         ----------
@@ -100,6 +101,18 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         )
         return calculations
 
+    @classmethod
+    def from_paths(cls, **kwargs):
+        """Deprecated, use :meth:`from_many_paths` instead."""
+        _warn_about_new_name("from_paths", "from_many_paths")
+        return cls.from_many_paths(**kwargs)
+
+    @classmethod
+    def from_files(cls, **kwargs):
+        """Deprecated, use :meth:`from_many_files` instead."""
+        _warn_about_new_name("from_files", "from_many_files")
+        return cls.from_many_files(**kwargs)
+
     def paths(self) -> Dict[str, List[pathlib.Path]]:
         """Return the paths of the calculations."""
         return self._paths
@@ -111,6 +124,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
     def number_of_calculations(self) -> Dict[str, int]:
         """Return the number of calculations for each calculation."""
         return {key: len(value) for key, value in self._paths.items()}
+
+
+def _warn_about_new_name(old_name, new_name):
+    message = (
+        f"Batch.{old_name} was renamed to Batch.{new_name} and will be removed in a "
+        "future version of py4vasp. Please use the new name, the arguments are the same."
+    )
+    # FutureWarning because Python hides a DeprecationWarning from most users
+    warnings.warn(message, FutureWarning, stacklevel=3)
 
 
 def _add_attribute_from_path(calc, class_):
