@@ -789,6 +789,12 @@ class DefaultCalculationFactory:
     >>> [series.label for series in coarse + dense]
     ['coarse mesh', 'dense mesh']
 
+    *How do I handle many calculations, e.g. a convergence scan, without keeping track of
+    all the directories?* Collect their output in the groups of a single HDF5 file. Then
+    :py:meth:`py4vasp.Batch.from_file` lists the calculations in this file and gives you
+    access to each of them. The documentation of :py:class:`py4vasp.Batch` shows how to
+    create the file and how to compare a quantity of all the calculations.
+
     *How do I watch a phonon mode move?* Let the viewer animate the eigenvector rather
     than reading a table of frequencies
 

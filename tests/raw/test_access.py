@@ -173,6 +173,157 @@ def test_access_from_file(mock_access):
         assert with_link.simple.bar[:] == reference.bar[:]
 
 
+@pytest.fixture
+def file_with_groups(tmp_path):
+    """A file with two calculations next to a third one in the root of the file."""
+    from py4vasp import _demo
+    from py4vasp._raw.write import write
+
+    filename = tmp_path / "batch.h5"
+    structures = {
+        "/": _demo.structure.Fe3O4(),
+        "run_1": _demo.structure.Sr2TiO4(),
+        "nested/run 2, T=300K": _demo.structure.Ca3AsBr3(),
+    }
+    with h5py.File(filename, "w") as h5f:
+        for name, structure in structures.items():
+            group = h5f.require_group(name)
+            write(group, raw.Version(99, 99, 99))
+            write(group, structure)
+        h5f["not_a_group"] = 1
+        h5f["broken_link"] = h5py.ExternalLink("missing.h5", "/")
+    return filename, structures
+
+
+@pytest.mark.parametrize("group", ["run_1", "nested/run 2, T=300K"])
+def test_access_group(file_with_groups, group, Assert):
+    filename, structures = file_with_groups
+    expected = structures[group]
+    with raw.access("structure", file=filename, group=group) as structure:
+        Assert.allclose(structure.positions, expected.positions)
+        # stoichiometry and cell are links, so they must stay in the same group
+        Assert.allclose(structure.cell.lattice_vectors, expected.cell.lattice_vectors)
+        Assert.allclose(
+            structure.stoichiometry.number_ion_types,
+            expected.stoichiometry.number_ion_types,
+        )
+
+
+def test_access_group_opens_file_once(file_with_groups):
+    filename, _ = file_with_groups
+    with patch("h5py.File", wraps=h5py.File) as mock_file:
+        with raw.access("structure", file=filename, group="run_1"):
+            mock_file.assert_called_once_with(filename, "r")
+
+
+@pytest.mark.parametrize("group", ["missing", "not_a_group", "broken_link"])
+def test_access_missing_group(file_with_groups, group):
+    filename, _ = file_with_groups
+    with pytest.raises(exception.FileAccessError, match=group):
+        with raw.access("structure", file=filename, group=group):
+            pass
+
+
+@pytest.fixture
+def linked_file(tmp_path):
+    "The group of the file links to the output of a calculation in another file."
+    from py4vasp import _demo
+    from py4vasp._raw.write import write
+
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        write(h5f, _demo.structure.Sr2TiO4())
+        _demo.incar.write_to_h5(h5f)
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["run_1"] = h5py.ExternalLink("vaspout.h5", "/")
+    return tmp_path / "batch.h5"
+
+
+@pytest.mark.parametrize("quantity", ["structure", "incar"])
+def test_access_closes_linked_file(linked_file, quantity):
+    # an interactive session keeps the last error including all the local variables
+    with pytest.raises(ZeroDivisionError) as error:
+        with raw.access(quantity, file=linked_file, group="run_1") as data:
+            1 / 0
+    # h5py refuses to open a file for writing that is still open for reading
+    with h5py.File(linked_file.parent / "vaspout.h5", "a") as h5f:
+        assert "input" in h5f
+    if quantity == "structure":
+        assert not data.positions.data  # a closed dataset is False
+
+
+def test_nested_access_keeps_linked_file_open(linked_file):
+    with raw.access("structure", file=linked_file, group="run_1") as outer:
+        expected = outer.positions[:]
+        with raw.access("structure", file=linked_file, group="run_1"):
+            pass
+        assert np.all(outer.positions[:] == expected)
+
+
+def test_access_broken_group_names_the_target(tmp_path):
+    (tmp_path / "corrupt.h5").write_text("not an HDF5 file")
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["run_1"] = h5py.ExternalLink("corrupt.h5", "/")
+        h5f["loop"] = h5py.SoftLink("/loop")
+    for group, target in {"run_1": "corrupt.h5", "loop": "/loop"}.items():
+        with pytest.raises(exception.FileAccessError, match=f"link.*{target}"):
+            with raw.access("structure", file=tmp_path / "batch.h5", group=group):
+                pass
+
+
+def test_access_group_without_version_names_the_file(tmp_path):
+    filename = tmp_path / "batch.h5"
+    with h5py.File(filename, "w") as h5f:
+        h5f.create_group("run_1")
+    with pytest.raises(exception.OutdatedVaspVersion, match="batch.h5"):
+        with raw.access("bandgap", file=filename, group="run_1"):
+            pass
+
+
+@pytest.fixture
+def file_with_settings(tmp_path):
+    """Two calculations in groups next to a third one in the root of the file."""
+    filename = tmp_path / "batch.h5"
+    with h5py.File(filename, "w") as h5f:
+        for name, encut in {"/": 100.0, "run_1": 200.0, "run_2": 300.0}.items():
+            group = h5f.require_group(name)
+            for key, number in zip(("major", "minor", "patch"), (6, 7, 0)):
+                group[f"version/{key}"] = number
+            group["original/incar/content"] = f"ENCUT = {encut}".encode()
+            group["input/incar/ENCUT"] = encut
+            group["setup/plane_waves/ENCUT"] = encut
+    return filename
+
+
+@pytest.mark.parametrize("group, encut", [("run_1", 200.0), ("run_2", 300.0)])
+def test_access_group_with_data_factory(file_with_settings, group, encut):
+    with raw.access("incar", file=file_with_settings, group=group) as incar:
+        assert incar.content == f"ENCUT = {encut}"
+        assert incar.tags == {"ENCUT": encut}
+    with raw.access("run_info", file=file_with_settings, group=group) as run_info:
+        sections = run_info.extension.sections
+        assert sections["plane_waves"].values == {"ENCUT": encut}
+
+
+@pytest.mark.parametrize("quantity", ["incar", "run_info_extension"])
+def test_access_missing_group_with_data_factory(file_with_settings, quantity):
+    with pytest.raises(exception.FileAccessError, match="missing"):
+        with raw.access(quantity, file=file_with_settings, group="missing"):
+            pass
+
+
+@pytest.mark.parametrize(
+    "quantity, selection, text_file",
+    [("incar", "file", "INCAR"), ("structure", "poscar", "POSCAR")],
+)
+def test_access_text_file_in_group(file_with_settings, quantity, selection, text_file):
+    # the group holds the data of the HDF5 file only, so there is no text file to read
+    with pytest.raises(exception.FileAccessError, match=text_file):
+        with raw.access(
+            quantity, selection=selection, file=file_with_settings, group="run_1"
+        ):
+            pass
+
+
 def test_required_version(mock_access):
     mock_file, sources = mock_access
     mock_get_version = initialize_version_mock(mock_file)

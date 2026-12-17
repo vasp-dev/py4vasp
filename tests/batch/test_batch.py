@@ -4,9 +4,10 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import h5py
 import pytest
 
-from py4vasp import Batch
+from py4vasp import Batch, Calculation, exception
 
 
 def test_error_when_using_constructor():
@@ -14,11 +15,13 @@ def test_error_when_using_constructor():
         Batch()
 
 
-def test_creation_from_paths():
+def test_creation_from_many_paths():
     # Test creation from absolute paths
     absolute_path_1 = Path(__file__) / "path_1"
     absolute_path_2 = Path(__file__) / "path_2"
-    batch = Batch.from_paths(path_name_1=absolute_path_1, path_name_2=absolute_path_2)
+    batch = Batch.from_many_paths(
+        path_name_1=absolute_path_1, path_name_2=absolute_path_2
+    )
     output_paths = batch.paths()
     assert output_paths["path_name_1"] == [absolute_path_1]
     assert output_paths["path_name_2"] == [absolute_path_2]
@@ -28,7 +31,9 @@ def test_creation_from_paths():
     # Test creation from relative paths
     relative_path_1 = os.path.relpath(absolute_path_1, Path.cwd())
     relative_path_2 = os.path.relpath(absolute_path_2, Path.cwd())
-    batch = Batch.from_paths(path_name_1=relative_path_1, path_name_2=relative_path_2)
+    batch = Batch.from_many_paths(
+        path_name_1=relative_path_1, path_name_2=relative_path_2
+    )
     output_paths = batch.paths()
     assert output_paths["path_name_1"] == [absolute_path_1]
     assert output_paths["path_name_2"] == [absolute_path_2]
@@ -36,7 +41,7 @@ def test_creation_from_paths():
     assert output_number_of_calculations["path_name_1"] == 1
     assert output_number_of_calculations["path_name_2"] == 1
     # Test creation with string paths
-    batch = Batch.from_paths(
+    batch = Batch.from_many_paths(
         path_name_1=absolute_path_1.as_posix(), path_name_2=absolute_path_2.as_posix()
     )
     output_paths = batch.paths()
@@ -47,12 +52,12 @@ def test_creation_from_paths():
     assert output_number_of_calculations["path_name_2"] == 1
 
 
-def test_creation_from_paths_with_incorrect_input():
+def test_creation_from_many_paths_with_incorrect_input():
     with pytest.raises(Exception):
-        Batch.from_paths(path_name_1=1, path_name_2=2)
+        Batch.from_many_paths(path_name_1=1, path_name_2=2)
 
 
-def test_creation_from_paths_with_wildcards(tmp_path):
+def test_creation_from_many_paths_with_wildcards(tmp_path):
     paths_1 = [tmp_path / "path1_a", tmp_path / "path1_b"]
     absolute_paths_1 = [path.resolve() for path in paths_1]
     paths_2 = [tmp_path / "path2_a", tmp_path / "path2_b"]
@@ -60,7 +65,7 @@ def test_creation_from_paths_with_wildcards(tmp_path):
     create_paths = lambda paths: [path.mkdir() for path in paths]
     create_paths(paths_1)
     create_paths(paths_2)
-    batch = Batch.from_paths(
+    batch = Batch.from_many_paths(
         path_name_1=tmp_path / "path1_*", path_name_2=tmp_path / "path2_*"
     )
     output_paths = batch.paths()
@@ -84,7 +89,9 @@ def test_creation_from_paths_with_wildcards(tmp_path):
 def test_creation_from_file():
     absolute_path_1 = Path(__file__) / "example_1.h5"
     absolute_path_2 = Path(__file__) / "example_2.h5"
-    batch = Batch.from_files(path_name_1=absolute_path_1, path_name_2=absolute_path_2)
+    batch = Batch.from_many_files(
+        path_name_1=absolute_path_1, path_name_2=absolute_path_2
+    )
     output_paths = batch.paths()
     assert output_paths["path_name_1"] == [absolute_path_1.parent]
     assert output_paths["path_name_2"] == [absolute_path_2.parent]
@@ -93,7 +100,7 @@ def test_creation_from_file():
     assert output_number_of_calculations["path_name_2"] == 1
 
 
-def test_create_from_files_with_wildcards(tmp_path):
+def test_create_from_many_files_with_wildcards(tmp_path):
     paths_1 = [tmp_path / "example1_a.h5", tmp_path / "example1_b.h5"]
     absolute_paths_1 = [path.resolve() for path in paths_1]
     paths_2 = [tmp_path / "example2_a.h5", tmp_path / "example2_b.h5"]
@@ -101,7 +108,7 @@ def test_create_from_files_with_wildcards(tmp_path):
     create_files = lambda paths: [path.touch() for path in paths]
     create_files(paths_1)
     create_files(paths_2)
-    batch = Batch.from_files(
+    batch = Batch.from_many_files(
         file_1=tmp_path / "example1_*.h5",
         file_2=tmp_path / "example2_*.h5",
     )
@@ -125,7 +132,7 @@ def test_create_from_files_with_wildcards(tmp_path):
 
 @patch("py4vasp.raw.access", autospec=True)
 def test_has_attributes(mock_access):
-    batch = Batch.from_paths(path_name_1="path_1", path_name_2="path_2")
+    batch = Batch.from_many_paths(path_name_1="path_1", path_name_2="path_2")
     assert hasattr(batch, "energies")
     assert hasattr(batch.energies, "read")
     output_read = batch.energies.read()
@@ -147,3 +154,289 @@ def test_has_attributes(mock_access):
     assert output_read.keys() == {"path_name_1", "path_name_2"}
     assert isinstance(output_read["path_name_1"], list)
     assert isinstance(output_read["path_name_2"], list)
+
+
+@pytest.mark.parametrize("suffix", ["paths", "files"])
+def test_deprecated_names(tmp_path, suffix):
+    filename = tmp_path / "vaspout.h5"
+    deprecated = getattr(Batch, f"from_{suffix}")
+    with pytest.warns(FutureWarning, match=f"from_many_{suffix}") as record:
+        actual = deprecated(name=filename)
+    assert record[0].filename == __file__  # points to the code that needs an update
+    expected = getattr(Batch, f"from_many_{suffix}")(name=filename)
+    assert actual.paths() == expected.paths()
+    assert hasattr(actual, "energies")
+
+
+def write_groups(filename, *names):
+    with h5py.File(filename, "w") as h5f:
+        for name in names:
+            h5f[f"{name}/version/major"] = 6
+    return filename
+
+
+def test_from_file_is_lazy(tmp_path):
+    filename = tmp_path / "batch.h5"
+    batch = Batch.from_file(filename)  # the file does not exist yet
+    write_groups(filename, "run_1")
+    assert batch.selections() == ["run_1"]
+    write_groups(filename, "run_1", "run_2")
+    assert batch.selections() == ["run_1", "run_2"]
+
+
+def test_from_file_keeps_location(tmp_path, monkeypatch):
+    write_groups(tmp_path / "batch.h5", "run_1")
+    monkeypatch.chdir(tmp_path)
+    batch = Batch.from_file("batch.h5")
+    monkeypatch.chdir("/")
+    assert batch.selections() == ["run_1"]
+
+
+def test_selections(batch_file):
+    filename, references = batch_file
+    selections = Batch.from_file(filename).selections()
+    assert selections == ["magnets/Fe3O4", "run 2, T=300K", "run_1"]
+
+
+def test_selections_sort_numbers(tmp_path):
+    names = ["data_run_10", "data_run_2", "data_run_1", "scan 3/b", "scan 3/a", "7"]
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", *names))
+    assert batch.selections() == [
+        *("7", "data_run_1", "data_run_2", "data_run_10", "scan 3/a", "scan 3/b")
+    ]
+
+
+def test_selections_with_links(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["external"] = h5py.ExternalLink("vaspout.h5", "/")
+        h5f["nested/broken"] = h5py.ExternalLink("missing.h5", "/")
+        h5f["nested/cycle"] = h5py.SoftLink("/")
+        h5f["nested/loop"] = h5py.SoftLink("/nested/loop")
+        h5f["dataset"] = 1
+        h5f["group/without/calculation"] = 2
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    # the broken link is included so that a run does not vanish without notice
+    assert batch.selections() == ["external", "nested/broken", "nested/loop"]
+
+
+def test_selections_ignore_groups_inside_calculation(tmp_path):
+    names = ["run_1", "run_1/run_2"]
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", *names))
+    assert batch.selections() == ["run_1"]
+
+
+def test_file_without_calculations(tmp_path):
+    with h5py.File(tmp_path / "empty.h5", "w"):
+        pass
+    with pytest.raises(exception.NoData, match="empty.h5"):
+        Batch.from_file(tmp_path / "empty.h5").selections()
+
+
+def test_file_with_single_calculation(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+        h5f["results/positions/scale"] = 1.0
+    with pytest.raises(exception.NoData, match="Calculation.from_file"):
+        Batch.from_file(tmp_path / "vaspout.h5").selections()
+
+
+def test_selections_of_unreadable_file(tmp_path):
+    with pytest.raises(exception.FileAccessError):
+        Batch.from_file(tmp_path / "missing.h5").selections()
+    (tmp_path / "text.h5").write_text("not an HDF5 file")
+    with pytest.raises(exception.FileAccessError):
+        Batch.from_file(tmp_path / "text.h5").selections()
+
+
+def test_from_file_with_incorrect_input():
+    with pytest.raises(exception.IncorrectUsage):
+        Batch.from_file(1)
+
+
+@pytest.mark.parametrize("method", ["paths", "files", "number_of_calculations"])
+def test_single_file_has_no_paths(tmp_path, method):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(exception.IncorrectUsage, match="selections"):
+        getattr(batch, method)()
+
+
+def test_selections_need_single_file():
+    batch = Batch.from_many_paths(name="path")
+    with pytest.raises(exception.IncorrectUsage, match="from_file"):
+        batch.selections()
+
+
+def test_getitem(batch_file, Assert):
+    filename, references = batch_file
+    batch = Batch.from_file(filename)
+    for name, directory in references.items():
+        actual = batch[name]
+        expected = Calculation.from_path(directory)
+        assert isinstance(actual, Calculation)
+        assert actual.path() == filename.parent
+        assert actual.selections(only_available=True) == expected.selections(
+            only_available=True
+        )
+        Assert.allclose(actual.structure.positions(), expected.structure.positions())
+        assert str(actual.structure) == str(expected.structure)
+
+
+def test_getitem_reads_current_data(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    calculation = Batch.from_file(filename)["run_1"]
+    with h5py.File(filename, "a") as h5f:
+        h5f["run_1/input/incar/SYSTEM"] = "added later"
+    assert str(calculation.system) == "added later"
+
+
+def test_getitem_unknown_name(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1", "other")
+    batch = Batch.from_file(filename)
+    with pytest.raises(exception.IncorrectUsage, match='Did you mean "run_1"') as error:
+        batch["run1"]
+    assert "other" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("run_1/version", "run_1/version/major", "run_1/nested", "\udcff"),
+        *("", "/", ".", "./", "/run_1", "run_1/", "./run_1", "run_1/.", "a//b"),
+    ],
+)
+def test_getitem_needs_exact_name(tmp_path, name):
+    filename = tmp_path / "batch.h5"
+    batch = Batch.from_file(write_groups(filename, "run_1", "run_1/nested", "a/b"))
+    with h5py.File(filename, "a") as h5f:
+        h5f["version/major"] = 6  # another calculation in the root of the file
+    with pytest.raises(exception.IncorrectUsage):
+        batch[name]
+
+
+def test_getitem_of_file_without_batch(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+    with pytest.raises(exception.NoData, match="Calculation.from_file"):
+        Batch.from_file(tmp_path / "vaspout.h5")["run_1"]
+
+
+def test_name_that_is_not_text(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    with h5py.File(filename, "a") as h5f:
+        h5f.create_group(b"T=300\xb0")["version/major"] = 6  # Latin-1 not UTF-8
+    with pytest.warns(UserWarning, match="T=300"):
+        assert Batch.from_file(filename).selections() == ["run_1"]
+
+
+def test_getitem_unknown_name_in_large_batch(tmp_path):
+    names = [f"run_{i}" for i in range(1000)]
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", *names))
+    with pytest.raises(exception.IncorrectUsage) as error:
+        batch["unknown"]
+    assert len(str(error.value)) < 1000
+
+
+def test_getitem_broken_link(tmp_path):
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["broken"] = h5py.ExternalLink("missing.h5", "/")
+    with pytest.raises(exception.FileAccessError, match="broken"):
+        Batch.from_file(tmp_path / "batch.h5")["broken"]
+
+
+@pytest.mark.parametrize("selection", [0, None, slice(None), ["run_1"]])
+def test_getitem_needs_string(tmp_path, selection):
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", "run_1"))
+    with pytest.raises(exception.IncorrectUsage, match="string"):
+        batch[selection]
+
+
+def test_getitem_needs_single_file():
+    batch = Batch.from_many_paths(name="path")
+    with pytest.raises(exception.IncorrectUsage, match="from_file"):
+        batch["name"]
+
+
+def test_iterate_over_batch(batch_file):
+    filename, _ = batch_file
+    batch = Batch.from_file(filename)
+    assert list(batch) == batch.selections()
+    assert "run_1" in batch
+    assert "unknown" not in batch
+
+
+def test_len(batch_file, tmp_path):
+    filename, references = batch_file
+    assert len(Batch.from_file(filename)) == len(references)
+
+
+@pytest.mark.parametrize("function", [list, len])
+def test_iteration_needs_single_file(function):
+    batch = Batch.from_many_paths(name="path")
+    with pytest.raises(exception.IncorrectUsage, match="from_file"):
+        function(batch)
+
+
+def test_truth_value_does_not_open_file(tmp_path):
+    assert Batch.from_many_paths(name="path")
+    assert Batch.from_file(tmp_path / "missing.h5")
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda calculation: calculation.energy.read(),  # no datasets
+        lambda calculation: calculation.bandgap.read(),  # VASP version is too old
+        lambda calculation: calculation.density.read(),  # error of the quantity itself
+        lambda calculation: calculation.electron_phonon.bandgap.read(),
+    ],
+)
+def test_error_names_calculation(tmp_path, read):
+    filename = write_groups(tmp_path / "batch.h5", "run_1", "run_2")
+    with h5py.File(filename, "a") as h5f:
+        h5f["run_2/version/minor"] = h5f["run_2/version/patch"] = 0
+    with pytest.raises(exception.Py4VaspError) as error:
+        read(Batch.from_file(filename)["run_2"])
+    message = str(error.value)
+    assert message.count("'run_2'") == 1
+    assert "batch.h5" in message
+
+
+def test_error_explains_where_wave_data_is_expected(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    calculation = Batch.from_file(filename)["run_1"]
+    with pytest.raises(exception.NoData, match="vaspwave.h5 .* same group"):
+        calculation.density.read()
+    with pytest.raises(exception.NoData) as error:
+        calculation.energy.read()
+    assert "vaspwave.h5" not in str(error.value)
+
+
+@pytest.mark.parametrize("quantity", ["energy", "bandgap"])
+def test_reading_batch_as_single_calculation(tmp_path, quantity):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    calculation = Calculation.from_file(filename)
+    with pytest.raises(exception.Py4VaspError, match="Batch.from_file"):
+        getattr(calculation, quantity).read()
+
+
+def test_reading_missing_data_of_single_calculation(tmp_path):
+    with h5py.File(tmp_path / "vaspout.h5", "w") as h5f:
+        h5f["version/major"] = 6
+    with pytest.raises(exception.NoData) as error:
+        Calculation.from_file(tmp_path / "vaspout.h5").energy.read()
+    assert "Batch" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "name, quantity",
+    [("energies", "energy"), ("forces", "force"), ("stresses", "stress")],
+)
+def test_single_file_explains_missing_attributes(tmp_path, name, quantity):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(AttributeError, match=rf"batch\[name\]\.{quantity}\.read"):
+        getattr(batch, name)
+    assert not hasattr(batch, name)
+    with pytest.raises(AttributeError, match="unknown"):
+        batch.unknown
