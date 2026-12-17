@@ -20,6 +20,10 @@ _MESH = (4, 4, 4)
 _BARE = {"U": 15.2, "J": 0.6}
 _SCREENED = {"U": 3.6, "J": 0.4}
 _VACUUM = np.ones(3)
+# Points on the imaginary axis in eV and the plasma frequency above which the electrons
+# cannot follow the potential anymore, so that they do not screen it.
+_FREQUENCIES = np.linspace(0, 100, 11)
+_PLASMA_FREQUENCY = 25.0
 # Smaller than the clamped-ion dielectric tensor, because cRPA excludes the transitions
 # within the t2g states.
 _DIELECTRIC_CONSTANTS = np.array([4.1, 4.1, 3.7])
@@ -31,8 +35,8 @@ def Sr2TiO4() -> raw.EffectiveCoulomb:
     The interaction has an Ohno form and repeats in the supercell of the k-point mesh, as
     the one of VASP does.
     """
-    cell = structure.Sr2TiO4().cell
-    lattice_vectors = CellHandler.from_data(cell, steps=-1).lattice_vectors()
+    trajectory = structure.Sr2TiO4().cell
+    lattice_vectors = CellHandler.from_data(trajectory, steps=-1).lattice_vectors()
     positions = np.array(list(itertools.product(*map(range, _MESH))), dtype=np.float64)
     bare = _interaction(_BARE, positions, lattice_vectors, _VACUUM)
     screened = _interaction(
@@ -41,11 +45,11 @@ def Sr2TiO4() -> raw.EffectiveCoulomb:
     return raw.EffectiveCoulomb(
         number_wannier_states=_NUMBER_WANNIER,
         spin_labels=raw.VaspData(np.array([b"total"])),
-        frequencies=raw.VaspData(np.zeros((1, 2))),
+        frequencies=raw.VaspData(_complex_frequencies()),
         bare_potential_high_cutoff=raw.VaspData(bare),
         bare_potential_low_cutoff=raw.VaspData(bare[:, :, 0]),
-        screened_potential=raw.VaspData(screened),
-        cell=cell,
+        screened_potential=raw.VaspData(_interpolate_to_bare(screened, bare)),
+        cell=raw.Cell(lattice_vectors=raw.VaspData(lattice_vectors)),
         positions=raw.VaspData(positions),
         dielectric_function=raw.VaspData(_dielectric_function()),
     )
@@ -81,8 +85,21 @@ def _density_density(onsite, positions, lattice_vectors, dielectric_constants):
     )
 
 
+def _complex_frequencies():
+    return np.stack((np.zeros_like(_FREQUENCIES), _FREQUENCIES), axis=-1)
+
+
+def _interpolate_to_bare(screened, bare):
+    "Adds the frequencies as first axis; the screening decreases along it."
+    return bare + np.multiply.outer(_screening_strength(), screened - bare)
+
+
 def _dielectric_function():
-    number_frequencies = 1
-    result = np.zeros((3, 3, number_frequencies, 2))
-    result[..., 0, 0] = np.diag(_DIELECTRIC_CONSTANTS)
+    result = np.zeros((3, 3, len(_FREQUENCIES), 2))
+    for i, constant in enumerate(_DIELECTRIC_CONSTANTS):
+        result[i, i, :, 0] = 1 + (constant - 1) * _screening_strength()
     return result
+
+
+def _screening_strength():
+    return 1 / (1 + (_FREQUENCIES / _PLASMA_FREQUENCY) ** 2)
