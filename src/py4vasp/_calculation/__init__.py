@@ -734,6 +734,13 @@ class DefaultCalculationFactory:
     >>> sorted(calculation.density.read(selection="kinetic_energy"))
     ['kinetic_energy', 'structure']
 
+    *How does the cRPA interaction U decay with the distance, e.g., for an extended Hubbard
+    model?* Fit the Ohno potential to the
+    :py:class:`~py4vasp._calculation.effective_coulomb.EffectiveCoulomb` interaction. The
+    fit also removes the interaction with the periodic images that the finite k-point mesh
+    causes. ``calculation.effective_coulomb.fit_ohno("U")`` returns the parameters, and the
+    documentation of its ``plot`` shows how to compare the fit with the data.
+
     *How do I pass ε∞ and the Born effective charges to a polar phonon run?* Let the
     linear-response calculation write the INCAR tags for you. Both strings end with a
     newline, so you can join them and append them to the INCAR file of the phonon

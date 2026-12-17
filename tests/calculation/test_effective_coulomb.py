@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from py4vasp import exception, interpolate, raw
+from py4vasp import demo, exception, interpolate, raw
 from py4vasp._calculation.effective_coulomb import (
     EffectiveCoulomb,
     EffectiveCoulombHandler,
@@ -795,6 +795,92 @@ def test_fit_ohno_raises_error_without_positions(raw_data, selection):
     )
     with pytest.raises(exception.DataMismatch, match="position"):
         effective_coulomb.fit_ohno("U")
+
+
+@pytest.mark.parametrize(
+    "selection", ["U - J + u", "U - u + U", "J - U - U", "U - J - J", "-U - u"]
+)
+def test_fit_ohno_of_chained_operations(selection):
+    # The operations are evaluated from left to right. If the images had the wrong weight,
+    # the data would not have the form of the Ohno potential.
+    pytest.importorskip("scipy")
+    effective_coulomb = demo.calculation().effective_coulomb
+    (fit,) = effective_coulomb.fit_ohno(selection).values()
+    assert fit["epsilon_fit"] == pytest.approx(fit["epsilon"], rel=0.05)
+    assert fit["rms"] < 0.02 * np.abs(fit["U0"])
+
+
+@pytest.mark.parametrize("selection", ["-U + u", "U - u - J", "J - U + u"])
+def test_fit_ohno_raises_error_if_chained_operations_cancel_tail(selection):
+    with pytest.raises(exception.IncorrectUsage, match="decays faster"):
+        demo.calculation().effective_coulomb.fit_ohno(selection)
+
+
+def test_fit_raises_error_if_cutoff_excludes_all_neighbors():
+    # the fit would return its initial guess and a vanishing deviation from the data
+    effective_coulomb = ohno_coulomb()
+    for radius_max in (-1, 0, 2):
+        with pytest.raises(exception.IncorrectUsage) as error:
+            effective_coulomb.fit_ohno("U", radius_max=radius_max)
+        assert error.value.field == "radius_max"
+        assert "2.83" in str(error.value)  # distance of the nearest neighbor
+        with pytest.raises(exception.IncorrectUsage):
+            effective_coulomb.plot("U", radius=[1.0, 2.0], radius_max=radius_max)
+    # there is no need for neighbors to show the data
+    assert len(effective_coulomb.plot("U", radius=..., radius_max=2)[0].x) == 1
+
+
+def test_fit_raises_error_for_single_cell():
+    effective_coulomb, _ = two_center_coulomb(FCC, (1, 1, 1), lambda radius: 7.5)
+    with pytest.raises(exception.DataMismatch, match="k-point mesh"):
+        effective_coulomb.fit_ohno("U", image_correction="none")
+
+
+@pytest.mark.parametrize("constants", [[0, 0, 0], [-3, 4, 4], [np.nan, 4, 4]])
+@pytest.mark.parametrize("image_correction", ["auto", "file"])
+def test_fit_ohno_raises_error_for_unphysical_dielectric_function(
+    constants, image_correction
+):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(dielectric_constants=constants)
+    with pytest.raises(exception.DataMismatch, match="dielectric function"):
+        effective_coulomb.fit_ohno("U", image_correction=image_correction)
+    for other_correction in ("fit", "none"):
+        effective_coulomb.fit_ohno("U", image_correction=other_correction)
+
+
+@pytest.mark.parametrize("selection", ["U - U", "J"])  # J is empty for a single state
+def test_plot_radial_raises_error_if_there_is_no_onsite_interaction(selection):
+    with pytest.raises(exception.DataMismatch, match="same site"):
+        ohno_coulomb().plot(selection, radius=[1.0, 2.0])
+
+
+def test_plot_radial_for_single_radius(Assert):
+    pytest.importorskip("scipy")
+    series = ohno_coulomb().plot("U", radius=2.0)[0]
+    Assert.allclose(series.x, [2.0])
+    Assert.allclose(series.y, ohno_coulomb().plot("U", radius=[2.0])[0].y)
+
+
+def test_plot_static_data_suggests_radius():
+    with pytest.raises(exception.DataMismatch, match=r"radius=\.\.\."):
+        ohno_coulomb().plot("U")
+
+
+def test_plot_static_data_without_positions_does_not_suggest_radius(raw_data):
+    effective_coulomb = EffectiveCoulomb.from_data(raw_data.effective_coulomb("crpa"))
+    with pytest.raises(exception.DataMismatch) as error:
+        effective_coulomb.plot("U")
+    assert "radius" not in str(error.value)
+
+
+@pytest.mark.parametrize("selection", ["crpa", "crpar"])
+def test_fit_ohno_is_available_only_for_neighboring_cells(raw_data, selection):
+    onsite = EffectiveCoulomb.from_data(raw_data.effective_coulomb(selection))
+    assert onsite.is_available(method="fit_ohno") is False
+    two_center = raw_data.effective_coulomb(f"{selection}_two_center")
+    two_center = EffectiveCoulomb.from_data(two_center)
+    assert two_center.is_available(method="fit_ohno") is True
 
 
 IMAGE_CORRECTIONS = ["auto", "file", "fit", "none"]

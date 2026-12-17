@@ -2,7 +2,6 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 """Electrostatic potential of the periodic images of a charge."""
 
-import itertools
 import math
 
 import numpy as np
@@ -92,8 +91,8 @@ def _lattice_points(cell, cutoff):
     "All points of the lattice up to the cutoff except for the origin."
     # 1 / |b_i| is the distance between the lattice planes stacked along a_i
     counts = np.ceil(cutoff * np.linalg.norm(np.linalg.inv(cell), axis=0)).astype(int)
-    indices = itertools.product(*[range(-count, count + 1) for count in counts])
-    points = np.array(list(indices)) @ cell
+    indices = np.indices(2 * counts + 1).reshape(3, -1).T - counts
+    points = indices @ cell
     distances = np.linalg.norm(points, axis=-1)
     is_origin = np.arange(len(points)) == len(points) // 2
     return points[(distances <= cutoff) & ~is_origin]
