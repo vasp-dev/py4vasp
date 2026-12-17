@@ -606,6 +606,12 @@ projection.
     “Ti(d) - O(p)” would project onto the d orbitals of Ti and the p orbitals of O and
     then compute the difference of these two selections.
 
+    You can only select orbitals that VASP included in the projection, e.g., f is not
+    available if the projection stops at d. For some values of [LORBIT](https://vasp.at/wiki/index.php/LORBIT) (1, 2, 13,
+    and 14), VASP versions before 6.7 label the orbitals incorrectly; py4vasp corrects
+    this. For any other output where the labels do not match the projections, selecting
+    an orbital raises an error, but you can still select atoms and spins.
+
     If you are unsure about the specific projections that are available,
     [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
@@ -732,6 +738,12 @@ corresponding to the selected projections.
     It is possible to add or subtract different components, e.g., a selection of
     “Ti(d) - O(p)” would project onto the d orbitals of Ti and the p orbitals of O and
     then compute the difference of these two selections.
+
+    You can only select orbitals that VASP included in the projection, e.g., f is not
+    available if the projection stops at d. For some values of [LORBIT](https://vasp.at/wiki/index.php/LORBIT) (1, 2, 13,
+    and 14), VASP versions before 6.7 label the orbitals incorrectly; py4vasp corrects
+    this. For any other output where the labels do not match the projections, selecting
+    an orbital raises an error, but you can still select atoms and spins.
 
     If you are unsure about the specific projections that are available,
     [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
