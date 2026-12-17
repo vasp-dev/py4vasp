@@ -166,9 +166,17 @@ def test_unknown_orbital_labels(raw_data, Assert):
     raw_dos.projectors.vasp_version = raw.Version(6, 7)
     dos = Dos.from_data(raw_dos)
     Assert.allclose(dos.read("Ti")["Ti"], np.sum(raw_dos.projections[0, 2], axis=0))
-    for method in (dos.read, dos.plot, dos.to_frame):
+    for method in (dos.read, dos.plot):
         with pytest.raises(exception.DataMismatch):
             method("Ti(d)")
+
+
+def test_unknown_orbital_labels_to_frame(raw_data):
+    pytest.importorskip("pandas")
+    raw_dos = raw_data.dos("mislabeled_orbitals")
+    raw_dos.projectors.vasp_version = raw.Version(6, 7)
+    with pytest.raises(exception.DataMismatch):
+        Dos.from_data(raw_dos).to_frame("Ti(d)")
 
 
 def test_Sr2TiO4_to_frame(Sr2TiO4, Assert):

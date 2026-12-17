@@ -921,9 +921,17 @@ def test_unknown_orbital_labels(raw_data, Assert):
     band = Band.from_data(raw_band)
     expected = np.sum(raw_band.projections[0, 2], axis=0)
     Assert.allclose(band.read("Ti")["Ti"], expected)
-    for method in (band.read, band.plot, band.to_frame):
+    for method in (band.read, band.plot):
         with pytest.raises(exception.DataMismatch):
             method("Ti(d)")
+
+
+def test_unknown_orbital_labels_to_frame(raw_data):
+    pytest.importorskip("pandas")
+    raw_band = raw_data.band("mislabeled_orbitals")
+    raw_band.projectors.vasp_version = raw.Version(6, 7)
+    with pytest.raises(exception.DataMismatch):
+        Band.from_data(raw_band).to_frame("Ti(d)")
 
 
 @pytest.fixture
