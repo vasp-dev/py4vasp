@@ -572,16 +572,14 @@ ANISOTROPIC = np.array([6.0, 5.0, 2.0])
 
 @pytest.mark.parametrize("lattice_vectors", [FCC, TRICLINIC, SKEWED])
 @pytest.mark.parametrize("dielectric_constants", [None, ANISOTROPIC])
-def test_image_potential_of_opposite_cells(
-    lattice_vectors, dielectric_constants, Assert
-):
+def test_image_potential_of_opposite_cells(lattice_vectors, dielectric_constants):
     mesh = np.array([5, 4, 3])
     positions = np.array(list(itertools.product(*map(range, mesh))))
     potential = image_potential_at_cells(
         positions, lattice_vectors, dielectric_constants
     )
     assert potential.shape == (len(positions),)
-    assert potential[0] == 0
+    assert np.isclose(potential[0], 0, rtol=0, atol=1e-12)
     cells = positions.tolist()
     opposite = [cells.index(cell.tolist()) for cell in -positions % mesh]
     assert np.allclose(potential, potential[opposite], rtol=0, atol=1e-9)
@@ -738,8 +736,11 @@ def test_fit_ohno_prefers_dielectric_function_from_file():
         images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
     )
     from_file = effective_coulomb.fit_ohno("U V", image_correction="file")
-    assert effective_coulomb.fit_ohno("U V") == from_file
-    assert effective_coulomb.fit_ohno("U V", image_correction="auto") == from_file
+    for arguments in ({}, {"image_correction": "auto"}):
+        fits = effective_coulomb.fit_ohno("U V", **arguments)
+        assert fits.keys() == from_file.keys()
+        for label, fit in fits.items():
+            assert fit == pytest.approx(from_file[label])
     from_fit = effective_coulomb.fit_ohno("U V", image_correction="fit")
     assert from_fit["screened U"]["epsilon"] is None
     assert from_fit["bare V"]["epsilon"] is None

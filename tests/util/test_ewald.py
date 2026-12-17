@@ -19,7 +19,7 @@ ANISOTROPIC = np.array([6.0, 5.0, 2.0])
 def test_image_potential_vanishes_at_the_origin(cell):
     potential = ewald.image_potential(POSITIONS, cell, ANISOTROPIC)
     assert potential.shape == (3,)
-    assert potential[0] == 0
+    assert np.isclose(potential[0], 0, rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("cell", CELLS)

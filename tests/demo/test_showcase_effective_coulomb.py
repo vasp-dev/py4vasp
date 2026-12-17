@@ -6,8 +6,6 @@ import pytest
 from py4vasp import demo
 from py4vasp._demo import showcase
 
-pytest.importorskip("scipy")
-
 
 @pytest.fixture(scope="module")
 def effective_coulomb():

@@ -107,6 +107,7 @@ _FULL_INSTALL_EXAMPLES = {
     "py4vasp._calculation.band.Band.to_frame": "pandas",
     "py4vasp._calculation.dos.Dos.to_frame": "pandas",
     "py4vasp._calculation.effective_coulomb.EffectiveCoulomb.fit_ohno": "scipy",
+    "py4vasp._calculation.effective_coulomb.EffectiveCoulomb.to_graph": "scipy",
     "py4vasp._calculation.neighbor_list.NeighborList.read": "scipy",
     "py4vasp._calculation.neighbor_list.NeighborList.to_string": "scipy",
     "py4vasp._calculation.optics.Optics.color": "scipy",

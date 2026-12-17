@@ -248,7 +248,10 @@ def test_declared_axes_match_the_routine_for_raw_data(name, method, raw_data):
             selection = example
             if qualified in _RAW_DEFAULTS and axis["name"] != "transport":
                 selection = f"{_RAW_DEFAULTS[qualified]}({example})"
-            routine(selection=selection)
+            try:
+                routine(selection=selection)
+            except exception.ModuleNotInstalled as error:
+                pytest.skip(str(error))  # the core installation lacks this package
 
 
 # Tokens selections() lists for routines a form does not offer.
