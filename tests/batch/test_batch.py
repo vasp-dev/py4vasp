@@ -607,6 +607,7 @@ def test_every_quantity_is_accessible(tmp_path):
 
 
 def test_arguments_are_passed_to_quantity(batch_file):
+    pytest.importorskip("scipy")
     batch = Batch.from_file(batch_file[0])
     neighbor_lists = batch.neighbor_list.read(cutoff=3.0)
     assert list(neighbor_lists) == batch.selections()
