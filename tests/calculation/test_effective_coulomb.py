@@ -540,7 +540,6 @@ ANISOTROPIC = np.array([6.0, 5.0, 2.0])
 def test_image_potential_of_opposite_cells(
     lattice_vectors, dielectric_constants, Assert
 ):
-    pytest.importorskip("scipy")
     mesh = np.array([5, 4, 3])
     positions = np.array(list(itertools.product(*map(range, mesh))))
     potential = image_potential_at_cells(
@@ -554,7 +553,6 @@ def test_image_potential_of_opposite_cells(
 
 
 def test_image_potential_uses_nearest_image(Assert):
-    pytest.importorskip("scipy")
     positions = np.array(list(itertools.product(range(6), repeat=3)))
     potential = image_potential_at_cells(positions, FCC)
     # (0, 0, 5) is equivalent to (0, 0, -1)
@@ -566,7 +564,6 @@ def test_image_potential_uses_nearest_image(Assert):
 def test_image_potential_at_cells_with_the_same_distance_to_several_images():
     # The cell (1, 1, 0) is halfway to four images of the origin, two of them at each of
     # the distances in the metric of the dielectric tensor.
-    pytest.importorskip("scipy")
     lattice_vectors = np.array([[3.0, 3.0, 0.0], [3.0, -3.0, 0.0], [0.0, 0.0, 4.0]])
     positions = np.array(list(itertools.product(range(2), repeat=3)))
     potential = image_potential_at_cells(positions, lattice_vectors, ANISOTROPIC)

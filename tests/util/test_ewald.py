@@ -5,8 +5,6 @@ import pytest
 
 from py4vasp._util import convert, ewald
 
-pytest.importorskip("scipy")
-
 CUBIC = 12.0 * np.eye(3)
 FCC = 12.0 * np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]])
 HEXAGONAL = np.array([[18.0, 0.0, 0.0], [-9.0, 15.6, 0.0], [0.0, 0.0, 27.0]])

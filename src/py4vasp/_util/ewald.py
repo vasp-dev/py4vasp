@@ -3,12 +3,15 @@
 """Electrostatic potential of the periodic images of a charge."""
 
 import itertools
+import math
 
 import numpy as np
 
-from py4vasp._util import convert, import_
+from py4vasp._util import convert
 
-special = import_.optional("scipy.special")
+# scipy has faster versions of these functions but it is an optional dependency
+_erf = np.vectorize(math.erf, otypes=[np.float64])
+_erfc = np.vectorize(math.erfc, otypes=[np.float64])
 
 # Both sums are cut where the terms have decayed to exp(-_DECAY**2) ~ 1e-16.
 _DECAY = 6.0
@@ -64,7 +67,7 @@ def _sum_in_real_space(positions, cell, splitting):
     farthest = np.max(np.linalg.norm(positions, axis=-1))
     images = _lattice_points(cell, _DECAY / splitting + farthest)
     distances = np.linalg.norm(positions[:, np.newaxis] - images, axis=-1)
-    return np.sum(special.erfc(splitting * distances) / distances, axis=-1)
+    return np.sum(_erfc(splitting * distances) / distances, axis=-1)
 
 
 def _sum_in_reciprocal_space(positions, cell, splitting):
@@ -82,7 +85,7 @@ def _smooth_potential_of_charge(positions, splitting):
     at_origin = distances == 0
     distances[at_origin] = 1  # avoid division by zero
     limit = 2 * splitting / np.sqrt(np.pi)
-    return np.where(at_origin, limit, special.erf(splitting * distances) / distances)
+    return np.where(at_origin, limit, _erf(splitting * distances) / distances)
 
 
 def _lattice_points(cell, cutoff):

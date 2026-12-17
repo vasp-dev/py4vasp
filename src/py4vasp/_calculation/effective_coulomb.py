@@ -767,7 +767,13 @@ def image_potential_at_cells(positions, lattice_vectors, dielectric_constants=No
     VASP evaluates the Coulomb interaction with a charge that repeats in the supercell
     spanned by the k-point mesh. This is the contribution of all but the nearest one.
     """
+    nearest = nearest_images(positions, lattice_vectors, dielectric_constants)
     supercell = _supercell(positions, lattice_vectors)
+    return ewald.image_potential(nearest, supercell, dielectric_constants)
+
+
+def nearest_images(positions, lattice_vectors, dielectric_constants=None):
+    "Vectors in Å to every cell from the closest periodic image of the origin."
     candidates = _periodic_images(positions, lattice_vectors)
     distances = np.linalg.norm(candidates, axis=-1)
     if dielectric_constants is None:
@@ -780,8 +786,7 @@ def image_potential_at_cells(positions, lattice_vectors, dielectric_constants=No
     # is the one that is closest in the metric of the dielectric tensor.
     is_nearest = distances <= np.min(distances, axis=0) + _RADIUS_TOLERANCE
     index = np.argmin(np.where(is_nearest, screened_distances, np.inf), axis=0)
-    nearest = candidates[index, np.arange(len(index))]
-    return ewald.image_potential(nearest, supercell, dielectric_constants)
+    return candidates[index, np.arange(len(index))]
 
 
 def _nearest_image_distance(positions, lattice_vectors):
