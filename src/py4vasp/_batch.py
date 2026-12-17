@@ -6,8 +6,12 @@ import warnings
 from typing import Dict, List
 
 from py4vasp import combine, exception
+from py4vasp._calculation import Calculation
+from py4vasp._calculation.dispatch import FileSource
 from py4vasp._raw import read
-from py4vasp._util import convert
+from py4vasp._util import convert, suggest
+
+MAX_NAMES_IN_ERROR = 10
 
 
 class Batch:
@@ -17,7 +21,8 @@ class Batch:
 
     If you collected the output of many VASP calculations in a single HDF5 file, use
     :meth:`from_file`. Every calculation is stored in a group of that file. The method
-    :meth:`selections` lists the calculations contained in the file.
+    :meth:`selections` lists the calculations contained in the file. Select one of them by
+    its name to obtain a :class:`Calculation`.
 
     If the calculations are in separate directories or files, use
     :meth:`from_many_paths` or :meth:`from_many_files`. Then you can read the energies,
@@ -51,6 +56,9 @@ class Batch:
     >>> batch = py4vasp.Batch.from_file(path / "batch.h5")
     >>> batch.selections()
     ['data_run_1', 'data_run_2']
+    >>> calculation = batch["data_run_1"]
+    >>> calculation.dos.plot()
+    Graph(series=[...], ...)
 
     Alternatively, you can use the original directories to read the energies, forces, or
     stresses of all calculations into a dictionary.
@@ -226,6 +234,86 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             if not result:
                 raise exception.NoData(self._no_calculation_message(h5f))
         return result
+
+    def __getitem__(self, selection: str) -> Calculation:
+        """Access one of the calculations in the file.
+
+        This requires that you created the batch with :meth:`from_file`. py4vasp checks
+        immediately that the calculation exists, but loads its data only when you use
+        one of the quantities.
+
+        If you save an image or csv file of a quantity without specifying a filename,
+        it is written next to the file of the batch with a name that depends only on
+        the quantity. Specify the filename to keep the output of more than one
+        calculation.
+
+        Parameters
+        ----------
+        selection : str
+            Name of the calculation exactly as reported by :meth:`selections`.
+
+        Returns
+        -------
+        Calculation
+            Provides the same quantities as any other calculation. The INCAR, KPOINTS,
+            and POSCAR files are not part of the batch, so you can only access what VASP
+            stored in the HDF5 file.
+
+        Examples
+        --------
+        Let's create a file that links to two example calculations.
+
+        >>> import pathlib, tempfile
+        >>> import h5py
+        >>> import py4vasp
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> print("The example data is in", path)
+        The example data is in ...
+        >>> with h5py.File(path / "batch.h5", "w") as batch_file:
+        ...     for name in ("run_1", "run_2"):
+        ...         _ = py4vasp.demo.calculation(path / name)
+        ...         batch_file[name] = h5py.ExternalLink(f"{name}/vaspout.h5", "/")
+
+        Select one of the calculations and read its band gap
+
+        >>> batch = py4vasp.Batch.from_file(path / "batch.h5")
+        >>> calculation = batch["run_1"]
+        >>> calculation.bandgap.read()
+        {...}
+        """
+        self._raise_error_if_not_from_file()
+        if not isinstance(selection, str):
+            message = (
+                f"Please select the calculation with its name as a string, not "
+                f"{selection!r}. Use selections() to list the available names."
+            )
+            raise exception.IncorrectUsage(message)
+        with read.open_file(self._file) as h5f:
+            self._raise_error_if_not_calculation(h5f, selection)
+        source = FileSource(self._file.parent, file=self._file.name, group=selection)
+        return Calculation._from_source(source, file=self._file.name)
+
+    def _raise_error_if_not_calculation(self, h5f, selection):
+        # looking up the name directly avoids the search through the whole file
+        is_root = selection.strip("/") == ""
+        if not is_root and read.is_calculation(h5f.get(selection)):
+            return
+        available = read.find_calculations(h5f)
+        if selection in available:  # but cannot be opened
+            read.select_group(h5f, selection)
+        raise exception.IncorrectUsage(self._unknown_name_message(selection, available))
+
+    def _unknown_name_message(self, selection, available):
+        if not available:
+            return f"The file {self._file} does not contain any calculations."
+        names = [f'"{name}"' for name in available[:MAX_NAMES_IN_ERROR]]
+        if len(available) > len(names):
+            names.append(f"... ({len(available)} in total)")
+        return (
+            f'The file {self._file} does not contain the calculation "{selection}". '
+            f"{suggest.did_you_mean(selection, available)}Available calculations are: "
+            f"{', '.join(names)}."
+        )
 
     def _no_calculation_message(self, h5f):
         message = f"The file {self._file} does not contain any group with the output of a VASP calculation."

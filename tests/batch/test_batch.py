@@ -7,7 +7,7 @@ from unittest.mock import patch
 import h5py
 import pytest
 
-from py4vasp import Batch, exception
+from py4vasp import Batch, Calculation, exception
 
 
 def test_error_when_using_constructor():
@@ -265,3 +265,69 @@ def test_selections_need_single_file():
     batch = Batch.from_many_paths(name="path")
     with pytest.raises(exception.IncorrectUsage, match="from_file"):
         batch.selections()
+
+
+def test_getitem(batch_file, Assert):
+    filename, references = batch_file
+    batch = Batch.from_file(filename)
+    for name, directory in references.items():
+        actual = batch[name]
+        expected = Calculation.from_path(directory)
+        assert isinstance(actual, Calculation)
+        assert actual.path() == filename.parent
+        assert actual.selections(only_available=True) == expected.selections(
+            only_available=True
+        )
+        Assert.allclose(actual.structure.positions(), expected.structure.positions())
+        assert str(actual.structure) == str(expected.structure)
+
+
+def test_getitem_reads_current_data(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1")
+    calculation = Batch.from_file(filename)["run_1"]
+    with h5py.File(filename, "a") as h5f:
+        h5f["run_1/input/incar/SYSTEM"] = "added later"
+    assert str(calculation.system) == "added later"
+
+
+def test_getitem_unknown_name(tmp_path):
+    filename = write_groups(tmp_path / "batch.h5", "run_1", "other")
+    batch = Batch.from_file(filename)
+    with pytest.raises(exception.IncorrectUsage, match='Did you mean "run_1"') as error:
+        batch["run1"]
+    assert "other" in str(error.value)
+
+
+@pytest.mark.parametrize("name", ["run_1/version", "run_1/version/major", "", "/"])
+def test_getitem_is_not_a_calculation(tmp_path, name):
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", "run_1"))
+    with pytest.raises(exception.IncorrectUsage):
+        batch[name]
+
+
+def test_getitem_unknown_name_in_large_batch(tmp_path):
+    names = [f"run_{i}" for i in range(1000)]
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", *names))
+    with pytest.raises(exception.IncorrectUsage) as error:
+        batch["unknown"]
+    assert len(str(error.value)) < 1000
+
+
+def test_getitem_broken_link(tmp_path):
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        h5f["broken"] = h5py.ExternalLink("missing.h5", "/")
+    with pytest.raises(exception.FileAccessError, match="broken"):
+        Batch.from_file(tmp_path / "batch.h5")["broken"]
+
+
+@pytest.mark.parametrize("selection", [0, None, slice(None), ["run_1"]])
+def test_getitem_needs_string(tmp_path, selection):
+    batch = Batch.from_file(write_groups(tmp_path / "batch.h5", "run_1"))
+    with pytest.raises(exception.IncorrectUsage, match="string"):
+        batch[selection]
+
+
+def test_getitem_needs_single_file():
+    batch = Batch.from_many_paths(name="path")
+    with pytest.raises(exception.IncorrectUsage, match="from_file"):
+        batch["name"]
