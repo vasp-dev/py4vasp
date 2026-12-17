@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 from py4vasp import exception
+from py4vasp._calculation.dispatch import UNAVAILABLE_EXCEPTIONS, count_steps_of_source
 
 _DEFAULT_STEPS = object()  # None is different, because it could be passed by the user
 
@@ -43,6 +44,47 @@ class BatchQuantity:
             name: self._read(name, *args, **kwargs) for name in self._batch.selections()
         }
 
+    def is_available(self, selection=None, method=None):
+        """Check for every calculation of the batch whether the quantity is available.
+
+        A calculation where this is False did not compute the quantity, did not finish
+        a single step, or its file is missing or damaged.
+
+        Parameters
+        ----------
+        selection : str | list[str] | None
+            A particular source of the quantity. Pass a list to check several sources.
+        method : str | None
+            The method you intend to call, because some require additional data.
+
+        Returns
+        -------
+        dict[str, bool] | dict[str, dict[str, bool]]
+            The names of the calculations are the keys. The values are True if the data
+            is available and False otherwise. If *selection* is a list, the values are
+            dictionaries that contain this information for every source.
+        """
+        return {
+            name: self._is_available(name, selection, method)
+            for name in self._batch.selections()
+        }
+
+    def _is_available(self, calculation, selection, method):
+        if isinstance(selection, (list, tuple)):
+            return {
+                source: self._is_available(calculation, source, method)
+                for source in selection
+            }
+        try:
+            quantity = self._select(calculation)
+            if not hasattr(quantity, "is_available"):
+                # [] selects something else than steps, e.g. one of the instances
+                quantity = self._select_all(calculation)
+            available = quantity.is_available(selection, method=method)
+            return available and count_steps_of_source(quantity, selection) != 0
+        except UNAVAILABLE_EXCEPTIONS:
+            return False
+
     def _read(self, calculation, *args, **kwargs):
         try:
             return self._select(calculation).read(*args, **kwargs)
@@ -51,13 +93,16 @@ class BatchQuantity:
             raise
 
     def _select(self, calculation):
-        quantity = getattr(self._batch[calculation], self._name)
+        quantity = self._select_all(calculation)
         if self._steps is _DEFAULT_STEPS:
             return quantity
         if not hasattr(quantity, "__getitem__"):
             message = f"The [] operator is not available for the quantity {self._name}."
             raise exception.IncorrectUsage(message)
         return quantity[self._steps]
+
+    def _select_all(self, calculation):
+        return getattr(self._batch[calculation], self._name)
 
 
 def _name_calculation(error, calculation):

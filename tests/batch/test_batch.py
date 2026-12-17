@@ -512,3 +512,54 @@ def test_error_selecting_steps_of_quantity_without_steps(batch_file):
     batch = Batch.from_file(batch_file[0])
     with pytest.raises(exception.IncorrectUsage, match="system"):
         batch.system[0].read()
+
+
+@pytest.fixture
+def batch_with_broken_runs(tmp_path):
+    "Only the calculations good and short contain the energy and force."
+    from py4vasp import demo
+
+    names = ["good", "link_gone", "no_data", "no_steps", "short", "truncated"]
+    with h5py.File(tmp_path / "batch.h5", "w") as h5f:
+        for name in names:
+            demo.calculation(tmp_path / name)
+            h5f[name] = h5py.ExternalLink(f"{name}/vaspout.h5", "/")
+    files = {name: tmp_path / name / "vaspout.h5" for name in names}
+    files["link_gone"].unlink()
+    with open(files["truncated"], "r+b") as file:
+        file.truncate(files["truncated"].stat().st_size // 2)
+    with h5py.File(files["no_data"], "a") as h5f:
+        del h5f["intermediate/ion_dynamics"]
+    keep_steps(files["no_steps"], 0)
+    keep_steps(files["short"], 1)
+    return Batch.from_file(tmp_path / "batch.h5")
+
+
+def keep_steps(filename, number_steps):
+    names = "energies", "forces", "ion_velocities", "lattice_vectors", "position_ions"
+    with h5py.File(filename, "a") as h5f:
+        group = h5f["intermediate/ion_dynamics"]
+        for name in (*names, "stress"):
+            steps = group[name][:number_steps]
+            del group[name]
+            group[name] = steps
+
+
+@pytest.mark.parametrize("quantity", ["energy", "force", "stress", "structure"])
+def test_is_available_for_each_calculation(batch_with_broken_runs, quantity):
+    batch = batch_with_broken_runs
+    expected = {name: name in ("good", "short") for name in batch}
+    assert getattr(batch, quantity).is_available() == expected
+    assert getattr(batch, quantity)[:].is_available() == expected
+
+
+def test_is_available_passes_arguments(batch_with_broken_runs):
+    batch = batch_with_broken_runs
+    actual = batch.energy.is_available(["default", "afqmc"], method="plot")
+    available = {"default": True, "afqmc": False}
+    unavailable = {"default": False, "afqmc": False}
+    good = ("good", "short")
+    assert actual == {name: available if name in good else unavailable for name in batch}
+    assert not any(batch.energy.is_available("afqmc").values())
+    # the exciton supercell does not depend on the steps of the relaxation
+    assert batch.structure.is_available("exciton")["no_steps"]

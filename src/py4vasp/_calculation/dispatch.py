@@ -525,7 +525,7 @@ def _explain_missing_data(source, quantity_name, selection):
     try:
         with source.access(quantity_name, selection=selection) as raw_data:
             missing = _missing_datasets(quantity_name, selection, raw_data)
-    except _UNAVAILABLE_EXCEPTIONS:
+    except UNAVAILABLE_EXCEPTIONS:
         missing = None
     if missing == ([], []):
         return None
@@ -537,7 +537,7 @@ def _explain_missing_data(source, quantity_name, selection):
 
 
 # accessing a source raises one of these when its data is not there
-_UNAVAILABLE_EXCEPTIONS = (
+UNAVAILABLE_EXCEPTIONS = (
     exception.FileAccessError,
     exception.OutdatedVaspVersion,
     exception.NoData,
@@ -817,7 +817,7 @@ def selections_with_axes(instance, selections, methods=_ROUTINES_WITH_TOKENS):
             if declared and instance.is_available(method=method):
                 for axis in declared:
                     axes.setdefault(axis["name"], axis)
-    except _UNAVAILABLE_EXCEPTIONS:
+    except UNAVAILABLE_EXCEPTIONS:
         return selections
     added = form.selections_from_axes(axes.values())
     return {**selections, **{key: added[key] for key in added if key not in selections}}
@@ -881,7 +881,7 @@ def _availability_of_source(instance, quantity, selection, method):
     try:
         with instance._source.access(quantity, selection=source) as raw_data:
             return instance._is_available(raw_data, selection, method)
-    except _UNAVAILABLE_EXCEPTIONS:
+    except UNAVAILABLE_EXCEPTIONS:
         return False
 
 
@@ -1254,6 +1254,28 @@ def count_steps(data, default_ndim):
         The length of the step dimension, or 1 if the data has none.
     """
     return len(data) if np.ndim(data) > default_ndim else 1
+
+
+def count_steps_of_source(instance, source=None):
+    """How many steps a source of a quantity holds regardless of the selected ones.
+
+    Parameters
+    ----------
+    instance : quantity
+        Any of the quantities of a calculation.
+    source : str | None
+        The source of the quantity, ``None`` is the default one.
+
+    Returns
+    -------
+    int | None
+        The number of steps or None if the quantity does not count them.
+    """
+    if hasattr(instance, "_number_steps"):
+        return instance._number_steps(source)
+    if hasattr(instance, "number_steps"):
+        return int(instance[:].number_steps(source))
+    return None
 
 
 def check_single_step(steps):
