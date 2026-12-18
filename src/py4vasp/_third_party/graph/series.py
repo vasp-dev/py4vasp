@@ -137,13 +137,14 @@ class Series(trace.Trace):
     _frozen = False
 
     def __post_init__(self):
-        self.x = np.asarray(self.x)
-        self.y = np.asarray(self.y)
+        # copy the data, so that changing one series in place leaves the others alone
+        self.x = np.array(self.x)
+        self.y = np.array(self.y)
         if len(self.x) != self.y.shape[-1]:
             message = "The length of the two plotted components is inconsistent."
             raise exception.IncorrectUsage(message)
         if self.weight is not None:
-            self.weight = np.asarray(self.weight)
+            self.weight = np.array(self.weight)
             if len(self.x) != self.weight.shape[-1]:
                 message = "The length of weight and plot is inconsistent."
                 raise exception.IncorrectUsage(message)

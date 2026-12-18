@@ -252,6 +252,13 @@ def test_Sr2TiO4_projectors_plot(Sr2TiO4_projectors, Assert):
     Assert.allclose(fig.series[3].y, Sr2TiO4_projectors.ref.Ti_dz2)
 
 
+def test_plot_series_do_not_share_energies(Fe3O4_projectors):
+    graph = Fe3O4_projectors.plot("Fe p")
+    energies = graph.series[1].x.copy()
+    graph.series[0].x -= 1.0
+    assert np.array_equal(graph.series[1].x, energies)
+
+
 def test_Fe3O4_projectors_plot(Fe3O4_projectors, Assert):
     fig = Fe3O4_projectors.plot("Fe p O(d)")
     data = fig.series

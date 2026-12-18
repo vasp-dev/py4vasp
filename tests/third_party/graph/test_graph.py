@@ -1459,3 +1459,14 @@ def test_resolve_output_path_rejects_unknown_user(tmp_path):
 def test_resolve_output_path_rejects_missing_directory(tmp_path):
     with pytest.raises(exception.FileAccessError, match="missing"):
         resolve_output_path("missing/image.png", tmp_path)
+
+
+
+@pytest.mark.parametrize("field", ("x", "y", "weight"))
+def test_series_copies_input_arrays(field):
+    data = np.linspace(0, 1, 5)
+    first = Series(x=data, y=data, weight=data)
+    second = Series(x=data, y=data, weight=data)
+    getattr(first, field)[:] -= 1.0
+    assert np.array_equal(data, np.linspace(0, 1, 5))
+    assert np.array_equal(getattr(second, field), data)
