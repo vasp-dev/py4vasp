@@ -96,6 +96,27 @@ def test_Sr2TiO4_read(Sr2TiO4, Assert):
     assert actual["fermi_energy"] == Sr2TiO4.ref.fermi_energy
 
 
+REFERENCE_ENERGY = 1.23
+
+
+def test_read_with_fermi_energy(Sr2TiO4, Assert):
+    actual = Sr2TiO4.read(fermi_energy=REFERENCE_ENERGY)
+    Assert.allclose(actual["energies"], Sr2TiO4.ref.raw_data.energies - REFERENCE_ENERGY)
+    Assert.allclose(actual["total"], Sr2TiO4.ref.dos)
+    assert actual["fermi_energy"] == Sr2TiO4.ref.fermi_energy
+
+
+def test_plot_with_fermi_energy(Sr2TiO4, Assert):
+    graph = Sr2TiO4.plot(fermi_energy=REFERENCE_ENERGY)
+    Assert.allclose(graph.series[0].x, Sr2TiO4.ref.raw_data.energies - REFERENCE_ENERGY)
+
+
+def test_to_frame_with_fermi_energy(Sr2TiO4, Assert):
+    pytest.importorskip("pandas")
+    actual = Sr2TiO4.to_frame(fermi_energy=REFERENCE_ENERGY)
+    Assert.allclose(actual.energies, Sr2TiO4.ref.raw_data.energies - REFERENCE_ENERGY)
+
+
 def test_Fe3O4_read(Fe3O4, Assert):
     actual = Fe3O4.read()
     Assert.allclose(actual["energies"], Fe3O4.ref.energies)
