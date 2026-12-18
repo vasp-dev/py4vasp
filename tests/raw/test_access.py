@@ -461,6 +461,27 @@ def test_access_data_factory_binary_file(tmp_path):
             pass
 
 
+@pytest.mark.parametrize(
+    "quantity, selection", [("incar", "file"), ("structure", "poscar")]
+)
+def test_access_text_source_refuses_hdf5_file(tmp_path, quantity, selection):
+    # a file passed explicitly replaces the text file; the INCAR reader replaces bytes
+    # that are not UTF-8, so the HDF5 file must be refused before it is decoded
+    filename = tmp_path / "vaspout.h5"
+    with h5py.File(filename, "w") as h5f:
+        h5f["version/major"] = VERSION.major
+    with pytest.raises(exception.FileAccessError, match="HDF5"):
+        with raw.access(quantity, file=filename, selection=selection):
+            pass
+
+
+def test_access_text_source_from_renamed_text_file(tmp_path):
+    filename = tmp_path / "INCAR.relax"
+    filename.write_text("ENCUT = 400")
+    with raw.access("incar", file=filename, selection="file") as incar:
+        assert incar.content == "ENCUT = 400"
+
+
 def test_access_version(mock_access):
     quantity = "version"
     mock_file, sources = mock_access
