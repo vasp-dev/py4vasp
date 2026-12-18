@@ -30,13 +30,12 @@ pd = import_.optional("pandas")
 
 _FERMI_ENERGY_DOC = """\
 fermi_energy : float | None
-            The energy in eV that is placed at 0, given on the absolute scale on which
-            VASP reports energies. By default, this is the Fermi energy of the
-            calculation. Pass, e.g., the valence-band maximum from
-            ``calculation.bandgap.read()`` to align a gapped material to the top of
-            the valence band; its band edges are absolute energies, so you pass them
-            as they are without subtracting the Fermi energy. A more accurate Fermi
-            energy from a different calculation works the same way."""
+    The energy in eV that is placed at 0, given on the absolute scale on which VASP
+    reports energies. By default, this is the Fermi energy of the calculation. Pass,
+    e.g., the valence-band maximum from ``calculation.bandgap.read()`` to align a
+    gapped material to the top of the valence band; its band edges are absolute
+    energies, so you pass them as they are without subtracting the Fermi energy. A
+    more accurate Fermi energy from a different calculation works the same way."""
 
 _TO_DATABASE_SUPPRESSED_EXCEPTIONS = (
     exception.Py4VaspError,
@@ -335,8 +334,9 @@ class Dos(graph.Mixin):
 
         You will always get an "energies" component that describes the energy mesh for
         the density of states. The energies are shifted with respect to VASP such that
-        the Fermi energy is at 0. py4vasp returns also the original "fermi_energy" so
-        you can revert this if you want. If :tag:`ISPIN` = 2, you will get the total
+        the Fermi energy, or the `fermi_energy` you pass, is at 0. The "fermi_energy"
+        in the result is always the one VASP found, so to revert the shift, add back
+        the reference you used. If :tag:`ISPIN` = 2, you will get the total
         DOS spin resolved as "up" and "down" component. Otherwise, you will get just
         the "total" DOS. When you set :tag:`LORBIT` in the INCAR file and pass in a
         selection, you will obtain the projected DOS with a label corresponding to the
@@ -350,8 +350,8 @@ class Dos(graph.Mixin):
         Returns
         -------
         dict
-            Contains the energies at which the DOS was evaluated aligned to the
-            Fermi energy and the total DOS or the spin-resolved DOS for
+            Contains the energies at which the DOS was evaluated relative to the
+            Fermi energy (or the `fermi_energy` you pass) and the total DOS or the spin-resolved DOS for
             spin-polarized calculations. If available and a selection is passed,
             the orbital resolved DOS for the selected orbitals is included.
 
@@ -450,7 +450,7 @@ class Dos(graph.Mixin):
         """Read the DOS and convert it into a graph.
 
         The x axis is the energy mesh used in the calculation shifted such that the
-        Fermi energy is at 0. On the y axis, we show the DOS. For :tag:`ISPIN` = 2, the
+        Fermi energy, or the `fermi_energy` you pass, is at 0. On the y axis, we show the DOS. For :tag:`ISPIN` = 2, the
         different spin components are shown with opposite sign: "up" with a positive
         sign and "down" with a negative one. If you used :tag:`LORBIT` in your VASP
         calculation and you pass in a selection, py4vasp will add additional lines
@@ -573,8 +573,8 @@ class Dos(graph.Mixin):
         Returns
         -------
         pd.DataFrame
-            Contains the energies at which the DOS was evaluated aligned to the
-            Fermi energy and the total DOS or the spin-resolved DOS for
+            Contains the energies at which the DOS was evaluated relative to the
+            Fermi energy (or the `fermi_energy` you pass) and the total DOS or the spin-resolved DOS for
             spin-polarized calculations. If available and a selection is passed,
             the orbital resolved DOS for the selected orbitals is included.
 

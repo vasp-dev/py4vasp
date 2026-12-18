@@ -93,7 +93,9 @@ class Series(trace.Trace):
     """
 
     x: np.ndarray
-    """The x coordinates of the series."""
+    """The x coordinates of the series. Every series keeps its own copy of x, y and
+    weight, so you can change them in place, e.g. ``series.x -= shift``, without
+    affecting the other series of a graph or the data you created the series from."""
     y: np.ndarray
     """The y coordinates of the series. If the data is 2-dimensional, multiple lines are
     generated with a common entry in the legend."""

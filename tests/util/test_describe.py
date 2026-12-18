@@ -155,6 +155,14 @@ def test_group_member(calculation):
     assert routine["available"] is True
 
 
+@pytest.mark.parametrize("method", ("read", "to_graph", "to_frame"))
+def test_dos_takes_an_optional_reference_energy(calculation, method):
+    field = _field(describe(calculation, "dos", method), "fermi_energy")
+    assert field["type"] == {"kind": "number"}
+    assert field["nullable"] is True
+    assert field["description"].startswith("The energy in eV that is placed at 0")
+
+
 def test_missing_data_is_reported_not_raised(calculation):
     routine = describe(calculation, "local_moment", "to_view")
     assert routine["available"] is False
