@@ -256,7 +256,7 @@ def test_without_scattering_approximation_only_reading_works(raw_data, cls, make
 
 @pytest.mark.parametrize(
     "quantity, method",
-    (("dos", "to_frame"), ("energy", "to_numpy"), ("structure", "to_ase")),
+    (("band", "to_frame"), ("energy", "to_numpy"), ("structure", "to_ase")),
 )
 def test_parameter_without_annotation_takes_anything(calculation, quantity, method):
     routine = describe(calculation, quantity, method)
