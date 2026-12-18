@@ -174,7 +174,7 @@ def _names(token):
 # Quantities the demo data lacks are built from the raw data of the tests instead.
 _FROM_RAW_DATA = {
     "effective_coulomb": lambda raw_data: EffectiveCoulomb.from_data(
-        raw_data.effective_coulomb("crpar")
+        raw_data.effective_coulomb("crpar_two_center")
     ),
     "electronic_minimization": lambda raw_data: ElectronicMinimization.from_data(
         raw_data.electronic_minimization()
@@ -209,7 +209,7 @@ _FROM_RAW_DATA = {
 _RAW_CASES = [
     pytest.param(name, method, id=f"{name}.{method}")
     for name, methods in {
-        "effective_coulomb": ("read", "to_dict", "to_graph"),
+        "effective_coulomb": ("read", "to_dict", "to_graph", "fit_ohno"),
         "electronic_minimization": ("read", "to_dict", "to_graph"),
         "electron_phonon.transport": ("read", "to_dict", "to_graph"),
         **dict.fromkeys(
@@ -248,7 +248,10 @@ def test_declared_axes_match_the_routine_for_raw_data(name, method, raw_data):
             selection = example
             if qualified in _RAW_DEFAULTS and axis["name"] != "transport":
                 selection = f"{_RAW_DEFAULTS[qualified]}({example})"
-            routine(selection=selection)
+            try:
+                routine(selection=selection)
+            except exception.ModuleNotInstalled as error:
+                pytest.skip(str(error))  # the core installation lacks this package
 
 
 # Tokens selections() lists for routines a form does not offer.

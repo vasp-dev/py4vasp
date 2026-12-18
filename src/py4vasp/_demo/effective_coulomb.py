@@ -27,6 +27,7 @@ def crpa(two_center):
         screened_potential=_demo.wrap_random_data(shape_U),
         cell=cell,
         positions=_setup_positions(two_center),
+        dielectric_function=_setup_dielectric_function(),
     )
 
 
@@ -84,3 +85,10 @@ def _setup_positions(two_center):
         )
     else:
         return raw.VaspData(None)
+
+
+def _setup_dielectric_function():
+    number_omega = 1
+    dielectric_function = np.zeros((3, 3, number_omega, _demo.COMPLEX))
+    dielectric_function[:, :, 0, 0] = np.diag([4.0, 4.0, 3.0])
+    return _demo.wrap_data(dielectric_function)

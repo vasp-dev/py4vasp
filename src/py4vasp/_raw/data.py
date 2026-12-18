@@ -314,6 +314,8 @@ class EffectiveCoulomb:
     "Unit cell of the crystal."
     positions: VaspData = NONE()
     "Positions in units of the lattice vectors where the effective Coulomb potential is evaluated."
+    dielectric_function: VaspData = NONE()
+    "Macroscopic dielectric function without the screening in the correlated subspace."
 
 
 @dataclasses.dataclass

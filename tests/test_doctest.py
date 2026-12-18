@@ -19,6 +19,7 @@ from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calc
     dielectric_function,
     dielectric_tensor,
     dos,
+    effective_coulomb,
     elastic_modulus,
     energy,
     force,
@@ -68,6 +69,7 @@ def _all_calculation_examples():
         + find_examples(_calculation.dielectric_function)
         + find_examples(_calculation.dielectric_tensor)
         + find_examples(_calculation.dos)
+        + find_examples(_calculation.effective_coulomb)
         + find_examples(_calculation.elastic_modulus)
         + find_examples(_calculation.energy)
         + find_examples(_calculation.force)
@@ -104,6 +106,8 @@ def _all_calculation_examples():
 _FULL_INSTALL_EXAMPLES = {
     "py4vasp._calculation.band.Band.to_frame": "pandas",
     "py4vasp._calculation.dos.Dos.to_frame": "pandas",
+    "py4vasp._calculation.effective_coulomb.EffectiveCoulomb.fit_ohno": "scipy",
+    "py4vasp._calculation.effective_coulomb.EffectiveCoulomb.to_graph": "scipy",
     "py4vasp._calculation.neighbor_list.NeighborList.read": "scipy",
     "py4vasp._calculation.neighbor_list.NeighborList.to_string": "scipy",
     "py4vasp._calculation.optics.Optics.color": "scipy",

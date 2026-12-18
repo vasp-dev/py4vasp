@@ -9,14 +9,15 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from py4vasp import exception, interpolate, raw
+from py4vasp import demo, exception, interpolate, raw
 from py4vasp._calculation.effective_coulomb import (
     EffectiveCoulomb,
     EffectiveCoulombHandler,
+    image_potential_at_cells,
 )
 from py4vasp._raw.models import EffectiveCoulombModel
 from py4vasp._third_party import numeric
-from py4vasp._util import check, convert
+from py4vasp._util import check, convert, ewald
 
 
 @dataclass
@@ -97,6 +98,11 @@ def setup_read_data(setup, raw_coulomb):
             lattice_vectors = raw_coulomb.cell.scale * raw_coulomb.cell.lattice_vectors
         result["lattice_vectors"] = lattice_vectors
         result["positions"] = raw_coulomb.positions
+    if not check.is_none(raw_coulomb.dielectric_function):
+        dielectric_function = convert.to_complex(raw_coulomb.dielectric_function[:])
+        if not setup.has_frequencies:
+            dielectric_function = dielectric_function[..., 0]
+        result["dielectric_function"] = dielectric_function
     return result
 
 
@@ -372,11 +378,20 @@ TRICLINIC = np.array([[3.0, 0.0, 0.0], [1.0, 4.0, 0.0], [0.5, 0.7, 5.0]])
 SKEWED = np.array([[3.0, 0.0, 0.0], [7.0, 3.0, 0.0], [0.0, 0.0, 4.0]])
 
 
-def two_center_coulomb(lattice_vectors, mesh):
-    "One Wannier state in every cell of the mesh; the potential enumerates the cells."
+def two_center_coulomb(
+    lattice_vectors, mesh, potential_function=None, dielectric_constants=None
+):
+    """One Wannier state in every cell of the mesh.
+
+    The potential is the given function of the distance or enumerates the cells. If you
+    set the dielectric constants, they are available to the correction of the images."""
     positions = np.array(list(itertools.product(*map(range, mesh))), dtype=np.float64)
     potential = np.zeros((1, 1, len(positions), 2))
-    potential[..., 0] = np.arange(len(positions))
+    if potential_function is None:
+        potential[..., 0] = np.arange(len(positions))
+    else:
+        radius = nearest_image_distance(positions, lattice_vectors)
+        potential[..., 0] = potential_function(radius)
     raw_coulomb = raw.EffectiveCoulomb(
         number_wannier_states=1,
         spin_labels=raw.VaspData(np.array(["total"])),
@@ -386,8 +401,36 @@ def two_center_coulomb(lattice_vectors, mesh):
         screened_potential=raw.VaspData(potential),
         cell=raw.Cell(lattice_vectors=raw.VaspData(lattice_vectors)),
         positions=raw.VaspData(positions),
+        dielectric_function=raw_dielectric_function(dielectric_constants),
     )
     return EffectiveCoulomb.from_data(raw_coulomb), positions
+
+
+def raw_dielectric_function(dielectric_constants):
+    if dielectric_constants is None:
+        return raw.VaspData(None)
+    number_frequencies = 1
+    dielectric_function = np.zeros((3, 3, number_frequencies, 2))
+    dielectric_function[:, :, 0, 0] = np.diag(dielectric_constants)
+    return raw.VaspData(dielectric_function)
+
+
+def ohno_coulomb(
+    lattice_vectors=FCC, onsite=7.5, delta=0.6, images=None, dielectric_constants=None
+):
+    """The interaction has the Ohno form and includes the periodic images in a medium with
+    the given dielectric constants. The dielectric function may be missing on the file.
+    """
+    mesh = (4, 4, 4)
+    positions = np.array(list(itertools.product(*map(range, mesh))), dtype=np.float64)
+
+    def potential(radius):
+        result = onsite / np.sqrt(1 + (radius / delta) ** 2)
+        if images is None:
+            return result
+        return result + image_potential_at_cells(positions, lattice_vectors, images)
+
+    return two_center_coulomb(lattice_vectors, mesh, potential, dielectric_constants)[0]
 
 
 @pytest.mark.parametrize("mesh", [(6, 6, 6), (5, 4, 1)])
@@ -475,7 +518,7 @@ def test_plot_radial_interpolation(nonpolarized_crpar, Assert):
     radius_in = radial_data["radius"]
     radius_out = np.linspace(0.0, np.max(radius_in), 30)
     ref_graph = nonpolarized_crpar.plot(radius=...)
-    graph = nonpolarized_crpar.plot(radius=radius_out)
+    graph = nonpolarized_crpar.plot(radius=radius_out, image_correction="none")
     assert len(graph) == len(ref_graph)
     assert graph.xlabel == "Radius (Å)"
     assert graph.ylabel == "Coulomb potential (eV)"
@@ -493,7 +536,9 @@ def test_plot_radial_interpolation_with_cutoff(nonpolarized_crpar, Assert):
     radius_in = radial_data["radius"][radial_data["radius"] < 6]
     radius_out = np.linspace(0.0, np.max(radius_in), 30)
     ref_graph = nonpolarized_crpar.plot(radius=..., radius_max=6)
-    graph = nonpolarized_crpar.plot(radius=radius_out, radius_max=6)
+    graph = nonpolarized_crpar.plot(
+        radius=radius_out, radius_max=6, image_correction="none"
+    )
     assert len(graph) == len(ref_graph)
     assert graph.xlabel == "Radius (Å)"
     assert graph.ylabel == "Coulomb potential (eV)"
@@ -511,7 +556,9 @@ def test_plot_radial_interpolation_spin_selection(collinear_crpa, Assert):
     radius_in = effective_coulomb.ref.radial_data["radius"]
     radius_out = np.linspace(0, 10)
     ref_graph = effective_coulomb.plot("up~down(U V)", radius=...)
-    graph = effective_coulomb.plot("up~down(U V)", radius=radius_out)
+    graph = effective_coulomb.plot(
+        "up~down(U V)", radius=radius_out, image_correction="none"
+    )
     expected_labels = ["screened up~down_U", "bare up~down_V"]
     assert len(graph) == len(ref_graph)
     for series, ref_series, label in zip(graph, ref_graph, expected_labels):
@@ -520,12 +567,390 @@ def test_plot_radial_interpolation_spin_selection(collinear_crpa, Assert):
         assert series.label == label
 
 
+ANISOTROPIC = np.array([6.0, 5.0, 2.0])
+
+
+@pytest.mark.parametrize("lattice_vectors", [FCC, TRICLINIC, SKEWED])
+@pytest.mark.parametrize("dielectric_constants", [None, ANISOTROPIC])
+def test_image_potential_of_opposite_cells(lattice_vectors, dielectric_constants):
+    mesh = np.array([5, 4, 3])
+    positions = np.array(list(itertools.product(*map(range, mesh))))
+    potential = image_potential_at_cells(
+        positions, lattice_vectors, dielectric_constants
+    )
+    assert potential.shape == (len(positions),)
+    assert np.isclose(potential[0], 0, rtol=0, atol=1e-12)
+    cells = positions.tolist()
+    opposite = [cells.index(cell.tolist()) for cell in -positions % mesh]
+    assert np.allclose(potential, potential[opposite], rtol=0, atol=1e-9)
+
+
+def test_image_potential_uses_nearest_image(Assert):
+    positions = np.array(list(itertools.product(range(6), repeat=3)))
+    potential = image_potential_at_cells(positions, FCC)
+    # (0, 0, 5) is equivalent to (0, 0, -1)
+    index = positions.tolist().index([0, 0, 5])
+    expected = ewald.image_potential(-FCC[2:], 6 * FCC)
+    Assert.allclose(potential[index], expected[0])
+
+
+def test_image_potential_at_cells_with_the_same_distance_to_several_images():
+    # The cell (1, 1, 0) is halfway to four images of the origin, two of them at each of
+    # the distances in the metric of the dielectric tensor.
+    lattice_vectors = np.array([[3.0, 3.0, 0.0], [3.0, -3.0, 0.0], [0.0, 0.0, 4.0]])
+    positions = np.array(list(itertools.product(range(2), repeat=3)))
+    potential = image_potential_at_cells(positions, lattice_vectors, ANISOTROPIC)
+    index = positions.tolist().index([1, 1, 0])
+    closest = np.array([[6.0, 0.0, 0.0]])  # larger dielectric constant along x
+    expected = ewald.image_potential(closest, 2 * lattice_vectors, ANISOTROPIC)
+    assert np.isclose(potential[index], expected[0], rtol=0, atol=1e-9)
+
+
+def test_ohno_potential(Assert):
+    delta = 0.5
+    radius = np.array([0.0, delta, np.sqrt(3) * delta])
+    expected = [1.0, 1 / np.sqrt(2), 0.5]
+    Assert.allclose(EffectiveCoulomb.ohno_potential(radius, delta), expected)
+    # a fit may return a negative parameter
+    Assert.allclose(EffectiveCoulomb.ohno_potential(radius, -delta), expected)
+
+
+def test_ohno_potential_decays_like_coulomb_potential():
+    delta = 0.5
+    radius = np.array([1e3, 1e4])
+    potential = EffectiveCoulomb.ohno_potential(radius, delta)
+    assert np.allclose(potential, delta / radius, rtol=1e-6, atol=0)
+
+
+def test_plot_radial_fits_ohno_potential(Assert):
+    pytest.importorskip("scipy")
+
+    def screened_potential(radius):
+        return 7.5 / np.sqrt(1 + (radius / 0.6) ** 2)
+
+    effective_coulomb, _ = two_center_coulomb(FCC, (4, 4, 4), screened_potential)
+    radius = np.array([0.0, 1.0, 2.0, 20.0])
+    series = effective_coulomb.plot("U", radius=radius, image_correction="none")[0]
+    Assert.allclose(series.y, screened_potential(radius), tolerance=1e6)
+
+
+FIT_KEYS = {"U0", "delta", "epsilon", "epsilon_fit", "rms"}
+
+
+def test_fit_ohno_without_image_correction():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(onsite=7.5, delta=0.6)
+    fit = effective_coulomb.fit_ohno("U", image_correction="none")
+    assert fit.keys() == {"screened U"}
+    assert fit["screened U"].keys() == FIT_KEYS
+    assert fit["screened U"]["U0"] == pytest.approx(7.5)
+    assert fit["screened U"]["delta"] == pytest.approx(0.6)
+    assert fit["screened U"]["epsilon"] is None
+    epsilon = convert.COULOMB_CONSTANT / (7.5 * 0.6)
+    assert fit["screened U"]["epsilon_fit"] == pytest.approx(epsilon)
+    assert fit["screened U"]["rms"] == pytest.approx(0, abs=1e-6)
+
+
+@pytest.mark.parametrize("lattice_vectors", [FCC, TRICLINIC, SKEWED])
+def test_fit_ohno_with_dielectric_function_from_file(lattice_vectors):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        lattice_vectors, images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    fit = effective_coulomb.fit_ohno("U", image_correction="file")["screened U"]
+    assert fit["U0"] == pytest.approx(7.5)
+    assert fit["delta"] == pytest.approx(0.6)
+    # VASP averages the inverse of the dielectric tensor
+    assert fit["epsilon"] == pytest.approx(3 / (1 / 6 + 1 / 5 + 1 / 2))
+    assert fit["rms"] == pytest.approx(0, abs=1e-6)
+
+
+def test_fit_ohno_uses_vacuum_for_bare_potential():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=np.ones(3), dielectric_constants=ANISOTROPIC
+    )
+    fit = effective_coulomb.fit_ohno("V", image_correction="file")["bare V"]
+    assert fit["delta"] == pytest.approx(0.6)
+    assert fit["epsilon"] == 1
+    assert fit["rms"] == pytest.approx(0, abs=1e-6)
+
+
+def test_fit_ohno_rms_measures_deviation_from_data():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(images=np.full(3, 4.0))
+    series = effective_coulomb.plot("U", radius=...)[0]
+    fit = effective_coulomb.fit_ohno("U", image_correction="none")["screened U"]
+    model = fit["U0"] * EffectiveCoulomb.ohno_potential(series.x, fit["delta"])
+    expected = np.sqrt(np.mean((model - series.y) ** 2))
+    assert expected > 1e-3
+    assert fit["rms"] == pytest.approx(expected)
+
+
+def test_fit_ohno_selections(collinear_crpa):
+    pytest.importorskip("scipy")
+    selection = "U(up~up) u V bare(v)"
+    fit = collinear_crpa.fit_ohno(selection, image_correction="none")
+    labels = [series.label for series in collinear_crpa.plot(selection, radius=...)]
+    assert list(fit) == labels
+
+
+def test_fit_ohno_includes_only_data_within_cutoff():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=np.full(3, 4.0), dielectric_constants=np.full(3, 4.0)
+    )
+    cutoff = {"radius_max": np.linalg.norm(FCC[0])}
+    # the potential of the images depends on the supercell and not on the cutoff
+    with_images = effective_coulomb.fit_ohno("U", image_correction="file", **cutoff)
+    assert with_images["screened U"]["delta"] == pytest.approx(0.6)
+    all_data = effective_coulomb.fit_ohno("U", image_correction="none")
+    close_data = effective_coulomb.fit_ohno("U", image_correction="none", **cutoff)
+    assert close_data["screened U"]["rms"] < all_data["screened U"]["rms"]
+
+
+def test_fit_ohno_takes_static_limit(nonpolarized_crpar):
+    pytest.importorskip("scipy")
+    series = nonpolarized_crpar.plot("U", radius=...)[0]
+    fit = nonpolarized_crpar.fit_ohno("U", image_correction="none")["screened U"]
+    assert fit["U0"] == pytest.approx(series.y[0])
+
+
+@pytest.mark.parametrize("image_correction", ["auto", "fit"])
+def test_fit_ohno_determines_dielectric_constant(image_correction):
+    pytest.importorskip("scipy")
+    # the decay of the Ohno potential implies how strongly the images are screened
+    epsilon = convert.COULOMB_CONSTANT / (7.5 * 0.6)
+    effective_coulomb = ohno_coulomb(images=np.full(3, epsilon))
+    fit = effective_coulomb.fit_ohno("U", image_correction=image_correction)
+    assert fit["screened U"]["U0"] == pytest.approx(7.5)
+    assert fit["screened U"]["delta"] == pytest.approx(0.6)
+    assert fit["screened U"]["epsilon"] is None
+    assert fit["screened U"]["epsilon_fit"] == pytest.approx(epsilon)
+    assert fit["screened U"]["rms"] == pytest.approx(0, abs=1e-6)
+
+
+def test_fit_ohno_prefers_dielectric_function_from_file():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    from_file = effective_coulomb.fit_ohno("U V", image_correction="file")
+    for arguments in ({}, {"image_correction": "auto"}):
+        fits = effective_coulomb.fit_ohno("U V", **arguments)
+        assert fits.keys() == from_file.keys()
+        for label, fit in fits.items():
+            assert fit == pytest.approx(from_file[label])
+    from_fit = effective_coulomb.fit_ohno("U V", image_correction="fit")
+    assert from_fit["screened U"]["epsilon"] is None
+    assert from_fit["bare V"]["epsilon"] is None
+    assert from_fit["screened U"]["rms"] > from_file["screened U"]["rms"] + 1e-3
+
+
+def test_fit_ohno_without_dielectric_function_uses_vacuum_for_bare_potential():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(images=np.ones(3))
+    for image_correction in ("auto", "file"):
+        fit = effective_coulomb.fit_ohno("V", image_correction=image_correction)
+        assert fit["bare V"]["epsilon"] == 1
+        assert fit["bare V"]["delta"] == pytest.approx(0.6)
+
+
+def test_fit_ohno_raises_error_for_unknown_image_correction():
+    with pytest.raises(exception.IncorrectUsage) as error:
+        ohno_coulomb().fit_ohno("U", image_correction="flie")
+    assert error.value.field == "image_correction"
+    assert '"file"' in str(error.value)
+
+
+def test_fit_ohno_raises_error_if_file_lacks_dielectric_function():
+    with pytest.raises(exception.DataMismatch, match="dielectric function"):
+        ohno_coulomb().fit_ohno("U", image_correction="file")
+
+
+@pytest.mark.parametrize("selection", ["J", "bare(J)", "U J", "U - u", "J + J"])
+@pytest.mark.parametrize("image_correction", ["auto", "none"])
+def test_fit_ohno_raises_error_without_coulomb_tail(selection, image_correction):
+    # these integrals vanish at large distances instead of decaying like 1/r
+    with pytest.raises(exception.IncorrectUsage) as error:
+        ohno_coulomb().fit_ohno(selection, image_correction=image_correction)
+    assert error.value.field == "selection"
+
+
+def test_fit_ohno_of_combined_potentials():
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    single = effective_coulomb.fit_ohno("U")["screened U"]
+    (double,) = effective_coulomb.fit_ohno("U(total) + U(total)").values()
+    assert double["U0"] == pytest.approx(2 * single["U0"])
+    for key in ("delta", "epsilon", "epsilon_fit"):
+        assert double[key] == pytest.approx(single[key])
+
+
+@pytest.mark.parametrize("selection", ["crpa", "crpar"])
+def test_fit_ohno_raises_error_without_positions(raw_data, selection):
+    effective_coulomb = EffectiveCoulomb.from_data(
+        raw_data.effective_coulomb(selection)
+    )
+    with pytest.raises(exception.DataMismatch, match="position"):
+        effective_coulomb.fit_ohno("U")
+
+
+@pytest.mark.parametrize(
+    "selection", ["U - J + u", "U - u + U", "J - U - U", "U - J - J", "-U - u"]
+)
+def test_fit_ohno_of_chained_operations(selection):
+    # The operations are evaluated from left to right. If the images had the wrong weight,
+    # the data would not have the form of the Ohno potential.
+    pytest.importorskip("scipy")
+    effective_coulomb = demo.calculation().effective_coulomb
+    (fit,) = effective_coulomb.fit_ohno(selection).values()
+    assert fit["epsilon_fit"] == pytest.approx(fit["epsilon"], rel=0.05)
+    assert fit["rms"] < 0.02 * np.abs(fit["U0"])
+
+
+@pytest.mark.parametrize("selection", ["-U + u", "U - u - J", "J - U + u"])
+def test_fit_ohno_raises_error_if_chained_operations_cancel_tail(selection):
+    with pytest.raises(exception.IncorrectUsage, match="decays faster"):
+        demo.calculation().effective_coulomb.fit_ohno(selection)
+
+
+def test_fit_raises_error_if_cutoff_excludes_all_neighbors():
+    # the fit would return its initial guess and a vanishing deviation from the data
+    effective_coulomb = ohno_coulomb()
+    for radius_max in (-1, 0, 2):
+        with pytest.raises(exception.IncorrectUsage) as error:
+            effective_coulomb.fit_ohno("U", radius_max=radius_max)
+        assert error.value.field == "radius_max"
+        assert "2.83" in str(error.value)  # distance of the nearest neighbor
+        with pytest.raises(exception.IncorrectUsage):
+            effective_coulomb.plot("U", radius=[1.0, 2.0], radius_max=radius_max)
+    # there is no need for neighbors to show the data
+    assert len(effective_coulomb.plot("U", radius=..., radius_max=2)[0].x) == 1
+
+
+def test_fit_raises_error_for_single_cell():
+    effective_coulomb, _ = two_center_coulomb(FCC, (1, 1, 1), lambda radius: 7.5)
+    with pytest.raises(exception.DataMismatch, match="k-point mesh"):
+        effective_coulomb.fit_ohno("U", image_correction="none")
+
+
+@pytest.mark.parametrize("constants", [[0, 0, 0], [-3, 4, 4], [np.nan, 4, 4]])
+@pytest.mark.parametrize("image_correction", ["auto", "file"])
+def test_fit_ohno_raises_error_for_unphysical_dielectric_function(
+    constants, image_correction
+):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(dielectric_constants=constants)
+    with pytest.raises(exception.DataMismatch, match="dielectric function"):
+        effective_coulomb.fit_ohno("U", image_correction=image_correction)
+    for other_correction in ("fit", "none"):
+        effective_coulomb.fit_ohno("U", image_correction=other_correction)
+
+
+@pytest.mark.parametrize("selection", ["U - U", "J"])  # J is empty for a single state
+def test_plot_radial_raises_error_if_there_is_no_onsite_interaction(selection):
+    with pytest.raises(exception.DataMismatch, match="same site"):
+        ohno_coulomb().plot(selection, radius=[1.0, 2.0])
+
+
+def test_plot_radial_for_single_radius(Assert):
+    pytest.importorskip("scipy")
+    series = ohno_coulomb().plot("U", radius=2.0)[0]
+    Assert.allclose(series.x, [2.0])
+    Assert.allclose(series.y, ohno_coulomb().plot("U", radius=[2.0])[0].y)
+
+
+def test_plot_static_data_suggests_radius():
+    with pytest.raises(exception.DataMismatch, match=r"radius=\.\.\."):
+        ohno_coulomb().plot("U")
+
+
+def test_plot_static_data_without_positions_does_not_suggest_radius(raw_data):
+    effective_coulomb = EffectiveCoulomb.from_data(raw_data.effective_coulomb("crpa"))
+    with pytest.raises(exception.DataMismatch) as error:
+        effective_coulomb.plot("U")
+    assert "radius" not in str(error.value)
+
+
+@pytest.mark.parametrize("selection", ["crpa", "crpar"])
+def test_fit_ohno_is_available_only_for_neighboring_cells(raw_data, selection):
+    onsite = EffectiveCoulomb.from_data(raw_data.effective_coulomb(selection))
+    assert onsite.is_available(method="fit_ohno") is False
+    two_center = raw_data.effective_coulomb(f"{selection}_two_center")
+    two_center = EffectiveCoulomb.from_data(two_center)
+    assert two_center.is_available(method="fit_ohno") is True
+
+
+IMAGE_CORRECTIONS = ["auto", "file", "fit", "none"]
+
+
+@pytest.mark.parametrize("image_correction", IMAGE_CORRECTIONS)
+def test_plot_radial_draws_fitted_potential(image_correction, Assert):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    radius = np.linspace(0, 30)
+    graph = effective_coulomb.plot(
+        "U V", radius=radius, image_correction=image_correction
+    )
+    fits = effective_coulomb.fit_ohno("U V", image_correction=image_correction)
+    assert len(graph) == len(fits) == 2
+    for series, (label, fit) in zip(graph, fits.items()):
+        assert series.label == label
+        ohno_potential = EffectiveCoulomb.ohno_potential(radius, fit["delta"])
+        Assert.allclose(series.y, fit["U0"] * ohno_potential)
+
+
+def test_plot_radial_removes_periodic_images_from_fit_by_default(Assert):
+    pytest.importorskip("scipy")
+    effective_coulomb = ohno_coulomb(
+        onsite=7.5, delta=0.6, images=ANISOTROPIC, dielectric_constants=ANISOTROPIC
+    )
+    radius = np.linspace(0, 30)
+    series = effective_coulomb.plot("U", radius=radius)[0]
+    expected = 7.5 / np.sqrt(1 + (radius / 0.6) ** 2)
+    Assert.allclose(series.y, expected, tolerance=1e6)
+
+
+@pytest.mark.parametrize("image_correction", IMAGE_CORRECTIONS)
+@pytest.mark.parametrize("arguments", [{"radius": ...}, {"radius_max": 6}])
+def test_plot_radial_shows_unmodified_data(image_correction, arguments, Assert):
+    # without radii to evaluate the fit at, there is nothing to correct
+    effective_coulomb, positions = two_center_coulomb(FCC, (4, 4, 4))
+    series = effective_coulomb.plot(
+        "U", image_correction=image_correction, **arguments
+    )[0]
+    radius = nearest_image_distance(positions, FCC)
+    mask = radius < arguments.get("radius_max", np.inf)
+    Assert.allclose(series.y, np.arange(len(positions))[mask])
+
+
+def test_plot_radial_does_not_correct_exchange(collinear_crpa, Assert):
+    pytest.importorskip("scipy")
+    radius = np.linspace(0, 10)
+    expected = collinear_crpa.plot("J", radius=radius, image_correction="none")[0]
+    for image_correction in IMAGE_CORRECTIONS:
+        series = collinear_crpa.plot(
+            "J", radius=radius, image_correction=image_correction
+        )[0]
+        Assert.allclose(series.y, expected.y)
+
+
+def test_plot_raises_error_for_unknown_image_correction(effective_coulomb):
+    with pytest.raises(exception.IncorrectUsage) as error:
+        effective_coulomb.plot("U", radius=..., image_correction="unknown")
+    assert error.value.field == "image_correction"
+
+
 def interpolate_r(radius_in, potential, radius_out):
     U0 = potential[0]
-    interpolation = numeric.interpolate_with_function(
-        EffectiveCoulomb.ohno_potential, radius_in, potential / U0, radius_out
-    )
-    return U0 * interpolation
+    ohno_potential = EffectiveCoulomb.ohno_potential
+    (delta,) = numeric.fit_function(ohno_potential, radius_in, potential / U0)
+    return U0 * ohno_potential(radius_out, delta)
 
 
 def test_plot_radial_and_frequency(effective_coulomb, Assert):
@@ -622,6 +1047,29 @@ screened Hubbard J =\s+[-\d.]+\s+[-\d.]+"""
 def test_print_writes_to_stdout(effective_coulomb, capsys):
     assert effective_coulomb.print() is None
     assert capsys.readouterr().out == str(effective_coulomb) + "\n"
+
+
+def test_read_dielectric_function(raw_data, Assert):
+    raw_coulomb = raw_data.effective_coulomb("crpa")
+    actual = EffectiveCoulomb.from_data(raw_coulomb).read()["dielectric_function"]
+    assert actual.shape == (3, 3)
+    Assert.allclose(actual, raw_coulomb.dielectric_function[:, :, 0, 0])
+
+
+def test_read_dielectric_function_for_multiple_frequencies(raw_data, Assert):
+    raw_coulomb = raw_data.effective_coulomb("crpar")
+    number_frequencies = len(raw_coulomb.frequencies)
+    real_and_imaginary = np.random.default_rng(0).random((3, 3, number_frequencies, 2))
+    raw_coulomb.dielectric_function = raw.VaspData(real_and_imaginary)
+    actual = EffectiveCoulomb.from_data(raw_coulomb).read()["dielectric_function"]
+    assert actual.shape == (3, 3, number_frequencies)
+    Assert.allclose(actual, real_and_imaginary @ [1, 1j])
+
+
+def test_read_without_dielectric_function(raw_data):
+    # the low-scaling algorithms do not write the dielectric function to the HDF5 file
+    effective_coulomb = EffectiveCoulomb.from_data(raw_data.effective_coulomb("crpar"))
+    assert "dielectric_function" not in effective_coulomb.read()
 
 
 def test_factory_methods(raw_data, check_factory_methods):

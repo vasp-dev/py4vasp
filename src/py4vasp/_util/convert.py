@@ -51,6 +51,9 @@ KBAR_TO_GPA = 0.1
 # eigenvalue λ of the dynamical matrix in eV/(Å² amu) is a frequency ħω = sqrt(ħ²λ),
 # and ħ/ω = ħ²/(ħω) converts a frequency to the square of a normal coordinate.
 HBAR_SQUARED = 0.004180159279779
+# e² in eV Å, the potential energy of two unit charges at a distance of 1 Å. This is the
+# value VASP uses, i.e., twice the product of its Rydberg energy and its Bohr radius.
+COULOMB_CONSTANT = 2 * 13.605826 * 0.529177249
 
 
 def text_to_string(text):
