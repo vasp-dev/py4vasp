@@ -601,6 +601,15 @@ def test_merging_of_numpy_field_values(parabola):
         graph1 + Graph(parabola, xrange=np.array([0.0, 2.0]))
 
 
+def test_adding_graphs_leaves_the_originals_alone(parabola, sine):
+    left, right = Graph(parabola), Graph(sine)
+    merged = left + right
+    for series in merged:
+        series.x[:] += 1.0
+    assert np.array_equal(left.series.x, np.linspace(0, 2, 50))
+    assert np.array_equal(right.series.x, np.linspace(0, np.pi, 50))
+
+
 def test_subplot(subplot):
     pytest.importorskip("plotly")
     graph = Graph(subplot)

@@ -326,7 +326,8 @@ class Graph(Sequence):
         >>> sum(graphs[1:], graphs[0]).ylabel
         'DOS (1/eV)'
         """
-        return Graph(tuple(self) + tuple(other), **_merge_fields(self, other))
+        series = tuple(copy.deepcopy(trace) for trace in (*self, *other))
+        return Graph(series, **_merge_fields(self, other))
 
     def __getitem__(self, index):
         return np.atleast_1d(self.series)[index]
