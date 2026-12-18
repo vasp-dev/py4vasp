@@ -780,9 +780,15 @@ def test_show(parabola):
         mock_show.assert_called_once()
 
 
-def test_nonexisting_attribute_raises_error(parabola):
-    with pytest.raises(AssertionError):
+def test_series_rejects_nonexisting_attribute(parabola):
+    with pytest.raises(AttributeError):
         parabola.nonexisting = "not possible"
+    parabola.label = "changed"
+    parabola.x = parabola.x + 1.0
+    assert parabola.label == "changed"
+
+
+def test_nonexisting_attribute_raises_error(parabola):
     graph = Graph(parabola)
     with pytest.raises(AssertionError):
         graph.nonexisting = "not possible"

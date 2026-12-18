@@ -46,7 +46,7 @@ class Marker:
     size: Optional[float] = None
 
 
-@dataclass
+@dataclass(slots=True)
 class Series(trace.Trace):
     """Represents a single series in a graph.
 
@@ -134,7 +134,6 @@ class Series(trace.Trace):
     original data either way. A series with a marker has no line, so it requires
     'linear'. Note that a spline may overshoot near sharp features,
     e.g., a density of states can dip slightly below zero at a band edge."""
-    _frozen = False
 
     def __post_init__(self):
         # copy the data, so that changing one series in place leaves the others alone
@@ -149,7 +148,6 @@ class Series(trace.Trace):
                 message = "The length of weight and plot is inconsistent."
                 raise exception.IncorrectUsage(message)
         self._raise_error_if_annotations_length_incorrect()
-        self._frozen = True
 
     def _raise_error_if_annotations_length_incorrect(self):
         if self.annotations is None:
@@ -160,12 +158,6 @@ class Series(trace.Trace):
             if len(value) != len(self.x):
                 message = f"The length of annotation '{key}' must be 1 or match the length of x."
                 raise exception.IncorrectUsage(message)
-
-    def __setattr__(self, key, value):
-        # prevent adding new attributes to avoid typos, in Python 3.10 this could be
-        # handled by setting slots=True when creating the dataclass
-        assert not self._frozen or hasattr(self, key)
-        super().__setattr__(key, value)
 
     def __eq__(self, other):
         if not isinstance(other, Series):
