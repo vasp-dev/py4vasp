@@ -8,7 +8,10 @@ paths. It provides `batch.selections()`, `batch[selection]`, iteration, and the 
   docstring of `Batch`. A method of py4vasp should do that, e.g. as `/data_run_1`,
   `/data_run_2`, or nested groups. It should store the data of vaspwave.h5 in the same
   group as the one of vaspout.h5, because that is where `Batch` looks for it. The INCAR,
-  KPOINTS, and POSCAR files have no place in the group yet.
+  KPOINTS, and POSCAR files have no place in the group yet. Decide how a run that crashed
+  or never started enters the file: copying its vaspout.h5 fails in h5py, and a group
+  without the VASP version vanishes from `selections()` without notice. A group that
+  `is_available` reports as False would keep the run visible.
 - **The path does not identify the calculation.** `Calculation.path()` is the directory of
   the file for every calculation in it. Hence, `_to_database` stores the same path for all
   of them, and neither the `repr` of the calculation nor of its quantities names it. The
