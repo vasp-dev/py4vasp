@@ -372,7 +372,10 @@ wildcard. Please choose different names."""
         if name in GROUPS:
             return BatchGroup(self, name)
         if name not in _SINGULAR_NAMES:
-            raise AttributeError(f"'Batch' object has no attribute '{name}'")
+            message = f"'Batch' object has no attribute '{name}'. "
+            if not name.startswith("_"):
+                message += suggest.did_you_mean(name, [*QUANTITIES, *GROUPS])
+            raise AttributeError(message.rstrip())
         message = f"Please use batch.{_SINGULAR_NAMES[name]} instead of batch.{name}."
         if self._file is not None:
             raise AttributeError(message)

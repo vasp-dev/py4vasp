@@ -1,8 +1,10 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import copy
+import inspect
 import operator
 import os
+import pickle
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +13,7 @@ import numpy as np
 import pytest
 
 from py4vasp import Batch, Calculation, exception
+from py4vasp._batch_quantity import BatchQuantity
 
 
 def test_error_when_using_constructor():
@@ -745,3 +748,31 @@ def test_quantity_is_not_iterable(tmp_path):
     batch = Batch.from_file(tmp_path / "batch.h5")
     with pytest.raises(TypeError, match="iterable"):
         iter(batch.energy)
+
+
+@pytest.mark.parametrize(
+    "copy_", [copy.deepcopy, lambda x: pickle.loads(pickle.dumps(x))]
+)
+def test_copy_quantity(tmp_path, copy_):
+    batch = Batch.from_file(write_energies(tmp_path / "batch.h5", run_1=[1.0, 2.0]))
+    assert copy_(batch.energy).read("TOTEN") == {"run_1": {"TOTEN": 2.0}}
+    assert "object at" not in repr(inspect.signature(BatchQuantity))
+
+
+def test_explanation_is_a_new_sentence(tmp_path):
+    filename = write_energies(tmp_path / "batch.h5", run_1=[1.0])
+    with pytest.raises(IndexError, match=r"\. The error occurred"):
+        Batch.from_file(filename).energy[3].read()
+
+
+@pytest.mark.parametrize("skip_unavailable", [True, False])
+def test_wrong_argument_names_method(tmp_path, skip_unavailable):
+    batch = Batch.from_file(write_energies(tmp_path / "batch.h5", run_1=[1.0]))
+    with pytest.raises(TypeError, match=r"Energy\.read\(\) got an unexpected"):
+        batch.energy.read(foo=1, skip_unavailable=skip_unavailable)
+
+
+def test_typo_in_quantity_suggests_name(tmp_path):
+    batch = Batch.from_file(tmp_path / "batch.h5")
+    with pytest.raises(AttributeError, match='Did you mean "energy"'):
+        batch.enrgy

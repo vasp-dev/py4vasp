@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import enum
 import inspect
 import operator
 
@@ -13,7 +14,17 @@ from py4vasp._calculation.dispatch import (
     count_steps_of_source,
 )
 
-_DEFAULT_STEPS = object()  # None is different, because it could be passed by the user
+
+class _Steps(enum.Enum):
+    # None is different, because the user could pass it. An Enum member is unique even
+    # after copying or pickling, unlike a plain object().
+    LAST = "last"
+
+    def __repr__(self):
+        return "<last step>"
+
+
+_DEFAULT_STEPS = _Steps.LAST
 _HOW_TO_SKIP = "Set skip_unavailable=True to leave out calculations without this data."
 
 
@@ -62,6 +73,18 @@ class BatchQuantity:
         self._steps = steps
 
     def __getitem__(self, steps) -> "BatchQuantity":
+        """Select the steps of all calculations in the same way as for a single one.
+
+        Parameters
+        ----------
+        steps : int | slice
+            The steps you want to access, e.g. *0* for the first and *:* for all steps.
+
+        Returns
+        -------
+        BatchQuantity
+            The same quantity restricted to the selected steps.
+        """
         return BatchQuantity(self._batch, self._name, steps)
 
     def read(self, *args, skip_unavailable=False, **kwargs):
@@ -74,8 +97,9 @@ class BatchQuantity:
             please check the documentation there.
         skip_unavailable : bool
             By default, py4vasp raises an error if any calculation does not contain the
-            data. Set this to True to leave out these calculations instead. Other
-            errors, e.g. a typo in the selection, are always raised.
+            data. Set this to True to leave out these calculations instead. If you
+            select several sources, a calculation is left out unless it contains all of
+            them. Other errors, e.g. a typo in the selection, are always raised.
 
         Returns
         -------
@@ -165,7 +189,11 @@ The calculation '{calculation}' does not contain a single step for the quantity 
 
     def _selected_sources(self, calculation, args, kwargs):
         quantity = self._select_all(calculation)
-        arguments = inspect.signature(quantity.read).bind(*args, **kwargs).arguments
+        try:
+            arguments = inspect.signature(quantity.read).bind(*args, **kwargs).arguments
+        except TypeError:
+            quantity.read(*args, **kwargs)  # raises the error with the usual message
+            raise
         contexts = _parse_selections(
             _availability_quantity_of(quantity), arguments.get("selection")
         )
@@ -229,4 +257,7 @@ def _class_of(quantity_name):
 
 
 def _explain(error, explanation):
-    error.args = (f"{error} {explanation}", *error.args[1:])
+    message = str(error).rstrip()
+    if message and not message.endswith((".", "!", "?")):
+        message += "."
+    error.args = (f"{message} {explanation}".lstrip(), *error.args[1:])

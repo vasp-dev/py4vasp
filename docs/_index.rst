@@ -250,7 +250,10 @@ output in a single HDF5 file and access each of them with :class:`py4vasp.Batch`
 >>> from py4vasp import Batch
 >>> batch = Batch.from_file("/path/to/your/collected/calculations.h5")
 >>> calc = batch["name_of_calculation"]
->>> energies = batch.energy.read()  # of all calculations
+>>> energies = batch.energy.read(skip_unavailable=True)  # of all finished calculations
+
+If the calculations are in separate directories, use
+``Batch.from_many_paths(scan="/path/to/encut_*")`` instead.
 
 The attributes of the calculation correspond to different physical quantities that
 you could have calculated with VASP. If you have an interactive session you can type
