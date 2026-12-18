@@ -128,7 +128,7 @@ def _install_plotly_template_hook():
 _install_plotly_template_hook()
 
 
-@dataclass
+@dataclass(slots=True)
 class Graph(Sequence):
     """A flexible container for creating and managing data visualization graphs.
 
@@ -155,8 +155,9 @@ class Graph(Sequence):
 
     Notes
     -----
-    - The class is designed to be immutable after initialization; new attributes cannot
-      be added after creation to prevent typos.
+    - The fields of a graph, e.g. xrange or the data of its series, can be changed
+      after creation, but setting an attribute that is not a field raises an
+      AttributeError, so that a typo does not pass silently.
     - Graphs can be combined using the + operator, which merges series and reconciles
       compatible settings.
     - When using subplots, all series must have the subplot attribute set to a positive
@@ -249,16 +250,7 @@ class Graph(Sequence):
     "Height of the figure in pixels."
     title: Optional[str] = None
     "Title displayed at the top of the graph."
-    _frozen = False
-
-    def __setattr__(self, key, value):
-        # prevent adding new attributes to avoid typos, in Python 3.10 this could be
-        # handled by setting slots=True when creating the dataclass
-        assert not self._frozen or hasattr(self, key)
-        super().__setattr__(key, value)
-
     def __post_init__(self):
-        self._frozen = True
         if self._subplot_on:
             if not all(series.subplot for series in self):
                 message = "If subplot is used it has to be set for all data in the series and has to be larger 0"

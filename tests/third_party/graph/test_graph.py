@@ -788,10 +788,12 @@ def test_series_rejects_nonexisting_attribute(parabola):
     assert parabola.label == "changed"
 
 
-def test_nonexisting_attribute_raises_error(parabola):
+def test_graph_rejects_nonexisting_attribute(parabola):
     graph = Graph(parabola)
-    with pytest.raises(AssertionError):
+    with pytest.raises(AttributeError):
         graph.nonexisting = "not possible"
+    graph.xrange = (0, 1)
+    assert graph.xrange == (0, 1)
 
 
 def test_normal_series_does_not_set_contour_layout(parabola):
