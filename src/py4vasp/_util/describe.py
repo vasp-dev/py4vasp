@@ -18,7 +18,10 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 from py4vasp import exception
 from py4vasp._calculation import _public_quantities, _quantity_object
-from py4vasp._calculation.dispatch import _availability_quantity_of
+from py4vasp._calculation.dispatch import (
+    _availability_quantity_of,
+    count_steps_of_source,
+)
 from py4vasp._raw import models
 from py4vasp._raw.definition import schema
 from py4vasp._third_party import graph, view
@@ -485,13 +488,9 @@ def _number_steps(instance, source, steps):
     if steps is None:
         return 1
     try:
-        if hasattr(instance, "_number_steps"):
-            return instance._number_steps(source)
-        if hasattr(instance, "number_steps"):
-            return int(instance[:].number_steps(source))
+        return count_steps_of_source(instance, source)
     except Exception:
-        pass
-    return None
+        return None
 
 
 def _field(instance, method, parameter, hints, descriptions, available):

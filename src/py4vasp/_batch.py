@@ -1,34 +1,34 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import inspect
+import functools
 import pathlib
 import warnings
 from typing import Dict, Iterator, List
 
 from py4vasp import combine, exception
-from py4vasp._calculation import Calculation
+from py4vasp._batch_quantity import BatchGroup, BatchQuantity
+from py4vasp._calculation import GROUPS, QUANTITIES, Calculation
 from py4vasp._calculation.dispatch import FileSource
 from py4vasp._raw import read
-from py4vasp._util import convert, suggest
+from py4vasp._util import suggest
 
 MAX_NAMES_IN_ERROR = 10
-_QUANTITY_OF_ATTRIBUTE = {"energies": "energy", "forces": "force", "stresses": "stress"}
+_SINGULAR_NAMES = {"energies": "energy", "forces": "force", "stresses": "stress"}
 
 
 class Batch:
     """Access many VASP calculations at once.
 
-    There are two ways to set up a batch that provide different functionality.
-
     If you collected the output of many VASP calculations in a single HDF5 file, use
-    :meth:`from_file`. Every calculation is stored in a group of that file. The method
-    :meth:`selections` lists the calculations contained in the file. Select one of them by
-    its name to obtain a :class:`Calculation`.
+    :meth:`from_file` to set up the batch. Every calculation is stored in a group of that
+    file. If the calculations are in separate directories or files, use
+    :meth:`from_many_paths` or :meth:`from_many_files`.
 
-    If the calculations are in separate directories or files, use
-    :meth:`from_many_paths` or :meth:`from_many_files`. Then you can read the energies,
-    forces, and stresses of all calculations with the attributes *energies*, *forces*,
-    and *stresses*. These attributes are not available for a batch from a single file.
+    The method :meth:`selections` lists the names of the calculations. Select one of them
+    by its name to obtain a :class:`Calculation`. To read a quantity of all calculations,
+    use the attribute with the same name as for a single calculation, e.g. *batch.energy*
+    or *batch.phonon.dos*. It provides the methods *read* and *is_available* and returns a
+    dictionary with one entry for every calculation.
 
     Examples
     --------
@@ -61,15 +61,28 @@ class Batch:
     >>> calculation.dos.plot()
     Graph(series=[...], ...)
 
-    Iterate over the batch to compare all calculations. If some of them did not finish,
-    check that the quantity is available to skip those.
+    Read the same quantity of all calculations to compare them. All arguments are the same
+    as for a single calculation, in particular the [] operator selects the steps.
 
-    >>> {
-    ...     name: batch[name].energy.read()
-    ...     for name in batch
-    ...     if batch[name].energy.is_available()
-    ... }
-    {'data_run_1': {'free energy    TOTEN': ...}, 'data_run_2': {...}}
+    >>> batch.energy.read("TOTEN")
+    {'data_run_1': {'TOTEN': ...}, 'data_run_2': {'TOTEN': ...}}
+    >>> batch.energy[:].read("TOTEN")
+    {'data_run_1': {'TOTEN': array(...)}, 'data_run_2': {'TOTEN': array(...)}}
+
+    This raises an error if one of the calculations failed or did not compute the
+    quantity. Check which ones contain the data or leave out the others.
+
+    >>> batch.energy.is_available()
+    {'data_run_1': True, 'data_run_2': True}
+    >>> batch.energy.read("TOTEN", skip_unavailable=True)
+    {'data_run_1': {'TOTEN': ...}, 'data_run_2': {'TOTEN': ...}}
+
+    For everything else, e.g. plots, iterate over the calculations.
+
+    >>> graphs = [batch[name].dos.plot().label(name) for name in batch]
+    >>> graph = sum(graphs[1:], graphs[0])
+    >>> [series.label for series in graph]
+    ['data_run_1', 'data_run_2']
 
     The charge density is not part of vaspout.h5, because VASP writes it to vaspwave.h5.
     If you need it, add the group *charge* of that file to the same calculation.
@@ -81,14 +94,12 @@ class Batch:
     >>> batch["data_run_1"].density.read()
     {'structure': {...}, 'charge': array(...)}
 
-    Alternatively, you can use the original directories to read the energies, forces, or
-    stresses of all calculations into a dictionary.
+    Alternatively, you can use the original directories without collecting the data in a
+    single file. If you use a wildcard, the names contain the matching directories.
 
-    >>> batch = py4vasp.Batch.from_many_paths(
-    ...     first=path / "data_run_1", second=path / "data_run_2"
-    ... )
-    >>> batch.energies.read()
-    {'first': [{...}], 'second': [{...}]}
+    >>> batch = py4vasp.Batch.from_many_paths(scan=path / "data_run_*")
+    >>> batch.energy.read("TOTEN")
+    {'scan/data_run_1': {'TOTEN': ...}, 'scan/data_run_2': {'TOTEN': ...}}
 
     Notes
     -----
@@ -112,12 +123,12 @@ Batch.from_many_paths(), or Batch.from_many_files() instead of the constructor B
                 message = """\
 Please provide a path to a VASP calculation as a string or pathlib.Path."""
                 raise exception.IncorrectUsage(message)
-            paths = pathlib.Path(value).expanduser().absolute()
-            if "*" in paths.as_posix():
-                paths = sorted(list(paths.parent.glob(paths.name)))
+            pattern = pathlib.Path(value).expanduser().absolute()
+            if _has_wildcard(pattern):
+                paths = sorted(list(pattern.parent.glob(pattern.name)))
             else:
-                paths = [paths]
-            yield key, paths
+                paths = [pattern]
+            yield key, pattern, paths
 
     @classmethod
     def from_file(cls, file_name):
@@ -188,15 +199,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         ----------
         **kwargs : Dict[str, str or pathlib.Path]
             A dictionary with the name of the calculation as key and the path to the
-            calculation as value. Wildcards are allowed.
+            calculation as value. The last part of the path may contain the wildcard *,
+            then the batch contains all matching directories.
         """
         calculations = cls(_internal=True)
         calculations._paths = {}
-        for key, paths in cls._path_finder(**kwargs):
+        calculations._patterns = {}
+        for key, pattern, paths in cls._path_finder(**kwargs):
             calculations._paths[key] = paths
-        calculations = _add_all_combination_classes(
-            calculations, _add_attribute_from_path
-        )
+            calculations._patterns[key] = pattern
         return calculations
 
     @classmethod
@@ -212,18 +223,18 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         ----------
         **kwargs : Dict[str, str or pathlib.Path]
             A dictionary with the name of the calculation as key and the files to the
-            calculation as value. Wildcards are allowed.
+            calculation as value. The name of the file may contain the wildcard *, then
+            the batch contains all matching files.
         """
         calculations = cls(_internal=True)
         calculations._paths = {}
         calculations._files = {}
-        for key, paths in cls._path_finder(**kwargs):
+        calculations._patterns = {}
+        for key, pattern, paths in cls._path_finder(**kwargs):
+            calculations._patterns[key] = pattern
             basedir_paths = [path.parent for path in paths]
             calculations._paths[key] = basedir_paths
             calculations._files[key] = paths
-        calculations = _add_all_combination_classes(
-            calculations, _add_attribute_from_file
-        )
         return calculations
 
     @classmethod
@@ -239,21 +250,27 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         return cls.from_many_files(**kwargs)
 
     def selections(self) -> List[str]:
-        """List the names of all calculations in the file.
+        """List the names of all calculations in the batch.
 
-        This requires that you created the batch with :meth:`from_file`. Every group
-        that contains the version of VASP is a calculation. The name is the full path of
-        the group in the file. Only the structure of the file is inspected, no data of
-        the calculations is loaded. A link to a file that does not exist is included in
-        the list.
+        If you created the batch with :meth:`from_file`, every group of the file that
+        contains the version of VASP is a calculation. The name is the full path of the
+        group in the file. Only the structure of the file is inspected, no data of the
+        calculations is loaded. A link to a file that does not exist is included in the
+        list.
+
+        If you created the batch with :meth:`from_many_paths` or :meth:`from_many_files`,
+        the names are the ones you chose. If the path contains a wildcard, the name of
+        every matching directory or file is appended, e.g. *name/run_1* and *name/run_2*.
 
         Returns
         -------
         list[str]
             The names of the calculations. They are sorted alphabetically, but numbers
-            are sorted by their value so that *run_2* comes before *run_10*.
+            are sorted by their value so that *run_2* comes before *run_10*. The names
+            you chose yourself keep the order in which you passed them.
         """
-        self._raise_error_if_not_from_file()
+        if self._file is None:
+            return list(self._locations)
         with read.open_file(self._file) as h5f:
             result = read.find_calculations(h5f)
             if not result:
@@ -261,16 +278,15 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         return result
 
     def __getitem__(self, selection: str) -> Calculation:
-        """Access one of the calculations in the file.
+        """Access one of the calculations in the batch.
 
-        This requires that you created the batch with :meth:`from_file`. py4vasp checks
-        immediately that the calculation exists, but loads its data only when you use
-        one of the quantities.
+        py4vasp checks immediately that the batch contains the calculation, but loads
+        its data only when you use one of the quantities.
 
-        If you save an image or csv file of a quantity without specifying a filename,
-        it is written next to the file of the batch with a name that depends only on
-        the quantity. Specify the filename to keep the output of more than one
-        calculation.
+        If you created the batch with :meth:`from_file` and save an image or csv file of
+        a quantity without specifying a filename, it is written next to the file of the
+        batch with a name that depends only on the quantity. Specify the filename to
+        keep the output of more than one calculation.
 
         Parameters
         ----------
@@ -281,8 +297,8 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         -------
         Calculation
             Provides the same quantities as any other calculation. The INCAR, KPOINTS,
-            and POSCAR files are not part of the batch, so you can only access what VASP
-            stored in the HDF5 file.
+            and POSCAR files are not part of a single HDF5 file, so for a batch created
+            with :meth:`from_file` you can only access what VASP stored in there.
 
         Examples
         --------
@@ -306,13 +322,14 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         >>> calculation.bandgap.read()
         {...}
         """
-        self._raise_error_if_not_from_file()
         if not isinstance(selection, str):
             message = (
                 f"Please select the calculation with its name as a string, not "
                 f"{selection!r}. Use selections() to list the available names."
             )
             raise exception.IncorrectUsage(message)
+        if self._file is None:
+            return self._separate_calculation(selection)
         with read.open_file(self._file) as h5f:
             # the lookup avoids the search through the whole file
             found = read.contains_calculation(h5f, selection)
@@ -321,21 +338,76 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         source = FileSource(self._file.parent, file=self._file.name, group=selection)
         return Calculation._from_source(source, file=self._file.name)
 
+    def _separate_calculation(self, selection):
+        location = self._locations.get(selection)
+        if location is None:
+            self._raise_error_calculation_not_found(selection)
+        if hasattr(self, "_files"):
+            return Calculation.from_file(location)
+        return Calculation.from_path(location)
+
+    @functools.cached_property
+    def _locations(self):
+        "Map the name of every calculation to its path or file."
+        matches = self._files if hasattr(self, "_files") else self._paths
+        result = {}
+        for key, pattern in self._patterns.items():
+            if not matches[key]:
+                _raise_error_no_match(key, pattern)
+            paths = {path.name: path for path in matches[key]}
+            for path_name in sorted(paths, key=read.sort_numbers_by_value):
+                name = f"{key}/{path_name}" if _has_wildcard(pattern) else key
+                if name in result:
+                    message = f"""\
+The name "{name}" refers to more than one calculation, because {key} contains a \
+wildcard. Please choose different names."""
+                    raise exception.IncorrectUsage(message)
+                result[name] = paths[path_name]
+        return result
+
     def __getattr__(self, name):
         # called only if the attribute does not exist
-        message = f"'Batch' object has no attribute '{name}'"
-        if name in _QUANTITY_OF_ATTRIBUTE:
-            quantity = _QUANTITY_OF_ATTRIBUTE[name]
-            message += f""" if it is created from a single file. Please use
-{{name: batch[name].{quantity}.read() for name in batch}} instead."""
-        raise AttributeError(message)
+        if name in QUANTITIES:
+            return BatchQuantity(self, name)
+        if name in GROUPS:
+            return BatchGroup(self, name)
+        if name not in _SINGULAR_NAMES:
+            message = f"'Batch' object has no attribute '{name}'. "
+            if not name.startswith("_"):
+                message += suggest.did_you_mean(name, [*QUANTITIES, *GROUPS])
+            raise AttributeError(message.rstrip())
+        message = f"Please use batch.{_SINGULAR_NAMES[name]} instead of batch.{name}."
+        if self._file is not None:
+            raise AttributeError(message)
+        message += f""" It contains one entry per calculation and not a list for every \
+name. A future version of py4vasp will remove batch.{name}."""
+        # FutureWarning because Python hides a DeprecationWarning from most users
+        warnings.warn(message, FutureWarning, stacklevel=2)
+        return self._lists_of(name)
+
+    def _read_lists(self, name, *args):
+        """Read the quantity with the given plural name as a list for every name.
+
+        In contrast to :class:`BatchQuantity`, this keeps the grouping by wildcard."""
+        return self._lists_of(name).read(*args)
+
+    def _lists_of(self, name):
+        class_ = getattr(combine, name.capitalize())
+        if hasattr(self, "_files"):
+            return class_.from_files(self._files)
+        return class_.from_paths(self._paths)
+
+    def __dir__(self):
+        # the quantities are resolved in __getattr__, so Tab completion only finds
+        # them if they are named here
+        return sorted({*super().__dir__(), *QUANTITIES, *GROUPS})
 
     def __iter__(self) -> Iterator[str]:
-        "Iterate over the names of all calculations in the file."
+        "Iterate over the names of all calculations in the batch."
         return iter(self.selections())
 
     def __len__(self) -> int:
-        "The number of calculations in the file."
+        "The number of calculations in the batch."
         return len(self.selections())
 
     def __bool__(self) -> bool:
@@ -344,14 +416,17 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
 
     def _raise_error_calculation_not_found(self, selection):
         available = self.selections()
-        if selection in available:  # it is a link, opening it explains the problem
+        if (
+            self._file is not None and selection in available
+        ):  # it is a link, opening it explains the problem
             with read.open_calculation(self._file, selection):
                 pass
         names = [f'"{name}"' for name in available[:MAX_NAMES_IN_ERROR]]
         if len(available) > len(names):
             names.append(f"... ({len(available)} in total)")
+        container = "The batch" if self._file is None else f"The file {self._file}"
         message = (
-            f'The file {self._file} does not contain the calculation "{selection}". '
+            f'{container} does not contain the calculation "{selection}". '
             f"{suggest.did_you_mean(selection, available)}Available calculations are: "
             f"{', '.join(names)}."
         )
@@ -363,13 +438,6 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             message += f""" It is the output of a single calculation, which you can read with
 Calculation.from_file("{self._file}")."""
         return message
-
-    def _raise_error_if_not_from_file(self):
-        if self._file is None:
-            message = (
-                "This is only available if you created the batch with Batch.from_file."
-            )
-            raise exception.IncorrectUsage(message)
 
     def _raise_error_if_from_file(self):
         if self._file is not None:
@@ -393,6 +461,17 @@ files. Please use selections() to list the calculations in the file."""
         return {key: len(value) for key, value in self.paths().items()}
 
 
+def _has_wildcard(path):
+    return "*" in path.as_posix()
+
+
+def _raise_error_no_match(key, pattern):
+    message = f'There is no calculation for "{key}", because nothing matches {pattern}.'
+    if _has_wildcard(pattern.parent):
+        message += " Only the last part of the path may contain a wildcard."
+    raise exception.IncorrectUsage(message)
+
+
 def _warn_about_new_name(old_name, new_name):
     message = (
         f"Batch.{old_name} was renamed to Batch.{new_name} and will be removed in a "
@@ -400,21 +479,3 @@ def _warn_about_new_name(old_name, new_name):
     )
     # FutureWarning because Python hides a DeprecationWarning from most users
     warnings.warn(message, FutureWarning, stacklevel=3)
-
-
-def _add_attribute_from_path(calc, class_):
-    instance = class_.from_paths(calc.paths())
-    setattr(calc, convert.quantity_name(class_.__name__), instance)
-    return calc
-
-
-def _add_attribute_from_file(calc, class_):
-    instance = class_.from_files(calc.files())
-    setattr(calc, convert.quantity_name(class_.__name__), instance)
-    return calc
-
-
-def _add_all_combination_classes(calc, add_single_class):
-    for _, class_ in inspect.getmembers(combine, inspect.isclass):
-        calc = add_single_class(calc, class_)
-    return calc

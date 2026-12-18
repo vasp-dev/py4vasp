@@ -59,6 +59,9 @@ class MockCalculations:
     def paths(self):
         return self._paths
 
+    def _read_lists(self, name, *args):
+        return getattr(self, name).read(*args)
+
 
 @pytest.fixture
 def mock_calculations(raw_data):
@@ -368,3 +371,15 @@ def test_error_analysis_does_not_warn_about_batch(suffix, tmp_path):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             create(dft_data=tmp_path / "dft", mlff_data=tmp_path / "mlff")
+
+
+def test_error_analysis_does_not_warn_about_plural_names(tmp_path):
+    from py4vasp import demo
+
+    demo.calculation(tmp_path / "dft")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        analysis = MLFFErrorAnalysis.from_paths(
+            dft_data=tmp_path / "dft", mlff_data=tmp_path / "d*"
+        )
+    assert np.all(analysis.get_energy_error_per_atom() == 0)
