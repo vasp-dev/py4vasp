@@ -49,6 +49,15 @@ def _dataset_paths(data):
             yield value
 
 
+def test_data_factories_with_a_file_read_text_files():
+    # raw.access refuses an HDF5 file for these sources, because it replaces the text
+    # file they read if the user passes one explicitly
+    for quantity, sources in schema.sources.items():
+        for name, source in sources.items():
+            if source.data_factory is not None and source.file is not None:
+                assert not source.file.endswith(".h5"), (quantity, name)
+
+
 def test_structure_links_symmetry():
     from py4vasp._raw.schema import Link
 
