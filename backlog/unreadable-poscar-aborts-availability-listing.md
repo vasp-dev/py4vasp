@@ -10,9 +10,10 @@ raise something else, so one bad file aborts the listing of every quantity:
 - a POSCAR without read permission raises the builtin `PermissionError` from
   `_raw/read.py::CONTCAR`.
 
-A file that is not text at all, e.g. the HDF5 file a calculation created with
-`from_file` passes to this source, is already handled: `raw.access` turns the
-`UnicodeDecodeError` into a `FileAccessError`.
+A file that is not text at all is already handled: `raw.access` refuses an HDF5
+file, e.g. the one a calculation created with `from_file` passes to this source,
+and turns the `UnicodeDecodeError` of any other binary file into a
+`FileAccessError`.
 
 The parse error helps when the user reads the source directly, so it should
 probably not be converted where the file is accessed. Only the availability check

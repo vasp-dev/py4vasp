@@ -3,9 +3,11 @@
 import json
 import warnings
 
+import h5py
 import numpy as np
 import pytest
 
+import py4vasp
 from py4vasp import exception, raw
 from py4vasp._calculation.incar import Incar
 
@@ -139,3 +141,12 @@ def test_selections(incar):
 def test_factory_methods(raw_data, check_factory_methods):
     data = raw_data.incar("Sr2TiO4")
     check_factory_methods(Incar, data, skip_methods=["selections"])
+
+
+def test_file_not_available_from_hdf5_file(tmp_path):
+    # Calculation.from_file replaces the INCAR file with the HDF5 file
+    filename = tmp_path / "vaspout.h5"
+    with h5py.File(filename, "w") as h5f:
+        h5f["version/major"] = 6
+    calculation = py4vasp.Calculation.from_file(filename)
+    assert not calculation.incar.is_available("file")

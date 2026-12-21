@@ -451,14 +451,33 @@ def test_access_data_factory_missing_file(tmp_path):
 
 
 def test_access_data_factory_binary_file(tmp_path):
-    # a file passed explicitly replaces the POSCAR file, e.g. with the HDF5 file;
-    # 0x81 decodes neither as UTF-8 nor as cp1252, the default on Windows
-    (tmp_path / "vaspout.h5").write_bytes(b"\x89HDF\r\n\x1a\n\x81")
-    with pytest.raises(exception.FileAccessError):
-        with raw.access(
-            "structure", path=tmp_path, file="vaspout.h5", selection="poscar"
-        ):
+    # a file passed explicitly replaces the POSCAR file, e.g. with a binary file that
+    # is not HDF5; 0x81 decodes neither as UTF-8 nor as cp1252, the default on Windows
+    (tmp_path / "WAVECAR").write_bytes(b"\x81\x00\xff")
+    with pytest.raises(exception.FileAccessError, match="not a text file"):
+        with raw.access("structure", path=tmp_path, file="WAVECAR", selection="poscar"):
             pass
+
+
+@pytest.mark.parametrize(
+    "quantity, selection", [("incar", "file"), ("structure", "poscar")]
+)
+def test_access_text_source_refuses_hdf5_file(tmp_path, quantity, selection):
+    # a file passed explicitly replaces the text file; the INCAR reader replaces bytes
+    # that are not UTF-8, so the HDF5 file must be refused before it is decoded
+    filename = tmp_path / "vaspout.h5"
+    with h5py.File(filename, "w") as h5f:
+        h5f["version/major"] = VERSION.major
+    with pytest.raises(exception.FileAccessError, match="HDF5"):
+        with raw.access(quantity, file=filename, selection=selection):
+            pass
+
+
+def test_access_text_source_from_renamed_text_file(tmp_path):
+    filename = tmp_path / "INCAR.relax"
+    filename.write_text("ENCUT = 400")
+    with raw.access("incar", file=filename, selection="file") as incar:
+        assert incar.content == "ENCUT = 400"
 
 
 def test_access_version(mock_access):

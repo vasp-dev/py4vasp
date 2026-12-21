@@ -5,6 +5,8 @@ import dataclasses
 import functools
 import pathlib
 
+import h5py
+
 from py4vasp import exception, raw
 from py4vasp._raw import read
 from py4vasp._raw.definition import DEFAULT_FILE, DEFAULT_SOURCE, schema
@@ -83,6 +85,7 @@ class _State:
 
     def _run_data_factory(self, source, path):
         if self._group is None:
+            self._refuse_hdf5_for_text_file(source, path)
             return source.data_factory(path)
         if source.file is not None:  # the factory reads a file other than vaspout.h5
             message = (
@@ -92,6 +95,14 @@ class _State:
             )
             raise exception.FileAccessError(message)
         return source.data_factory(path, group=self._group)
+
+    def _refuse_hdf5_for_text_file(self, source, path):
+        # a data factory with a file reads a text file; a file passed explicitly
+        # replaces it, but an HDF5 file would be decoded as text, e.g. the INCAR
+        # reader replaces bytes that are not UTF-8, so refuse it before reading
+        if source.file is not None and path.is_file() and h5py.is_hdf5(path):
+            message = f"{path} is an HDF5 file and cannot be read as {source.file}."
+            raise exception.FileAccessError(message)
 
     def _get_source(self, quantity, source):
         source = source or DEFAULT_SOURCE
