@@ -560,9 +560,7 @@ class Dos(graph.Mixin):
         fermi_energy_doc=_FERMI_ENERGY_DOC,
         selections_example=projector.selections_example,
     )
-    def to_frame(
-        self, selection: str | None = None, fermi_energy: float | None = None
-    ):
+    def to_frame(self, selection: str | None = None, fermi_energy: float | None = None):
         """Read the data into a pandas DataFrame.
 
         Parameters

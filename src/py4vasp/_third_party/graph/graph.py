@@ -250,6 +250,7 @@ class Graph(Sequence):
     "Height of the figure in pixels."
     title: Optional[str] = None
     "Title displayed at the top of the graph."
+
     def __post_init__(self):
         if self._subplot_on:
             if not all(series.subplot for series in self):

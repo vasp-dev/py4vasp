@@ -1478,7 +1478,6 @@ def test_resolve_output_path_rejects_missing_directory(tmp_path):
         resolve_output_path("missing/image.png", tmp_path)
 
 
-
 @pytest.mark.parametrize("field", ("x", "y", "weight"))
 def test_series_copies_input_arrays(field):
     data = np.linspace(0, 1, 5)
