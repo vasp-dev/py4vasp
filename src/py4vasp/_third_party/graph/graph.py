@@ -447,6 +447,8 @@ class Graph(Sequence):
         axes.set_xlabel(self.xlabel or "")
         axes.set_ylabel(self.ylabel or "")
         axes.set_title(self.title or "")
+        if self.xticks:
+            axes.set_xticks(list(self.xticks), list(self.xticks.values()))
         if self.xrange:
             axes.set_xlim(self.xrange)
         if self.yrange:

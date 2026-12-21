@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from py4vasp import _config
-from py4vasp._third_party.graph import Graph, Series
+from py4vasp._third_party.graph import Graph, Marker, Series
 
 mpl = pytest.importorskip("matplotlib")
 from matplotlib import colors as mcolors  # noqa: E402
@@ -126,3 +126,57 @@ def test_does_not_use_pyplot(parabola):
     before = plt.get_fignums()
     Graph(parabola).to_matplotlib()
     assert plt.get_fignums() == before
+
+
+def test_custom_xticks(parabola):
+    xticks = {0.1: "X", 0.3: "Y", 0.4: "", 0.8: "Z"}
+    axes = Graph(parabola, xticks=xticks).to_matplotlib().axes[0]
+    assert tuple(axes.get_xticks()) == tuple(xticks)
+    assert [label.get_text() for label in axes.get_xticklabels()] == list(
+        xticks.values()
+    )
+
+
+def test_latex_xticks_are_kept(parabola):
+    # matplotlib renders "$...$" itself, so unlike plotly they need no conversion
+    xticks = {0.0: r"$\Gamma$", 0.5: "X", 1.0: r"M|$\Gamma$"}
+    axes = Graph(parabola, xticks=xticks).to_matplotlib().axes[0]
+    labels = [label.get_text() for label in axes.get_xticklabels()]
+    assert labels == list(xticks.values())
+
+
+def test_marker_draws_no_line(sine):
+    (line,) = Graph(sine).to_matplotlib().axes[0].lines
+    assert line.get_linestyle() == "None"
+    assert line.get_marker() == "o"
+    # plotly draws markers 6 pixels wide, matplotlib measures in points (1/72 inch)
+    assert line.get_markersize() == pytest.approx(6 * 72 / 100)
+
+
+@pytest.mark.parametrize(
+    "symbol, expected",
+    [
+        ("o", "o"),
+        ("*", "*"),
+        ("s", "s"),
+        ("^", "^"),
+        ("v", "v"),
+        ("x", "X"),
+        ("d", "D"),
+        ("+", "P"),
+        ("circle", "o"),
+        ("star", "*"),
+        ("diamond", "D"),
+    ],
+)
+def test_marker_symbol(parabola, symbol, expected):
+    parabola.marker = symbol
+    (line,) = Graph(parabola).to_matplotlib().axes[0].lines
+    assert line.get_marker() == expected
+
+
+def test_marker_symbol_and_size(parabola):
+    parabola.marker = Marker(symbol="*", size=7)
+    (line,) = Graph(parabola).to_matplotlib().axes[0].lines
+    assert line.get_marker() == "*"
+    assert line.get_markersize() == pytest.approx(7 * 72 / 100)

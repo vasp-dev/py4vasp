@@ -25,6 +25,21 @@ _SYMBOL_ALIASES = {
     "+": "cross",
 }
 
+# The same symbols in matplotlib; keys are the plotly names after applying the aliases.
+_MATPLOTLIB_MARKERS = {
+    "circle": "o",
+    "star": "*",
+    "square": "s",
+    "triangle-up": "^",
+    "triangle-down": "v",
+    "x": "X",
+    "diamond": "D",
+    "cross": "P",
+}
+# plotly measures sizes in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
+_PIXEL_TO_POINT = 72 / 100
+_PLOTLY_DEFAULT_MARKER_SIZE = 6
+
 # Map py4vasp's interpolation names onto plotly line shapes for the same reason.
 _LINE_SHAPES = {"linear": "linear", "spline": "spline"}
 
@@ -334,9 +349,21 @@ class Series(trace.Trace):
     def _draw_matplotlib(self, axes):
         # the counterpart of to_plotly used by Graph.to_matplotlib
         color = _matplotlib_color(self.color)
+        style = self._matplotlib_line_style()
         for index, y in enumerate(np.atleast_2d(self.y)):
             label = self._matplotlib_label(first_trace=index == 0)
-            axes.plot(self.x, y, color=color, label=label)
+            axes.plot(self.x, y, color=color, label=label, **style)
+
+    def _matplotlib_line_style(self):
+        if self.marker is None:
+            return {}
+        symbol, size = self._marker_symbol_and_size()
+        size = size or _PLOTLY_DEFAULT_MARKER_SIZE
+        return {
+            "linestyle": "none",
+            "marker": _MATPLOTLIB_MARKERS.get(symbol, symbol),
+            "markersize": size * _PIXEL_TO_POINT,
+        }
 
     def _matplotlib_label(self, first_trace):
         # matplotlib leaves labels starting with an underscore out of the legend
