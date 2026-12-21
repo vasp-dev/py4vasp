@@ -71,6 +71,49 @@ class Mixin(abc.ABC):
         """
         return self.to_graph(*args, **kwargs).to_plotly()
 
+    def to_matplotlib(self, *args, **kwargs) -> "matplotlib.figure.Figure":
+        """Convert the data to a matplotlib figure.
+
+        This method calls :py:meth:`to_graph` with the provided arguments and converts
+        the resulting graph to a matplotlib figure. It draws the same data as
+        :py:meth:`to_plotly`, so use it if you prefer to refine the figure with
+        matplotlib, e.g., for a publication. Saving it as an image with ``savefig``
+        does not need a web browser, unlike the image export of plotly.
+
+        Parameters
+        ----------
+        *args : tuple
+            Positional arguments passed to :py:meth:`to_graph`.
+        **kwargs : dict
+            Keyword arguments passed to :py:meth:`to_graph`.
+
+        Returns
+        -------
+        -
+            A matplotlib figure, which is not managed by ``matplotlib.pyplot``.
+
+        Examples
+        --------
+        Draw the density of states of the example calculation with matplotlib and
+        change the label of the y axis
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+        >>> figure = calculation.dos.to_matplotlib()
+        >>> axes = figure.axes[0]
+        >>> axes.set_ylabel("density of states")
+        Text(...)
+
+        Save the figure in a new temporary directory
+
+        >>> import pathlib, tempfile
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> figure.savefig(path / "dos.png")
+        >>> (path / "dos.png").exists()
+        True
+        """
+        return self.to_graph(*args, **kwargs).to_matplotlib()
+
     def to_image(self, *args, filename: Optional[str | Path] = None, **kwargs) -> None:
         """Save the plot as an image file next to the calculation.
 
