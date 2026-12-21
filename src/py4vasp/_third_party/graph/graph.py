@@ -489,7 +489,9 @@ class Graph(Sequence):
 
     def _set_matplotlib_margins(self, all_axes):
         # like plotly, lines reach the edge of the x axis, markers keep a distance
-        if not any(isinstance(series, Series) and series.marker for series in self):
+        if not any(
+            isinstance(series, Series) and series._shows_markers() for series in self
+        ):
             for axes in all_axes:
                 axes.margins(x=0)
 

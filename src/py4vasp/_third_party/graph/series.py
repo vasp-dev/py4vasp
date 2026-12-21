@@ -43,6 +43,8 @@ _MATPLOTLIB_MARKER_SCALE = {"diamond": 0.93, "star": 1.4, "x": 1.16, "cross": 1.
 # plotly measures sizes in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
 _PIXEL_TO_POINT = 72 / 100
 _PLOTLY_DEFAULT_MARKER_SIZE = 6
+# plotly.js draws lines with fewer points than this with markers
+_PLOTLY_LINES_ONLY = 20
 # plotly draws the area of a fatband half transparent
 _AREA_OPACITY = 0.5
 # plotly draws markers scaled by weight (bubbles) slightly transparent
@@ -442,10 +444,28 @@ class Series(trace.Trace):
         )
 
     def _matplotlib_line_style(self):
-        if self.marker is None:
-            return {}
-        marker, size = self._matplotlib_marker()
-        return {"linestyle": "none", "marker": marker, "markersize": size}
+        if self.marker is not None:
+            marker, size = self._matplotlib_marker()
+            return {"linestyle": "none", "marker": marker, "markersize": size}
+        if self._shows_markers():
+            return {
+                "marker": "o",
+                "markersize": _PLOTLY_DEFAULT_MARKER_SIZE * _PIXEL_TO_POINT,
+                "markevery": self._data_points_on_curve(),
+            }
+        return {}
+
+    def _shows_markers(self):
+        if self.marker is not None:
+            return True
+        # plotly.js adds markers to a line with few points, e.g., a single point
+        return self._is_line() and len(self.x) < _PLOTLY_LINES_ONLY
+
+    def _data_points_on_curve(self):
+        # a spline has _SPLINE_SAMPLES points per data point, mark only the data
+        if self._line_shape() == "spline" and len(self.x) >= 3:
+            return slice(0, None, _SPLINE_SAMPLES)
+        return None
 
     def _matplotlib_marker(self, size=None):
         # returns the matplotlib marker and its diameter in points; the size is given

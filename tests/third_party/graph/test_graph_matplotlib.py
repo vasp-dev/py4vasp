@@ -468,3 +468,32 @@ def test_legend_lines_are_thick(parabola, sine):
     # plotly draws the line in the legend thicker than in the plot
     assert line.get_linewidth() == pytest.approx(4 * 72 / 100)
     assert markers.get_linestyle() == "None"
+
+
+@pytest.mark.parametrize(
+    "number_points, has_markers", [(1, True), (19, True), (20, False)]
+)
+def test_short_lines_have_markers(number_points, has_markers):
+    # plotly.js draws lines with fewer than 20 points with markers, so that a single
+    # point, e.g. the energy of a single step, is visible
+    x = np.arange(number_points)
+    (line,) = Graph(Series(x, x**2, "line")).to_matplotlib().axes[0].lines
+    assert line.get_linestyle() == "-"
+    if has_markers:
+        assert line.get_marker() == "o"
+        assert line.get_markersize() == pytest.approx(6 * 72 / 100)
+    else:
+        assert line.get_marker() in ("None", None, "")
+
+
+def test_short_lines_keep_margin_along_x():
+    x = np.arange(5)
+    xmin, xmax = Graph(Series(x, x**2, "line")).to_matplotlib().axes[0].get_xlim()
+    assert xmin < 0 and xmax > 4
+
+
+def test_short_spline_marks_only_data_points(Assert):
+    series = Series(x=[0, 1, 2, 3], y=[0, 1, 0, 1], interpolation="spline")
+    (line,) = Graph(series).to_matplotlib().axes[0].lines
+    marked = line.get_xydata()[line.get_markevery()]
+    Assert.allclose(marked, np.array((series.x, series.y)).T)
