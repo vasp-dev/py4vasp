@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from py4vasp import _config
+from py4vasp import _config, exception
 from py4vasp._third_party.graph import Graph, Marker, Series
 
 mpl = pytest.importorskip("matplotlib")
@@ -321,3 +321,69 @@ def test_subplot_ranges_apply_to_first_axes(subplot):
     assert first.get_xlim() == (1, 2)
     assert first.get_ylim() == (3, 4)
     assert second.get_xlim() != (1, 2)
+
+
+def contains_points(curve, points):
+    return all(np.isclose(curve, point).all(axis=1).any() for point in points)
+
+
+def test_spline_passes_through_data_points(two_lines):
+    two_lines.y = np.array((np.sin(two_lines.x), np.cos(two_lines.x)))
+    two_lines.interpolation = "spline"
+    lines = Graph(two_lines).to_matplotlib().axes[0].lines
+    assert len(lines) == 2
+    for line, y in zip(lines, two_lines.y):
+        curve = np.array(line.get_data()).T
+        assert len(curve) > len(two_lines.x)
+        assert contains_points(curve, np.array((two_lines.x, y)).T)
+
+
+def test_spline_follows_plotly():
+    series = Series(x=[0, 1, 2], y=[0, 1, 0], interpolation="spline")
+    (line,) = Graph(series).to_matplotlib().axes[0].lines
+    curve = np.array(line.get_data()).T
+    # plotly.js draws a quadratic Bézier curve from (0, 0) to (1, 1) with the control
+    # point (2/3, 1), for any scaling of the axes because the points are symmetric;
+    # halfway it passes through 1/4 (0, 0) + 1/2 (2/3, 1) + 1/4 (1, 1)
+    assert contains_points(curve, [(7 / 12, 3 / 4)])
+    # the spline is horizontal at the peak, so it does not overshoot there
+    assert np.max(curve[:, 1]) == pytest.approx(1)
+
+
+def test_spline_of_a_straight_line_is_straight(Assert):
+    x = np.linspace(0, 1, 5)
+    series = Series(x=x, y=2 * x + 1, interpolation="spline")
+    (line,) = Graph(series).to_matplotlib().axes[0].lines
+    xdata, ydata = line.get_data()
+    Assert.allclose(ydata, 2 * xdata + 1)
+
+
+def test_spline_area_has_straight_ends(fatband, Assert):
+    fatband.interpolation = "spline"
+    axes = Graph(fatband).to_matplotlib().axes[0]
+    (area,) = axes.patches
+    outline = area.get_xy()
+    lower = np.array((fatband.x, fatband.y - fatband.weight)).T
+    upper = np.array((fatband.x, fatband.y + fatband.weight)).T
+    assert contains_points(outline, lower)
+    assert contains_points(outline, upper)
+    # plotly repeats the points at the end of the band, so that the edge is straight
+    at_end = outline[np.isclose(outline[:, 0], fatband.x[-1])]
+    assert np.isclose(at_end[:, 1], lower[-1, 1]).any()
+    assert np.isclose(at_end[:, 1], upper[-1, 1]).any()
+    assert np.all(outline[:, 0] <= fatband.x[-1] + 1e-10)
+    expected_color = mcolors.to_rgba(_config.VASP_COLORS["purple"], alpha=0.5)
+    Assert.allclose(area.get_facecolor(), expected_color)
+    assert area.get_label() == fatband.label
+
+
+def test_unknown_interpolation_raises(parabola):
+    parabola.interpolation = "cubic"
+    with pytest.raises(exception.IncorrectUsage):
+        Graph(parabola).to_matplotlib()
+
+
+def test_spline_interpolation_of_markers_raises(sine):
+    sine.interpolation = "spline"
+    with pytest.raises(exception.IncorrectUsage):
+        Graph(sine).to_matplotlib()

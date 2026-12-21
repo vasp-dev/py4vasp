@@ -368,14 +368,36 @@ class Series(trace.Trace):
 
     def _draw_matplotlib_line(self, axes, y, label):
         style = self._matplotlib_line_style()
-        axes.plot(self.x, y, color=_matplotlib_color(self.color), label=label, **style)
+        x, y = self._interpolate_matplotlib(axes, self.x, y)
+        axes.plot(x, y, color=_matplotlib_color(self.color), label=label, **style)
 
     def _draw_matplotlib_area(self, axes, y, weight, label):
         red, green, blue, alpha = mcolors.to_rgba(_matplotlib_color(self.color))
         color = (red, green, blue, alpha * _AREA_OPACITY)
-        axes.fill_between(
-            self.x, y - weight, y + weight, color=color, linewidth=0, label=label
+        lower = y - weight
+        upper = y + weight
+        if self._line_shape() == "linear":
+            axes.fill_between(
+                self.x, lower, upper, color=color, linewidth=0, label=label
+            )
+            return
+        # Same outline as for plotly: the points at the last data point are repeated so
+        # that the spline keeps the edge there straight.
+        x, lower, upper = (
+            np.append(edge, edge[-1:]) for edge in (self.x, lower, upper)
         )
+        outline_x = np.concatenate((x, x[::-1]))
+        outline_y = np.concatenate((lower, upper[::-1]))
+        outline_x, outline_y = self._interpolate_matplotlib(axes, outline_x, outline_y)
+        axes.fill(outline_x, outline_y, color=color, linewidth=0, label=label)
+
+    def _interpolate_matplotlib(self, axes, x, y):
+        if self._line_shape() == "linear":
+            return x, y
+        # plotly computes the spline in pixels, so scale the data to the axes size
+        scale = np.array((axes.bbox.width, axes.bbox.height)) / _span(x, y)
+        points = np.array((x, y)).T * scale
+        return (_plotly_spline(points) / scale).T
 
     def _draw_matplotlib_scaled_points(self, axes, y, weight, label):
         if weight is None:
@@ -415,6 +437,63 @@ class Series(trace.Trace):
         if first_trace and self.show_legend and self.label:
             return self.label
         return "_nolegend_"
+
+
+# the number of points drawn between two data points of a spline
+_SPLINE_SAMPLES = 16
+# plotly uses a centripetal Catmull-Rom spline with a smoothing of 1
+_CATMULL_ROM_EXPONENT = 0.5
+
+
+def _span(x, y):
+    span = np.array((np.ptp(x), np.ptp(y)))
+    return np.where(span > 0, span, 1)
+
+
+def _plotly_spline(points):
+    """Sample the spline that plotly draws through the points (in pixels).
+
+    This follows smoothopen of plotly.js: quadratic Bézier curves to the first and from
+    the last interior point and cubic ones in between, with control points from the
+    tangents at the interior points."""
+    if len(points) < 3:
+        return points
+    tangents = [
+        _plotly_tangent(*points[index - 1 : index + 2])
+        for index in range(1, len(points) - 1)
+    ]
+    segments = [(points[0], tangents[0][0], points[1])]
+    for index in range(2, len(points) - 1):
+        control = (tangents[index - 2][1], tangents[index - 1][0])
+        segments.append((points[index - 1], *control, points[index]))
+    segments.append((points[-2], tangents[-1][1], points[-1]))
+    curve = [points[:1]]
+    for segment in segments:
+        curve.append(_sample_bezier(segment)[1:])
+    return np.concatenate(curve)
+
+
+def _plotly_tangent(previous, current, next_):
+    before = previous - current
+    after = next_ - current
+    length_before = np.linalg.norm(before) ** _CATMULL_ROM_EXPONENT
+    length_after = np.linalg.norm(after) ** _CATMULL_ROM_EXPONENT
+    numerator = length_after**2 * before - length_before**2 * after
+    denominator_before = 3 * length_after * (length_before + length_after)
+    denominator_after = 3 * length_before * (length_before + length_after)
+    shift_before = numerator / denominator_before if denominator_before else 0
+    shift_after = numerator / denominator_after if denominator_after else 0
+    return current + shift_before, current - shift_after
+
+
+def _sample_bezier(control_points):
+    t = np.linspace(0, 1, _SPLINE_SAMPLES + 1)[:, np.newaxis]
+    degree = len(control_points) - 1
+    binomial = {2: (1, 2, 1), 3: (1, 3, 3, 1)}[degree]
+    return sum(
+        coefficient * (1 - t) ** (degree - index) * t**index * point
+        for index, (coefficient, point) in enumerate(zip(binomial, control_points))
+    )
 
 
 _CSS_RGB = re.compile(r"rgba?\(([^)]*)\)")
