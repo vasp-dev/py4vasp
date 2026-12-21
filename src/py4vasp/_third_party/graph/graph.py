@@ -481,11 +481,10 @@ class Graph(Sequence):
 
     def _set_matplotlib_number_format(self, all_axes):
         for axes in all_axes:
-            if axes.get_yscale() == "linear":
-                axes.yaxis.set_major_formatter(_format_plotly_number)
+            _set_plotly_number_format(axes.yaxis)
             custom_xticks = self.xticks and axes is all_axes[0]
-            if axes.get_xscale() == "linear" and not custom_xticks:
-                axes.xaxis.set_major_formatter(_format_plotly_number)
+            if not custom_xticks:
+                _set_plotly_number_format(axes.xaxis)
 
     def _set_matplotlib_margins(self, all_axes):
         # like plotly, lines reach the edge of the x axis, markers keep a distance
@@ -1029,6 +1028,14 @@ class Graph(Sequence):
     def _subplot_on(self):
         has_subplot = lambda series: isinstance(series, Series) and series.subplot
         return any(has_subplot(series) for series in self)
+
+
+def _set_plotly_number_format(axis):
+    if axis.get_scale() == "linear":
+        axis.set_major_formatter(_format_plotly_number)
+    elif axis.get_scale() == "log":
+        # within a decade plotly labels the ticks 2, 3, ... instead of 2 x 10^0
+        axis.set_minor_formatter(mpl.ticker.LogFormatter(labelOnlyBase=False))
 
 
 def _format_plotly_number(value, _position=None):

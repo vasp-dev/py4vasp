@@ -497,3 +497,13 @@ def test_short_spline_marks_only_data_points(Assert):
     (line,) = Graph(series).to_matplotlib().axes[0].lines
     marked = line.get_xydata()[line.get_markevery()]
     Assert.allclose(marked, np.array((series.x, series.y)).T)
+
+
+def test_log_axis_labels_minor_ticks_with_plain_numbers(parabola):
+    # within a decade plotly labels the ticks 2, 3, ... instead of 2 x 10^0
+    parabola.x = parabola.x + 1
+    figure = Graph(parabola, xscale="log").to_matplotlib()
+    figure.canvas.draw()
+    labels = [label.get_text() for label in figure.axes[0].get_xticklabels(minor=True)]
+    assert "2" in labels
+    assert not any("times" in label for label in labels)
