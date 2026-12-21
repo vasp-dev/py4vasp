@@ -429,23 +429,13 @@ class Graph(Sequence):
         True
         """
         figure = self._make_matplotlib_figure()
-        axes = figure.add_subplot()
+        all_axes = self._make_matplotlib_axes(figure)
         for series in self._series_with_colors():
-            series._draw_matplotlib(axes)
-        self._set_matplotlib_axes_options(axes)
-        self._set_matplotlib_color_axis(figure, axes)
-        self._set_matplotlib_legend(figure, axes)
+            series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
+        self._set_matplotlib_axes_options(all_axes)
+        self._set_matplotlib_color_axis(figure, all_axes)
+        self._set_matplotlib_legend(figure, all_axes)
         return figure
-
-    def _set_matplotlib_color_axis(self, figure, axes):
-        # like the coloraxis of plotly, all series colored by weight share one scale
-        colored = [item for item in axes.collections if item.get_array() is not None]
-        if not colored:
-            return
-        weights = np.concatenate([item.get_array() for item in colored])
-        for item in colored:
-            item.set_clim(weights.min(), weights.max())
-        figure.colorbar(colored[0], ax=axes)
 
     def _make_matplotlib_figure(self):
         dpi = 100
@@ -454,23 +444,82 @@ class Graph(Sequence):
             figsize=(width / dpi, self.ysize / dpi), dpi=dpi, layout="constrained"
         )
 
-    def _set_matplotlib_axes_options(self, axes):
-        axes.set_xlabel(self.xlabel or "")
-        axes.set_ylabel(self.ylabel or "")
-        axes.set_title(self.title or "")
-        if self.xticks:
-            axes.set_xticks(list(self.xticks), list(self.xticks.values()))
-        if self.xrange:
-            axes.set_xlim(self.xrange)
-        if self.yrange:
-            axes.set_ylim(self.yrange)
-        if self.xscale:
-            axes.set_xscale(self.xscale)
-        if self.yscale:
-            axes.set_yscale(self.yscale)
+    def _make_matplotlib_axes(self, figure):
+        if self._subplot_on:
+            rows = max(series.subplot for series in self)
+            return list(figure.subplots(rows, 1, squeeze=False)[:, 0])
+        axes = figure.add_subplot()
+        if self._any_have_secondary_y_axis():
+            return [axes, axes.twinx()]
+        return [axes]
 
-    def _set_matplotlib_legend(self, figure, axes):
-        handles, labels = axes.get_legend_handles_labels()
+    def _select_matplotlib_axes(self, series, all_axes):
+        if self._subplot_on:
+            return all_axes[series.subplot - 1]
+        if isinstance(series, Series) and series.y2:
+            return all_axes[1]
+        return all_axes[0]
+
+    def _set_matplotlib_axes_options(self, all_axes):
+        # like plotly, the title, ticks, and ranges apply to the first axes
+        first = all_axes[0]
+        first.set_title(self.title or "")
+        if self.xticks:
+            first.set_xticks(list(self.xticks), list(self.xticks.values()))
+        if self.xrange:
+            first.set_xlim(self.xrange)
+        if self.yrange:
+            first.set_ylim(self.yrange)
+        if self.xscale:
+            first.set_xscale(self.xscale)
+        if self._subplot_on:
+            self._set_matplotlib_subplot_labels(all_axes)
+        else:
+            self._set_matplotlib_single_plot_labels(all_axes)
+
+    def _set_matplotlib_subplot_labels(self, all_axes):
+        xlabels = np.atleast_1d(self.xlabel)
+        ylabels = np.atleast_1d(self.ylabel)
+        for axes, xlabel in zip(all_axes, xlabels):
+            axes.set_xlabel(xlabel or "")
+        for axes, ylabel in zip(all_axes, ylabels):
+            axes.set_ylabel(ylabel or "")
+
+    def _set_matplotlib_single_plot_labels(self, all_axes):
+        first, *secondary = all_axes
+        first.set_xlabel(self.xlabel or "")
+        first.set_ylabel(self.ylabel or "")
+        if self.yscale:
+            first.set_yscale(self.yscale)
+        for axes in secondary:
+            axes.set_ylabel(self.y2label or "")
+            if self.y2scale:
+                axes.set_yscale(self.y2scale)
+
+    def _set_matplotlib_color_axis(self, figure, all_axes):
+        # like the coloraxis of plotly, all series colored by weight share one scale
+        colored = [
+            item
+            for axes in all_axes
+            for item in axes.collections
+            if item.get_array() is not None
+        ]
+        if not colored:
+            return
+        weights = np.concatenate([item.get_array() for item in colored])
+        for item in colored:
+            item.set_clim(weights.min(), weights.max())
+        figure.colorbar(colored[0], ax=all_axes)
+
+    def _set_matplotlib_legend(self, figure, all_axes):
+        if self._subplot_on:
+            # plotly shows no legend for subplots
+            return
+        handles, labels = [], []
+        for axes in all_axes:
+            more_handles, more_labels = axes.get_legend_handles_labels()
+            handles += more_handles
+            labels += more_labels
         # like plotly, show the legend only if there is more than one entry
         if len(handles) > 1:
             figure.legend(handles, labels, loc="outside right upper")

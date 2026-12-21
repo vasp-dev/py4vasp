@@ -245,3 +245,79 @@ def test_weight_mode_color(two_fatbands, Assert):
     colormap = points[0].get_cmap()
     Assert.allclose(colormap(0.0)[:3], np.array((20, 44, 66)) / 255)
     Assert.allclose(colormap(1.0)[:3], np.array((90, 179, 244)) / 255)
+
+
+def test_secondary_yaxis(parabola, sine, Assert):
+    sine.y2 = True
+    graph = Graph([parabola, sine], ylabel="first", y2label="secondary yaxis label")
+    figure = graph.to_matplotlib()
+    first, second = figure.axes
+    (line,) = first.lines
+    Assert.allclose(line.get_ydata(), parabola.y)
+    (line,) = second.lines
+    Assert.allclose(line.get_ydata(), sine.y)
+    assert first.get_ylabel() == "first"
+    assert second.get_ylabel() == "secondary yaxis label"
+    # the twin axis shares the x axis and sits on the right
+    assert second.get_shared_x_axes().joined(first, second)
+    assert second.yaxis.get_label_position() == "right"
+    assert legend_labels(figure) == [parabola.label, sine.label]
+
+
+def test_secondary_yaxis_log_scale(parabola, sine):
+    sine.y2 = True
+    sine.y = sine.y + 2
+    graph = Graph([parabola, sine], y2scale="log")
+    first, second = graph.to_matplotlib().axes
+    assert first.get_yscale() == "linear"
+    assert second.get_yscale() == "log"
+
+
+def test_secondary_yaxis_settings_without_series(parabola):
+    graph = Graph(parabola, y2label="unused", y2scale="log")
+    assert len(graph.to_matplotlib().axes) == 1
+
+
+@pytest.fixture
+def subplot():
+    x1 = np.linspace(0, 10)
+    x2 = np.linspace(-3, 3)
+    return Series(x1, x1**2, "first", subplot=1), Series(x2, x2**3, "second", subplot=2)
+
+
+def test_subplot(subplot, Assert):
+    graph = Graph(subplot)
+    graph.xlabel = ("first x-axis", "second x-axis")
+    graph.ylabel = ("first y-axis", "second y-axis")
+    figure = graph.to_matplotlib()
+    assert len(figure.axes) == 2
+    for axes, series, xlabel, ylabel in zip(
+        figure.axes, subplot, graph.xlabel, graph.ylabel
+    ):
+        (line,) = axes.lines
+        Assert.allclose(line.get_xdata(), series.x)
+        Assert.allclose(line.get_ydata(), series.y)
+        assert axes.get_xlabel() == xlabel
+        assert axes.get_ylabel() == ylabel
+    # the subplots are stacked from top to bottom
+    top, bottom = (axes.get_position().y0 for axes in figure.axes)
+    assert top > bottom
+    # like plotly, a graph with subplots has no legend
+    assert figure.legends == []
+
+
+def test_subplot_with_fewer_labels(subplot):
+    graph = Graph(subplot, xlabel="only x", ylabel=None)
+    first, second = graph.to_matplotlib().axes
+    assert first.get_xlabel() == "only x"
+    assert second.get_xlabel() == ""
+    assert first.get_ylabel() == second.get_ylabel() == ""
+
+
+def test_subplot_ranges_apply_to_first_axes(subplot):
+    # plotly sets the range of the first x and y axis only
+    graph = Graph(subplot, xrange=(1, 2), yrange=(3, 4))
+    first, second = graph.to_matplotlib().axes
+    assert first.get_xlim() == (1, 2)
+    assert first.get_ylim() == (3, 4)
+    assert second.get_xlim() != (1, 2)
