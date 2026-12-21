@@ -37,11 +37,16 @@ _MATPLOTLIB_MARKERS = {
     "diamond": "D",
     "cross": "P",
 }
+# plotly draws these symbols larger or smaller than the nominal size of the marker;
+# measured by comparing images of both backends
+_MATPLOTLIB_MARKER_SCALE = {"diamond": 0.93, "star": 1.4, "x": 1.16, "cross": 1.2}
 # plotly measures sizes in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
 _PIXEL_TO_POINT = 72 / 100
 _PLOTLY_DEFAULT_MARKER_SIZE = 6
 # plotly draws the area of a fatband half transparent
 _AREA_OPACITY = 0.5
+# plotly draws markers scaled by weight (bubbles) slightly transparent
+_BUBBLE_OPACITY = 0.7
 # the sequential color scale of plotly's ggplot2 template used for weight_mode="color"
 _SEQUENTIAL_COLORS = ((20, 44, 66), (90, 179, 244))
 
@@ -403,21 +408,37 @@ class Series(trace.Trace):
         if weight is None:
             self._draw_matplotlib_line(axes, y, label)
             return
-        marker, _ = self._matplotlib_marker()
         # plotly scales the area of the marker: its diameter is sqrt(2 weight) pixels
-        size = 2 * weight * _PIXEL_TO_POINT**2
+        marker, diameter = self._matplotlib_marker(size=np.sqrt(2 * weight))
+        size = diameter**2
         color = _matplotlib_color(self.color)
-        axes.scatter(self.x, y, s=size, marker=marker, color=color, label=label)
+        axes.scatter(
+            self.x,
+            y,
+            s=size,
+            marker=marker,
+            color=color,
+            alpha=_BUBBLE_OPACITY,
+            linewidths=0,
+            label=label,
+        )
 
     def _draw_matplotlib_colored_points(self, axes, y, weight, label):
         # like plotly, use the default size, because the color shows the weight
-        marker, _ = self._matplotlib_marker()
-        size = (_PLOTLY_DEFAULT_MARKER_SIZE * _PIXEL_TO_POINT) ** 2
+        marker, diameter = self._matplotlib_marker(size=_PLOTLY_DEFAULT_MARKER_SIZE)
+        size = diameter**2
         colormap = mcolors.LinearSegmentedColormap.from_list(
             "sequential", [np.array(color) / 255 for color in _SEQUENTIAL_COLORS]
         )
         axes.scatter(
-            self.x, y, s=size, marker=marker, c=weight, cmap=colormap, label=label
+            self.x,
+            y,
+            s=size,
+            marker=marker,
+            c=weight,
+            cmap=colormap,
+            linewidths=0,
+            label=label,
         )
 
     def _matplotlib_line_style(self):
@@ -426,11 +447,14 @@ class Series(trace.Trace):
         marker, size = self._matplotlib_marker()
         return {"linestyle": "none", "marker": marker, "markersize": size}
 
-    def _matplotlib_marker(self):
-        # returns the matplotlib marker and its size in points
-        symbol, size = self._marker_symbol_and_size()
-        size = size or _PLOTLY_DEFAULT_MARKER_SIZE
-        return _MATPLOTLIB_MARKERS.get(symbol, symbol), size * _PIXEL_TO_POINT
+    def _matplotlib_marker(self, size=None):
+        # returns the matplotlib marker and its diameter in points; the size is given
+        # in pixels and defaults to the one of the marker
+        symbol, nominal_size = self._marker_symbol_and_size()
+        if size is None:
+            size = nominal_size or _PLOTLY_DEFAULT_MARKER_SIZE
+        scale = _PIXEL_TO_POINT * _MATPLOTLIB_MARKER_SCALE.get(symbol, 1)
+        return _MATPLOTLIB_MARKERS.get(symbol, symbol), size * scale
 
     def _matplotlib_label(self, first_trace):
         # matplotlib leaves labels starting with an underscore out of the legend

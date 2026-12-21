@@ -24,12 +24,51 @@ from py4vasp._util import convert, import_, merge
 go = import_.optional("plotly.graph_objects")
 pio = import_.optional("plotly.io")
 subplots = import_.optional("plotly.subplots")
+mpl = import_.optional("matplotlib")
 mpl_figure = import_.optional("matplotlib.figure")
 pd = import_.optional("pandas")
 
 _vasp_template_registered = False
 # plotly draws a figure without a width this wide
 _PLOTLY_DEFAULT_WIDTH = 700
+# plotly measures in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
+_PX = 72 / 100
+_PLOTLY_TEXT_COLOR = (51 / 255,) * 3
+# the size in pixels of the markers in the legend of plotly
+_LEGEND_MARKER_SIZE = 10
+# The ggplot2 template of plotly translated to matplotlib, so that both figures look
+# alike: gray background, white grid, no frame, and the same sizes.
+_PLOTLY_LOOK = {
+    "font.size": 12 * _PX,
+    "text.color": _PLOTLY_TEXT_COLOR,
+    "axes.facecolor": (237 / 255,) * 3,
+    "axes.grid": True,
+    "axes.axisbelow": True,
+    "axes.labelsize": 14 * _PX,
+    "axes.labelcolor": _PLOTLY_TEXT_COLOR,
+    "axes.titlesize": 17 * _PX,
+    "axes.titlecolor": _PLOTLY_TEXT_COLOR,
+    "axes.spines.left": False,
+    "axes.spines.right": False,
+    "axes.spines.top": False,
+    "axes.spines.bottom": False,
+    "grid.color": "white",
+    "grid.linewidth": 1 * _PX,
+    "xtick.color": _PLOTLY_TEXT_COLOR,
+    "ytick.color": _PLOTLY_TEXT_COLOR,
+    "xtick.labelsize": 12 * _PX,
+    "ytick.labelsize": 12 * _PX,
+    "xtick.major.size": 5 * _PX,
+    "ytick.major.size": 5 * _PX,
+    "xtick.major.width": 1 * _PX,
+    "ytick.major.width": 1 * _PX,
+    "legend.frameon": False,
+    "legend.fontsize": 12 * _PX,
+    "legend.labelspacing": 1.0,
+    "legend.handlelength": 2.5,
+    "lines.linewidth": 2 * _PX,
+    "lines.markeredgewidth": 0,
+}
 
 IMAGE_FORMATS = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf")
 
@@ -428,21 +467,42 @@ class Graph(Sequence):
         >>> (path / "my_graph.png").exists()
         True
         """
-        figure = self._make_matplotlib_figure()
-        all_axes = self._make_matplotlib_axes(figure)
-        for series in self._series_with_colors():
-            series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
-        self._set_matplotlib_axes_options(all_axes)
-        self._set_matplotlib_color_axis(figure, all_axes)
-        self._set_matplotlib_legend(figure, all_axes)
+        with mpl.rc_context(_PLOTLY_LOOK):
+            figure = self._make_matplotlib_figure()
+            all_axes = self._make_matplotlib_axes(figure)
+            for series in self._series_with_colors():
+                series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
+            self._set_matplotlib_margins(all_axes)
+            self._set_matplotlib_axes_options(all_axes)
+            self._set_matplotlib_color_axis(figure, all_axes)
+            self._set_matplotlib_legend(figure, all_axes)
+            self._set_matplotlib_number_format(all_axes)
         return figure
+
+    def _set_matplotlib_number_format(self, all_axes):
+        for axes in all_axes:
+            if axes.get_yscale() == "linear":
+                axes.yaxis.set_major_formatter(_format_plotly_number)
+            custom_xticks = self.xticks and axes is all_axes[0]
+            if axes.get_xscale() == "linear" and not custom_xticks:
+                axes.xaxis.set_major_formatter(_format_plotly_number)
+
+    def _set_matplotlib_margins(self, all_axes):
+        # like plotly, lines reach the edge of the x axis, markers keep a distance
+        if not any(isinstance(series, Series) and series.marker for series in self):
+            for axes in all_axes:
+                axes.margins(x=0)
 
     def _make_matplotlib_figure(self):
         dpi = 100
         width = self.xsize or _PLOTLY_DEFAULT_WIDTH
-        return mpl_figure.Figure(
+        figure = mpl_figure.Figure(
             figsize=(width / dpi, self.ysize / dpi), dpi=dpi, layout="constrained"
         )
+        # plotly leaves more space around the plot than matplotlib
+        padding = 25 / dpi
+        figure.get_layout_engine().set(w_pad=padding, h_pad=padding)
+        return figure
 
     def _make_matplotlib_axes(self, figure):
         if self._subplot_on:
@@ -509,7 +569,8 @@ class Graph(Sequence):
         weights = np.concatenate([item.get_array() for item in colored])
         for item in colored:
             item.set_clim(weights.min(), weights.max())
-        figure.colorbar(colored[0], ax=all_axes)
+        colorbar = figure.colorbar(colored[0], ax=all_axes)
+        colorbar.outline.set_visible(False)
 
     def _set_matplotlib_legend(self, figure, all_axes):
         if self._subplot_on:
@@ -520,9 +581,20 @@ class Graph(Sequence):
             more_handles, more_labels = axes.get_legend_handles_labels()
             handles += more_handles
             labels += more_labels
-        # like plotly, show the legend only if there is more than one entry
-        if len(handles) > 1:
-            figure.legend(handles, labels, loc="outside right upper")
+        # py4vasp asks plotly to show every labeled series, even a single one
+        if not handles:
+            return
+        legend = figure.legend(handles, labels, loc="outside right upper")
+        for handle in legend.legend_handles:
+            if (
+                isinstance(handle, mpl.lines.Line2D)
+                and handle.get_linestyle() != "None"
+            ):
+                # plotly draws the line in the legend thicker than in the plot
+                handle.set_linewidth(4 * _PX)
+            if isinstance(handle, mpl.collections.PathCollection):
+                # like itemsizing="constant" in plotly, show one size for all markers
+                handle.set_sizes([(_LEGEND_MARKER_SIZE * _PX) ** 2])
 
     def show(self):
         """Display the graph in an interactive viewer.
@@ -955,6 +1027,13 @@ class Graph(Sequence):
     def _subplot_on(self):
         has_subplot = lambda series: isinstance(series, Series) and series.subplot
         return any(has_subplot(series) for series in self)
+
+
+def _format_plotly_number(value, _position=None):
+    # like plotly, no trailing zeros and a proper minus sign
+    if value == 0:
+        return "0"
+    return f"{value:g}".replace("-", "\N{MINUS SIGN}")
 
 
 def _set_color_if_not_present(series, color_iterator):

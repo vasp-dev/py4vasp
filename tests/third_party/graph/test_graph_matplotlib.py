@@ -63,17 +63,22 @@ def test_multiple_lines_share_one_legend_entry(two_lines, parabola):
     assert legend_labels(figure) == [two_lines.label, parabola.label]
 
 
-def test_single_series_has_no_legend(parabola):
-    # plotly only shows a legend if there is more than one entry
+def test_single_series_has_legend(parabola):
+    # py4vasp asks plotly to show the legend entry, even for a single series
+    figure = Graph(parabola).to_matplotlib()
+    assert legend_labels(figure) == [parabola.label]
+
+
+def test_no_legend_without_labels(parabola):
+    parabola.label = None
     figure = Graph(parabola).to_matplotlib()
     assert figure.legends == []
-    assert figure.axes[0].get_legend() is None
 
 
 def test_hide_legend_entry(parabola, two_lines):
     two_lines.show_legend = False
     figure = Graph((parabola, two_lines)).to_matplotlib()
-    assert figure.legends == []
+    assert legend_labels(figure) == [parabola.label]
 
 
 def test_series_without_label_is_not_in_legend(parabola, two_lines):
@@ -175,11 +180,16 @@ def test_marker_symbol(parabola, symbol, expected):
     assert line.get_marker() == expected
 
 
-def test_marker_symbol_and_size(parabola):
-    parabola.marker = Marker(symbol="*", size=7)
+@pytest.mark.parametrize(
+    "symbol, scale",
+    [("o", 1), ("s", 1), ("^", 1), ("d", 0.93), ("*", 1.4), ("x", 1.16), ("+", 1.2)],
+)
+def test_marker_symbol_and_size(parabola, symbol, scale):
+    # plotly draws some symbols larger or smaller than the nominal size; the scale
+    # was measured by comparing the images of both backends
+    parabola.marker = Marker(symbol=symbol, size=7)
     (line,) = Graph(parabola).to_matplotlib().axes[0].lines
-    assert line.get_marker() == "*"
-    assert line.get_markersize() == pytest.approx(7 * 72 / 100)
+    assert line.get_markersize() == pytest.approx(7 * 72 / 100 * scale)
 
 
 def assert_band_outline(collection, series, weight):
@@ -225,6 +235,16 @@ def test_fatband_with_marker(fatband, Assert):
     # sqrt(2 weight) pixels; matplotlib expects the area in points squared
     Assert.allclose(points.get_sizes(), 2 * fatband.weight * (72 / 100) ** 2)
     assert points.get_label() == fatband.label
+    # plotly draws markers scaled by weight (bubbles) slightly transparent
+    assert points.get_alpha() == pytest.approx(0.7)
+
+
+def test_legend_markers_have_constant_size(fatband):
+    fatband.marker = "o"
+    (legend,) = Graph(fatband).to_matplotlib().legends
+    (handle,) = legend.legend_handles
+    # like itemsizing="constant" in plotly, the legend does not show the weight
+    assert handle.get_sizes() == pytest.approx([(10 * 72 / 100) ** 2])
 
 
 def test_weight_mode_color(two_fatbands, Assert):
@@ -239,7 +259,8 @@ def test_weight_mode_color(two_fatbands, Assert):
         Assert.allclose(collection.get_array(), weight)
         # all series share one color axis like in plotly
         Assert.allclose(collection.get_clim(), (0, two_fatbands.weight.max()))
-    expected_size = (6 * 72 / 100) ** 2
+    star_scale = 1.4  # plotly draws a star larger than its nominal size
+    expected_size = (6 * 72 / 100 * star_scale) ** 2
     Assert.allclose(points[0].get_sizes(), expected_size)
     # the colors follow the sequential scale of plotly's ggplot2 template
     colormap = points[0].get_cmap()
@@ -387,3 +408,63 @@ def test_spline_interpolation_of_markers_raises(sine):
     sine.interpolation = "spline"
     with pytest.raises(exception.IncorrectUsage):
         Graph(sine).to_matplotlib()
+
+
+def test_looks_like_plotly(parabola, sine, Assert):
+    # plotly uses the ggplot2 template: gray background, white grid, no frame, and
+    # sizes in pixels, which are 0.72 points in a figure with 100 dpi
+    graph = Graph((parabola, sine), xlabel="x", ylabel="y", title="title")
+    figure = graph.to_matplotlib()
+    axes = figure.axes[0]
+    Assert.allclose(mcolors.to_rgb(axes.get_facecolor()), np.array((237,) * 3) / 255)
+    assert all(not spine.get_visible() for spine in axes.spines.values())
+    gridline = axes.xaxis.get_gridlines()[0]
+    assert gridline.get_visible()
+    assert mcolors.same_color(gridline.get_color(), "white")
+    dark = np.array((51,) * 3) / 255
+    Assert.allclose(mcolors.to_rgb(axes.xaxis.label.get_color()), dark)
+    assert axes.xaxis.label.get_fontsize() == pytest.approx(14 * 0.72)
+    assert axes.title.get_fontsize() == pytest.approx(17 * 0.72)
+    assert axes.get_xticklabels()[0].get_fontsize() == pytest.approx(12 * 0.72)
+    line, markers = axes.lines
+    assert line.get_linewidth() == pytest.approx(2 * 0.72)
+    assert markers.get_markeredgewidth() == 0
+    (legend,) = figure.legends
+    assert not legend.get_frame_on()
+
+
+def test_lines_fill_the_x_axis(parabola, sine):
+    # like plotly, there is no margin along x for lines, but there is for markers
+    xmin, xmax = Graph(parabola).to_matplotlib().axes[0].get_xlim()
+    assert (xmin, xmax) == (parabola.x.min(), parabola.x.max())
+    xmin, xmax = Graph(sine).to_matplotlib().axes[0].get_xlim()
+    assert xmin < sine.x.min() and xmax > sine.x.max()
+
+
+def test_tick_labels_without_trailing_zeros(parabola):
+    # like plotly: 1 instead of 1.0, and a proper minus sign
+    parabola.y = parabola.y - 1
+    figure = Graph(parabola).to_matplotlib()
+    figure.canvas.draw()
+    labels = [label.get_text() for label in figure.axes[0].get_yticklabels()]
+    assert "1" in labels
+    assert "−1" in labels
+    assert "0" in labels
+    assert not any(label.endswith(".0") for label in labels)
+
+
+def test_log_axis_keeps_its_labels(parabola):
+    parabola.y = parabola.y + 1
+    figure = Graph(parabola, yscale="log").to_matplotlib()
+    figure.canvas.draw()
+    labels = [label.get_text() for label in figure.axes[0].get_yticklabels()]
+    assert any("10^" in label for label in labels)
+
+
+def test_legend_lines_are_thick(parabola, sine):
+    figure = Graph((parabola, sine)).to_matplotlib()
+    (legend,) = figure.legends
+    line, markers = legend.legend_handles
+    # plotly draws the line in the legend thicker than in the plot
+    assert line.get_linewidth() == pytest.approx(4 * 72 / 100)
+    assert markers.get_linestyle() == "None"
