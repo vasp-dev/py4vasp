@@ -24,9 +24,12 @@ from py4vasp._util import convert, import_, merge
 go = import_.optional("plotly.graph_objects")
 pio = import_.optional("plotly.io")
 subplots = import_.optional("plotly.subplots")
+mpl_figure = import_.optional("matplotlib.figure")
 pd = import_.optional("pandas")
 
 _vasp_template_registered = False
+# plotly draws a figure without a width this wide
+_PLOTLY_DEFAULT_WIDTH = 700
 
 IMAGE_FORMATS = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf")
 
@@ -388,6 +391,77 @@ class Graph(Sequence):
         self._set_legend(figure)
         return figure
 
+    def to_matplotlib(self) -> "mpl_figure.Figure":
+        """Convert the graph to a matplotlib figure.
+
+        This draws the same graph as :py:meth:`to_plotly` with matplotlib instead of
+        plotly. Use it if you want to refine the figure with the matplotlib tools you
+        already know, for example for a publication. Saving a matplotlib figure as an
+        image does not require a web browser, unlike the image export of plotly. The
+        size of the figure in pixels is the same as for plotly, i.e., set
+        :py:attr:`xsize` and :py:attr:`ysize` to change it.
+
+        The figure is not managed by ``matplotlib.pyplot``, so it does not accumulate
+        in its list of open figures. In a Jupyter notebook the figure is displayed
+        when it is the result of a cell; in a script save it with ``savefig``.
+
+        Returns
+        -------
+        matplotlib.figure.Figure
+            A matplotlib figure with the data and the settings of the graph.
+
+        Examples
+        --------
+        Convert a graph to matplotlib and adjust it with the methods of matplotlib
+
+        >>> graph = py4vasp.plot(x=[1, 2, 3], y=[4, 5, 6], label="my data")
+        >>> figure = graph.to_matplotlib()
+        >>> axes = figure.axes[0]
+        >>> axes.set_ylabel("energy (eV)")
+        Text(...)
+
+        Save the figure as an image in a new temporary directory
+
+        >>> import pathlib, tempfile
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> figure.savefig(path / "my_graph.png")
+        >>> (path / "my_graph.png").exists()
+        True
+        """
+        figure = self._make_matplotlib_figure()
+        axes = figure.add_subplot()
+        for series in self._series_with_colors():
+            series._draw_matplotlib(axes)
+        self._set_matplotlib_axes_options(axes)
+        self._set_matplotlib_legend(figure, axes)
+        return figure
+
+    def _make_matplotlib_figure(self):
+        dpi = 100
+        width = self.xsize or _PLOTLY_DEFAULT_WIDTH
+        return mpl_figure.Figure(
+            figsize=(width / dpi, self.ysize / dpi), dpi=dpi, layout="constrained"
+        )
+
+    def _set_matplotlib_axes_options(self, axes):
+        axes.set_xlabel(self.xlabel or "")
+        axes.set_ylabel(self.ylabel or "")
+        axes.set_title(self.title or "")
+        if self.xrange:
+            axes.set_xlim(self.xrange)
+        if self.yrange:
+            axes.set_ylim(self.yrange)
+        if self.xscale:
+            axes.set_xscale(self.xscale)
+        if self.yscale:
+            axes.set_yscale(self.yscale)
+
+    def _set_matplotlib_legend(self, figure, axes):
+        handles, labels = axes.get_legend_handles_labels()
+        # like plotly, show the legend only if there is more than one entry
+        if len(handles) > 1:
+            figure.legend(handles, labels, loc="outside right upper")
+
     def show(self):
         """Display the graph in an interactive viewer.
 
@@ -475,13 +549,16 @@ class Graph(Sequence):
         self.to_plotly()._ipython_display_()
 
     def _generate_plotly_traces(self):
+        for series in self._series_with_colors():
+            yield from series.to_plotly()
+
+    def _series_with_colors(self):
         colors_without_dark = (
             color for name, color in VASP_COLORS.items() if name != "dark"
         )
         colors = itertools.cycle(colors_without_dark)
         for series in self:
-            series = _set_color_if_not_present(series, colors)
-            yield from series.to_plotly()
+            yield _set_color_if_not_present(series, colors)
 
     def _make_plotly_figure(self):
         figure = self._figure_with_one_or_two_y_axes()

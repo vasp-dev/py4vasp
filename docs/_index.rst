@@ -77,8 +77,8 @@ matching extra
      - installs
      - enables
    * - ``plot``
-     - pandas, plotly, kaleido
-     - ``plot``, ``to_plotly``, ``to_image``, ``to_frame``, ``to_csv``
+     - pandas, plotly, kaleido, matplotlib
+     - ``plot``, ``to_plotly``, ``to_matplotlib``, ``to_image``, ``to_frame``, ``to_csv``
    * - ``structure``
      - ase, seekpath, spglib
      - ``to_ase``, ``to_POSCAR``, ``generate_kpath``, ``generate_kmesh``, symmetry

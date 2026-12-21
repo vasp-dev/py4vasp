@@ -2802,6 +2802,7 @@ all = [
     { name = "click" },
     { name = "ipython" },
     { name = "kaleido" },
+    { name = "matplotlib" },
     { name = "nglview" },
     { name = "pandas" },
     { name = "plotly" },
@@ -2826,6 +2827,7 @@ numeric = [
 ]
 plot = [
     { name = "kaleido" },
+    { name = "matplotlib" },
     { name = "pandas" },
     { name = "plotly" },
 ]
@@ -2878,6 +2880,8 @@ requires-dist = [
     { name = "jinja2", marker = "extra == 'sphinx'", specifier = ">=3.1" },
     { name = "kaleido", marker = "extra == 'all'", specifier = ">=1.0,!=1.5.1" },
     { name = "kaleido", marker = "extra == 'plot'", specifier = ">=1.0,!=1.5.1" },
+    { name = "matplotlib", marker = "extra == 'all'", specifier = ">=3.8" },
+    { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.8" },
     { name = "mdtraj", marker = "extra == 'mdtraj'", specifier = ">=1.10" },
     { name = "nglview", marker = "extra == 'all'", specifier = ">=3.0.5" },
     { name = "nglview", marker = "extra == 'view'", specifier = ">=3.0.5" },

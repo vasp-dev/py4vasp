@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import re
 from dataclasses import dataclass, fields
 from typing import Generator, Optional, Tuple, Union
 
@@ -329,6 +330,34 @@ class Series(trace.Trace):
 
     def _generate_shapes(self):
         return ()
+
+    def _draw_matplotlib(self, axes):
+        # the counterpart of to_plotly used by Graph.to_matplotlib
+        color = _matplotlib_color(self.color)
+        for index, y in enumerate(np.atleast_2d(self.y)):
+            label = self._matplotlib_label(first_trace=index == 0)
+            axes.plot(self.x, y, color=color, label=label)
+
+    def _matplotlib_label(self, first_trace):
+        # matplotlib leaves labels starting with an underscore out of the legend
+        if first_trace and self.show_legend and self.label:
+            return self.label
+        return "_nolegend_"
+
+
+_CSS_RGB = re.compile(r"rgba?\(([^)]*)\)")
+
+
+def _matplotlib_color(color):
+    """Translate a plotly (CSS) color into one matplotlib understands. Names and hex
+    codes are shared, only the functional notation rgb(...) and rgba(...) differs."""
+    if color is None:
+        return None
+    match = _CSS_RGB.fullmatch(color.replace(" ", ""))
+    if match is None:
+        return color
+    red, green, blue, *alpha = (float(value) for value in match.group(1).split(","))
+    return (red / 255, green / 255, blue / 255, *alpha)
 
 
 Series._fields = tuple(field.name for field in fields(Series))
