@@ -155,6 +155,14 @@ def test_group_member(calculation):
     assert routine["available"] is True
 
 
+@pytest.mark.parametrize("method", ("read", "to_graph", "to_frame"))
+def test_dos_takes_an_optional_reference_energy(calculation, method):
+    field = _field(describe(calculation, "dos", method), "fermi_energy")
+    assert field["type"] == {"kind": "number"}
+    assert field["nullable"] is True
+    assert field["description"].startswith("The energy in eV that is placed at 0")
+
+
 def test_missing_data_is_reported_not_raised(calculation):
     routine = describe(calculation, "local_moment", "to_view")
     assert routine["available"] is False
@@ -256,7 +264,7 @@ def test_without_scattering_approximation_only_reading_works(raw_data, cls, make
 
 @pytest.mark.parametrize(
     "quantity, method",
-    (("dos", "to_frame"), ("energy", "to_numpy"), ("structure", "to_ase")),
+    (("band", "to_frame"), ("energy", "to_numpy"), ("structure", "to_ase")),
 )
 def test_parameter_without_annotation_takes_anything(calculation, quantity, method):
     routine = describe(calculation, quantity, method)

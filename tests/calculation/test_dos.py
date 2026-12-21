@@ -96,6 +96,31 @@ def test_Sr2TiO4_read(Sr2TiO4, Assert):
     assert actual["fermi_energy"] == Sr2TiO4.ref.fermi_energy
 
 
+REFERENCE_ENERGY = 1.23
+
+
+def _shifted_energies(dos):
+    return dos.ref.raw_data.energies - REFERENCE_ENERGY
+
+
+def test_read_with_fermi_energy(Sr2TiO4, Assert):
+    actual = Sr2TiO4.read(fermi_energy=REFERENCE_ENERGY)
+    Assert.allclose(actual["energies"], _shifted_energies(Sr2TiO4))
+    Assert.allclose(actual["total"], Sr2TiO4.ref.dos)
+    assert actual["fermi_energy"] == Sr2TiO4.ref.fermi_energy
+
+
+def test_plot_with_fermi_energy(Sr2TiO4, Assert):
+    graph = Sr2TiO4.plot(fermi_energy=REFERENCE_ENERGY)
+    Assert.allclose(graph.series[0].x, _shifted_energies(Sr2TiO4))
+
+
+def test_to_frame_with_fermi_energy(Sr2TiO4, Assert):
+    pytest.importorskip("pandas")
+    actual = Sr2TiO4.to_frame(fermi_energy=REFERENCE_ENERGY)
+    Assert.allclose(actual.energies, _shifted_energies(Sr2TiO4))
+
+
 def test_Fe3O4_read(Fe3O4, Assert):
     actual = Fe3O4.read()
     Assert.allclose(actual["energies"], Fe3O4.ref.energies)
@@ -250,6 +275,13 @@ def test_Sr2TiO4_projectors_plot(Sr2TiO4_projectors, Assert):
     Assert.allclose(fig.series[1].y, Sr2TiO4_projectors.ref.s)
     Assert.allclose(fig.series[2].y, Sr2TiO4_projectors.ref.O_px)
     Assert.allclose(fig.series[3].y, Sr2TiO4_projectors.ref.Ti_dz2)
+
+
+def test_plot_series_do_not_share_energies(Fe3O4_projectors):
+    graph = Fe3O4_projectors.plot("Fe p")
+    energies = graph.series[1].x.copy()
+    graph.series[0].x -= 1.0
+    assert np.array_equal(graph.series[1].x, energies)
 
 
 def test_Fe3O4_projectors_plot(Fe3O4_projectors, Assert):

@@ -277,9 +277,9 @@ class Dos:
     a reference e.g. the Fermi energy is desired."""
 
     energies: VaspData
-    "Frequency at which the Dos is evaluated, in THz as VASP stores it."
+    "Energies at which the Dos is evaluated, in eV as VASP stores them."
     dos: VaspData
-    "Dos at those frequencies D(ω), per THz as VASP stores it."
+    "Dos at those energies, in states per eV."
     fermi_energy: float
     "Fermi energy obtained by VASP."
     projectors: Projector = NONE()

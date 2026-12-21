@@ -46,7 +46,7 @@ class Marker:
     size: Optional[float] = None
 
 
-@dataclass
+@dataclass(slots=True)
 class Series(trace.Trace):
     """Represents a single series in a graph.
 
@@ -93,7 +93,9 @@ class Series(trace.Trace):
     """
 
     x: np.ndarray
-    """The x coordinates of the series."""
+    """The x coordinates of the series. Every series keeps its own copy of x, y and
+    weight, so you can change them in place, e.g. ``series.x -= shift``, without
+    affecting the other series of a graph or the data you created the series from."""
     y: np.ndarray
     """The y coordinates of the series. If the data is 2-dimensional, multiple lines are
     generated with a common entry in the legend."""
@@ -134,21 +136,20 @@ class Series(trace.Trace):
     original data either way. A series with a marker has no line, so it requires
     'linear'. Note that a spline may overshoot near sharp features,
     e.g., a density of states can dip slightly below zero at a band edge."""
-    _frozen = False
 
     def __post_init__(self):
-        self.x = np.asarray(self.x)
-        self.y = np.asarray(self.y)
+        # copy the data, so that changing one series in place leaves the others alone
+        self.x = np.array(self.x)
+        self.y = np.array(self.y)
         if len(self.x) != self.y.shape[-1]:
             message = "The length of the two plotted components is inconsistent."
             raise exception.IncorrectUsage(message)
         if self.weight is not None:
-            self.weight = np.asarray(self.weight)
+            self.weight = np.array(self.weight)
             if len(self.x) != self.weight.shape[-1]:
                 message = "The length of weight and plot is inconsistent."
                 raise exception.IncorrectUsage(message)
         self._raise_error_if_annotations_length_incorrect()
-        self._frozen = True
 
     def _raise_error_if_annotations_length_incorrect(self):
         if self.annotations is None:
@@ -159,12 +160,6 @@ class Series(trace.Trace):
             if len(value) != len(self.x):
                 message = f"The length of annotation '{key}' must be 1 or match the length of x."
                 raise exception.IncorrectUsage(message)
-
-    def __setattr__(self, key, value):
-        # prevent adding new attributes to avoid typos, in Python 3.10 this could be
-        # handled by setting slots=True when creating the dataclass
-        assert not self._frozen or hasattr(self, key)
-        super().__setattr__(key, value)
 
     def __eq__(self, other):
         if not isinstance(other, Series):

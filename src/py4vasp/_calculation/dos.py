@@ -28,6 +28,15 @@ from py4vasp._util import check, documentation, form, import_
 
 pd = import_.optional("pandas")
 
+_FERMI_ENERGY_DOC = """\
+fermi_energy : float | None
+    The energy in eV that is placed at 0, given on the absolute scale on which VASP
+    reports energies. By default, this is the Fermi energy of the calculation. Pass,
+    e.g., the valence-band maximum from ``calculation.bandgap.read()`` to align a
+    gapped material to the top of the valence band; its band edges are absolute
+    energies, so you pass them as they are without subtracting the Fermi energy. A
+    more accurate Fermi energy from a different calculation works the same way."""
+
 _TO_DATABASE_SUPPRESSED_EXCEPTIONS = (
     exception.Py4VaspError,
     AttributeError,
@@ -61,8 +70,8 @@ class DosHandler:
     energies: [{energies[0]:0.2f}, {energies[-1]:0.2f}] {len(energies)} points
 {str(self._projector())}"""
 
-    def to_dict(self, selection=None) -> dict:
-        data = self._read_data(selection)
+    def to_dict(self, selection=None, fermi_energy=None) -> dict:
+        data = self._read_data(selection, fermi_energy)
         data.pop(projector.SPIN_PROJECTION, None)
         return {**data, "fermi_energy": self._raw_dos.fermi_energy}
 
@@ -101,8 +110,8 @@ class DosHandler:
             ),
         )
 
-    def to_graph(self, selection=None) -> graph.Graph:
-        data = self._read_data(selection)
+    def to_graph(self, selection=None, fermi_energy=None) -> graph.Graph:
+        data = self._read_data(selection, fermi_energy)
         energies = data.pop("energies")
         data.pop(projector.SPIN_PROJECTION, None)
         return graph.Graph(
@@ -111,8 +120,8 @@ class DosHandler:
             ylabel="DOS (1/eV)",
         )
 
-    def to_frame(self, selection=None):
-        data = self._read_data(selection)
+    def to_frame(self, selection=None, fermi_energy=None):
+        data = self._read_data(selection, fermi_energy)
         data.pop(projector.SPIN_PROJECTION, None)
         df = pd.DataFrame(data)
         df.fermi_energy = self._raw_dos.fermi_energy
@@ -130,15 +139,17 @@ class DosHandler:
     def _projector(self):
         return ProjectorHandler.from_data(self._raw_dos.projectors)
 
-    def _read_data(self, selection):
+    def _read_data(self, selection, fermi_energy=None):
         return {
-            **self._read_energies(),
+            **self._read_energies(fermi_energy),
             **self._read_total_dos(),
             **self._projector().project(selection, self._raw_dos.projections),
         }
 
-    def _read_energies(self):
-        return {"energies": self._raw_dos.energies[:] - self._raw_dos.fermi_energy}
+    def _read_energies(self, fermi_energy):
+        if fermi_energy is None:
+            fermi_energy = self._raw_dos.fermi_energy
+        return {"energies": self._raw_dos.energies[:] - fermi_energy}
 
     def _read_total_dos(self):
         if self._is_collinear():
@@ -313,15 +324,19 @@ class Dos(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
+        fermi_energy_doc=_FERMI_ENERGY_DOC,
         selections_example=projector.selections_example,
     )
-    def read(self, selection: str | None = None) -> dict:
+    def read(
+        self, selection: str | None = None, fermi_energy: float | None = None
+    ) -> dict:
         """Read the DOS into a dictionary.
 
         You will always get an "energies" component that describes the energy mesh for
         the density of states. The energies are shifted with respect to VASP such that
-        the Fermi energy is at 0. py4vasp returns also the original "fermi_energy" so
-        you can revert this if you want. If :tag:`ISPIN` = 2, you will get the total
+        the Fermi energy, or the `fermi_energy` you pass, is at 0. The "fermi_energy"
+        in the result is always the one VASP found, so to revert the shift, add back
+        the reference you used. If :tag:`ISPIN` = 2, you will get the total
         DOS spin resolved as "up" and "down" component. Otherwise, you will get just
         the "total" DOS. When you set :tag:`LORBIT` in the INCAR file and pass in a
         selection, you will obtain the projected DOS with a label corresponding to the
@@ -330,12 +345,13 @@ class Dos(graph.Mixin):
         Parameters
         ----------
         {selection_doc}
+        {fermi_energy_doc}
 
         Returns
         -------
         dict
-            Contains the energies at which the DOS was evaluated aligned to the
-            Fermi energy and the total DOS or the spin-resolved DOS for
+            Contains the energies at which the DOS was evaluated relative to the
+            Fermi energy (or the `fermi_energy` you pass) and the total DOS or the spin-resolved DOS for
             spin-polarized calculations. If available and a selection is passed,
             the orbital resolved DOS for the selected orbitals is included.
 
@@ -414,21 +430,27 @@ class Dos(graph.Mixin):
             selection,
             self._handler_factory,
             DosHandler.to_dict,
+            fermi_energy=fermi_energy,
         )
 
-    def to_dict(self, selection: str | None = None) -> dict:
+    def to_dict(
+        self, selection: str | None = None, fermi_energy: float | None = None
+    ) -> dict:
         """Convenient alias for :py:meth:`read`. Please read the documentation there."""
-        return self.read(selection=selection)
+        return self.read(selection=selection, fermi_energy=fermi_energy)
 
     @documentation.format(
         selection_doc=projector.selection_doc,
+        fermi_energy_doc=_FERMI_ENERGY_DOC,
         selections_example=projector.selections_example,
     )
-    def to_graph(self, selection: str | None = None) -> graph.Graph:
+    def to_graph(
+        self, selection: str | None = None, fermi_energy: float | None = None
+    ) -> graph.Graph:
         """Read the DOS and convert it into a graph.
 
         The x axis is the energy mesh used in the calculation shifted such that the
-        Fermi energy is at 0. On the y axis, we show the DOS. For :tag:`ISPIN` = 2, the
+        Fermi energy, or the `fermi_energy` you pass, is at 0. On the y axis, we show the DOS. For :tag:`ISPIN` = 2, the
         different spin components are shown with opposite sign: "up" with a positive
         sign and "down" with a negative one. If you used :tag:`LORBIT` in your VASP
         calculation and you pass in a selection, py4vasp will add additional lines
@@ -437,6 +459,7 @@ class Dos(graph.Mixin):
         Parameters
         ----------
         {selection_doc}
+        {fermi_energy_doc}
 
         Returns
         -------
@@ -513,6 +536,15 @@ class Dos(graph.Mixin):
 
         >>> calculation.dos.to_graph("kpoints_opt")
         Graph(series=[Series(..., label='total', ...)], ...)
+
+        The energies are relative to the Fermi energy by default. For an insulator, you
+        may prefer to put the top of the valence band at 0. Pass its energy, as the
+        band gap reports it, as the reference
+
+        >>> valence_band_maximum = calculation.bandgap.read()["valence_band_maximum"]
+        >>> graph = calculation.dos.to_graph(fermi_energy=valence_band_maximum)
+        >>> graph.series[0].x.max() > calculation.dos.to_graph().series[0].x.max()
+        np.True_
         """
         return merge_default(
             self._source,
@@ -520,24 +552,27 @@ class Dos(graph.Mixin):
             selection,
             self._handler_factory,
             DosHandler.to_graph,
+            fermi_energy=fermi_energy,
         )
 
     @documentation.format(
         selection_doc=projector.selection_doc,
+        fermi_energy_doc=_FERMI_ENERGY_DOC,
         selections_example=projector.selections_example,
     )
-    def to_frame(self, selection=None):
+    def to_frame(self, selection: str | None = None, fermi_energy: float | None = None):
         """Read the data into a pandas DataFrame.
 
         Parameters
         ----------
         {selection_doc}
+        {fermi_energy_doc}
 
         Returns
         -------
         pd.DataFrame
-            Contains the energies at which the DOS was evaluated aligned to the
-            Fermi energy and the total DOS or the spin-resolved DOS for
+            Contains the energies at which the DOS was evaluated relative to the
+            Fermi energy (or the `fermi_energy` you pass) and the total DOS or the spin-resolved DOS for
             spin-polarized calculations. If available and a selection is passed,
             the orbital resolved DOS for the selected orbitals is included.
 
@@ -616,6 +651,7 @@ class Dos(graph.Mixin):
             selection,
             self._handler_factory,
             DosHandler.to_frame,
+            fermi_energy=fermi_energy,
         )
 
     def selections(self, selection: str | None = None) -> dict:

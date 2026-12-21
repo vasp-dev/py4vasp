@@ -601,6 +601,15 @@ def test_merging_of_numpy_field_values(parabola):
         graph1 + Graph(parabola, xrange=np.array([0.0, 2.0]))
 
 
+def test_adding_graphs_leaves_the_originals_alone(parabola, sine):
+    left, right = Graph(parabola), Graph(sine)
+    merged = left + right
+    for series in merged:
+        series.x[:] += 1.0
+    assert np.array_equal(left.series.x, np.linspace(0, 2, 50))
+    assert np.array_equal(right.series.x, np.linspace(0, np.pi, 50))
+
+
 def test_subplot(subplot):
     pytest.importorskip("plotly")
     graph = Graph(subplot)
@@ -771,12 +780,20 @@ def test_show(parabola):
         mock_show.assert_called_once()
 
 
-def test_nonexisting_attribute_raises_error(parabola):
-    with pytest.raises(AssertionError):
+def test_series_rejects_nonexisting_attribute(parabola):
+    with pytest.raises(AttributeError):
         parabola.nonexisting = "not possible"
+    parabola.label = "changed"
+    parabola.x = parabola.x + 1.0
+    assert parabola.label == "changed"
+
+
+def test_graph_rejects_nonexisting_attribute(parabola):
     graph = Graph(parabola)
-    with pytest.raises(AssertionError):
+    with pytest.raises(AttributeError):
         graph.nonexisting = "not possible"
+    graph.xrange = (0, 1)
+    assert graph.xrange == (0, 1)
 
 
 def test_normal_series_does_not_set_contour_layout(parabola):
@@ -1459,3 +1476,13 @@ def test_resolve_output_path_rejects_unknown_user(tmp_path):
 def test_resolve_output_path_rejects_missing_directory(tmp_path):
     with pytest.raises(exception.FileAccessError, match="missing"):
         resolve_output_path("missing/image.png", tmp_path)
+
+
+@pytest.mark.parametrize("field", ("x", "y", "weight"))
+def test_series_copies_input_arrays(field):
+    data = np.linspace(0, 1, 5)
+    first = Series(x=data, y=data, weight=data)
+    second = Series(x=data, y=data, weight=data)
+    getattr(first, field)[:] -= 1.0
+    assert np.array_equal(data, np.linspace(0, 1, 5))
+    assert np.array_equal(getattr(second, field), data)

@@ -161,7 +161,7 @@ def test_routine_taking_only_a_selection(calculation):
     with pytest.raises(
         exception.IncorrectUsage, match="besides the selection"
     ) as error:
-        call(calculation, "dos", "to_graph", arguments={"width": 1})
+        call(calculation, "energy", "to_graph", arguments={"width": 1})
     assert error.value.field == "width"
 
 
