@@ -433,8 +433,19 @@ class Graph(Sequence):
         for series in self._series_with_colors():
             series._draw_matplotlib(axes)
         self._set_matplotlib_axes_options(axes)
+        self._set_matplotlib_color_axis(figure, axes)
         self._set_matplotlib_legend(figure, axes)
         return figure
+
+    def _set_matplotlib_color_axis(self, figure, axes):
+        # like the coloraxis of plotly, all series colored by weight share one scale
+        colored = [item for item in axes.collections if item.get_array() is not None]
+        if not colored:
+            return
+        weights = np.concatenate([item.get_array() for item in colored])
+        for item in colored:
+            item.set_clim(weights.min(), weights.max())
+        figure.colorbar(colored[0], ax=axes)
 
     def _make_matplotlib_figure(self):
         dpi = 100

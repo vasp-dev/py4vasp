@@ -11,6 +11,7 @@ from py4vasp._third_party.graph import trace
 from py4vasp._util import import_
 
 go = import_.optional("plotly.graph_objects")
+mcolors = import_.optional("matplotlib.colors")
 
 # Map py4vasp's friendly marker names onto plotly symbols so that the plotly vocabulary
 # does not leak into the public interface. Unknown names are passed through unchanged.
@@ -39,6 +40,10 @@ _MATPLOTLIB_MARKERS = {
 # plotly measures sizes in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
 _PIXEL_TO_POINT = 72 / 100
 _PLOTLY_DEFAULT_MARKER_SIZE = 6
+# plotly draws the area of a fatband half transparent
+_AREA_OPACITY = 0.5
+# the sequential color scale of plotly's ggplot2 template used for weight_mode="color"
+_SEQUENTIAL_COLORS = ((20, 44, 66), (90, 179, 244))
 
 # Map py4vasp's interpolation names onto plotly line shapes for the same reason.
 _LINE_SHAPES = {"linear": "linear", "spline": "spline"}
@@ -348,22 +353,62 @@ class Series(trace.Trace):
 
     def _draw_matplotlib(self, axes):
         # the counterpart of to_plotly used by Graph.to_matplotlib
-        color = _matplotlib_color(self.color)
-        style = self._matplotlib_line_style()
+        self._raise_error_if_markers_are_interpolated()
         for index, y in enumerate(np.atleast_2d(self.y)):
             label = self._matplotlib_label(first_trace=index == 0)
-            axes.plot(self.x, y, color=color, label=label, **style)
+            weight = self._get_weight(index)
+            if self._is_line():
+                self._draw_matplotlib_line(axes, y, label)
+            elif self._is_area():
+                self._draw_matplotlib_area(axes, y, weight, label)
+            elif self.weight_mode == "size":
+                self._draw_matplotlib_scaled_points(axes, y, weight, label)
+            else:
+                self._draw_matplotlib_colored_points(axes, y, weight, label)
+
+    def _draw_matplotlib_line(self, axes, y, label):
+        style = self._matplotlib_line_style()
+        axes.plot(self.x, y, color=_matplotlib_color(self.color), label=label, **style)
+
+    def _draw_matplotlib_area(self, axes, y, weight, label):
+        red, green, blue, alpha = mcolors.to_rgba(_matplotlib_color(self.color))
+        color = (red, green, blue, alpha * _AREA_OPACITY)
+        axes.fill_between(
+            self.x, y - weight, y + weight, color=color, linewidth=0, label=label
+        )
+
+    def _draw_matplotlib_scaled_points(self, axes, y, weight, label):
+        if weight is None:
+            self._draw_matplotlib_line(axes, y, label)
+            return
+        marker, _ = self._matplotlib_marker()
+        # plotly scales the area of the marker: its diameter is sqrt(2 weight) pixels
+        size = 2 * weight * _PIXEL_TO_POINT**2
+        color = _matplotlib_color(self.color)
+        axes.scatter(self.x, y, s=size, marker=marker, color=color, label=label)
+
+    def _draw_matplotlib_colored_points(self, axes, y, weight, label):
+        # like plotly, use the default size, because the color shows the weight
+        marker, _ = self._matplotlib_marker()
+        size = (_PLOTLY_DEFAULT_MARKER_SIZE * _PIXEL_TO_POINT) ** 2
+        colormap = mcolors.LinearSegmentedColormap.from_list(
+            "sequential", [np.array(color) / 255 for color in _SEQUENTIAL_COLORS]
+        )
+        axes.scatter(
+            self.x, y, s=size, marker=marker, c=weight, cmap=colormap, label=label
+        )
 
     def _matplotlib_line_style(self):
         if self.marker is None:
             return {}
+        marker, size = self._matplotlib_marker()
+        return {"linestyle": "none", "marker": marker, "markersize": size}
+
+    def _matplotlib_marker(self):
+        # returns the matplotlib marker and its size in points
         symbol, size = self._marker_symbol_and_size()
         size = size or _PLOTLY_DEFAULT_MARKER_SIZE
-        return {
-            "linestyle": "none",
-            "marker": _MATPLOTLIB_MARKERS.get(symbol, symbol),
-            "markersize": size * _PIXEL_TO_POINT,
-        }
+        return _MATPLOTLIB_MARKERS.get(symbol, symbol), size * _PIXEL_TO_POINT
 
     def _matplotlib_label(self, first_trace):
         # matplotlib leaves labels starting with an underscore out of the legend

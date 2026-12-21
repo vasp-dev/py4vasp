@@ -180,3 +180,68 @@ def test_marker_symbol_and_size(parabola):
     (line,) = Graph(parabola).to_matplotlib().axes[0].lines
     assert line.get_marker() == "*"
     assert line.get_markersize() == pytest.approx(7 * 72 / 100)
+
+
+def assert_band_outline(collection, series, weight):
+    vertices = collection.get_paths()[0].vertices
+    for x, lower, upper in zip(series.x, series.y - weight, series.y + weight):
+        at_x = vertices[np.isclose(vertices[:, 0], x)]
+        assert np.isclose(at_x[:, 1], lower).any()
+        assert np.isclose(at_x[:, 1], upper).any()
+
+
+def test_fatband(fatband, Assert):
+    figure = Graph(fatband).to_matplotlib()
+    axes = figure.axes[0]
+    assert len(axes.lines) == 0
+    (area,) = axes.collections
+    assert_band_outline(area, fatband, fatband.weight)
+    # like plotly, the area is half transparent
+    expected_color = mcolors.to_rgba(_config.VASP_COLORS["purple"], alpha=0.5)
+    Assert.allclose(area.get_facecolor()[0], expected_color)
+    assert area.get_label() == fatband.label
+
+
+def test_two_fatbands_share_legend_entry(two_fatbands, parabola):
+    figure = Graph((two_fatbands, parabola)).to_matplotlib()
+    areas = figure.axes[0].collections
+    assert len(areas) == 2
+    for area, y, weight in zip(areas, two_fatbands.y, two_fatbands.weight):
+        assert_band_outline(area, Series(two_fatbands.x, y), weight)
+    assert legend_labels(figure) == [two_fatbands.label, parabola.label]
+
+
+def test_fatband_transparency_multiplies(fatband, Assert):
+    fatband.color = "rgba(255,0,0,0.4)"
+    (area,) = Graph(fatband).to_matplotlib().axes[0].collections
+    Assert.allclose(area.get_facecolor()[0], (1, 0, 0, 0.2))
+
+
+def test_fatband_with_marker(fatband, Assert):
+    fatband.marker = "o"
+    (points,) = Graph(fatband).to_matplotlib().axes[0].collections
+    Assert.allclose(points.get_offsets(), np.array((fatband.x, fatband.y)).T)
+    # plotly scales the area of the marker with the weight: the diameter is
+    # sqrt(2 weight) pixels; matplotlib expects the area in points squared
+    Assert.allclose(points.get_sizes(), 2 * fatband.weight * (72 / 100) ** 2)
+    assert points.get_label() == fatband.label
+
+
+def test_weight_mode_color(two_fatbands, Assert):
+    two_fatbands.marker = "*"
+    two_fatbands.weight_mode = "color"
+    figure = Graph(two_fatbands).to_matplotlib()
+    main_axes, colorbar_axes = figure.axes
+    points = main_axes.collections
+    assert len(points) == 2
+    for collection, y, weight in zip(points, two_fatbands.y, two_fatbands.weight):
+        Assert.allclose(collection.get_offsets(), np.array((two_fatbands.x, y)).T)
+        Assert.allclose(collection.get_array(), weight)
+        # all series share one color axis like in plotly
+        Assert.allclose(collection.get_clim(), (0, two_fatbands.weight.max()))
+    expected_size = (6 * 72 / 100) ** 2
+    Assert.allclose(points[0].get_sizes(), expected_size)
+    # the colors follow the sequential scale of plotly's ggplot2 template
+    colormap = points[0].get_cmap()
+    Assert.allclose(colormap(0.0)[:3], np.array((20, 44, 66)) / 255)
+    Assert.allclose(colormap(1.0)[:3], np.array((90, 179, 244)) / 255)
