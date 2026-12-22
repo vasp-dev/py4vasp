@@ -1065,6 +1065,7 @@ class Graph(Sequence):
         if backend == "plotly":
             self.to_plotly().write_image(path)
         elif backend == "matplotlib":
+            _raise_error_if_matplotlib_is_missing()
             self.to_matplotlib().savefig(path)
         else:
             self._write_image_with_any_backend(path)
@@ -1073,6 +1074,8 @@ class Graph(Sequence):
         reason = _reason_plotly_cannot_export() or self._try_writing_with_plotly(path)
         if reason is None:
             return
+        if not import_.is_imported(mpl):
+            raise exception.ModuleNotInstalled(_no_route_to_an_image(reason))
         message = f"""\
 Could not save the image with plotly because {reason}.
 py4vasp draws the image with matplotlib instead, so it may differ a little from the
@@ -1245,6 +1248,30 @@ create the directory first or choose a different filename."""
 
 
 IMAGE_BACKENDS = ("auto", "plotly", "matplotlib")
+
+
+def _raise_error_if_matplotlib_is_missing():
+    if import_.is_imported(mpl):
+        return
+    message = """\
+Saving an image with backend="matplotlib" requires the package matplotlib. Please
+install it, e.g., with `pip install matplotlib` or `pip install py4vasp-core[plot]`."""
+    raise exception.ModuleNotInstalled(message)
+
+
+def _no_route_to_an_image(reason):
+    return f"""\
+Could not save the image with plotly because {reason}.
+py4vasp would draw the image with matplotlib instead, but matplotlib is not installed.
+You can
+  * install matplotlib, e.g., with `pip install matplotlib` or
+    `pip install py4vasp-core[plot]`;
+  * make the image export of plotly work: it needs the packages plotly and kaleido
+    and a web browser such as Chrome. `plotly_get_chrome` downloads one; set the
+    environment variable BROWSER_PATH to use a browser you installed yourself, e.g.,
+    chrome-headless-shell. On Linux, the browser needs system libraries such as
+    libgbm.so.1;
+  * save the data with to_csv or to_frame and plot it with another program."""
 
 
 def _reason_plotly_cannot_export():

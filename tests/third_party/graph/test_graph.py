@@ -1373,6 +1373,45 @@ def test_to_image_falls_back_to_matplotlib_without_plotly(parabola, tmp_path):
     assert (tmp_path / "graph.png").stat().st_size > 0
 
 
+@pytest.fixture
+def without_matplotlib():
+    missing = import_.optional("py4vasp_missing_module")
+    with patch("py4vasp._third_party.graph.graph.mpl", missing):
+        with patch("py4vasp._third_party.graph.graph.mpl_figure", missing):
+            yield
+
+
+@pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+def test_to_image_without_any_backend(parabola, tmp_path, error, without_matplotlib):
+    make_error, reason = PLOTLY_EXPORT_ERRORS[error]
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = make_error()
+        with pytest.raises(exception.ModuleNotInstalled) as error_info:
+            graph.to_image(tmp_path / "graph.png")
+    message = str(error_info.value)
+    assert re.search(f"(?s){reason}", message)
+    for hint in ["matplotlib", "py4vasp-core[plot]", "BROWSER_PATH"]:
+        assert hint in message
+    for hint in ["chrome-headless-shell", "libgbm.so.1", "to_csv", "to_frame"]:
+        assert hint in message
+    assert not (tmp_path / "graph.png").exists()
+
+
+def test_to_image_without_plotly_and_matplotlib(parabola, tmp_path, without_matplotlib):
+    graph = Graph(parabola)
+    missing = import_.optional("py4vasp_missing_module")
+    with patch("py4vasp._third_party.graph.graph.go", missing):
+        with pytest.raises(exception.ModuleNotInstalled, match="(?s)plotly.*matplotlib"):
+            graph.to_image(tmp_path / "graph.png")
+
+
+def test_to_image_with_matplotlib_requires_it(parabola, tmp_path, without_matplotlib):
+    graph = Graph(parabola)
+    with pytest.raises(exception.ModuleNotInstalled, match=r"matplotlib.*\[plot\]"):
+        graph.to_image(tmp_path / "graph.png", backend="matplotlib")
+
+
 def test_to_image_keeps_other_errors_of_plotly(parabola, tmp_path):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
