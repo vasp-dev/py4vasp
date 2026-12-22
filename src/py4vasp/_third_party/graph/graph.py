@@ -1005,7 +1005,7 @@ class Graph(Sequence):
         df = self.to_frame()
         df.to_csv(path, index=False)
 
-    def to_image(self, filename: str | Path) -> None:
+    def to_image(self, filename: str | Path, *, backend: str = "auto") -> None:
         """Save the graph as an image file.
 
         The format is deduced from the extension of the filename; the raster formats
@@ -1059,8 +1059,12 @@ class Graph(Sequence):
         True
         """
         check_image_format(filename)
+        check_image_backend(backend)
         path = resolve_output_path(filename, Path.cwd())
-        self.to_plotly().write_image(path)
+        if backend == "matplotlib":
+            self.to_matplotlib().savefig(path)
+        else:
+            self.to_plotly().write_image(path)
 
     def _create_and_populate_df(self, series):
         df = pd.DataFrame()
@@ -1215,6 +1219,18 @@ Cannot write to "{path}" because the directory "{path.parent}" does not exist. P
 create the directory first or choose a different filename."""
         raise exception.FileAccessError(message)
     return path
+
+
+IMAGE_BACKENDS = ("auto", "plotly", "matplotlib")
+
+
+def check_image_backend(backend):
+    "Raise an error unless backend is one of the ways to draw an image."
+    if backend in IMAGE_BACKENDS:
+        return
+    message = f"""Cannot save the image with the backend "{backend}". Please choose one of
+{", ".join(f'"{name}"' for name in IMAGE_BACKENDS)}."""
+    raise exception.IncorrectUsage(message)
 
 
 def check_image_format(filename):

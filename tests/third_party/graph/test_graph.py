@@ -1291,6 +1291,43 @@ def test_to_image(parabola, filename):
         to_plotly.return_value.write_image.assert_called_once_with(expected)
 
 
+@pytest.mark.parametrize("extension", ["png", "jpg", "jpeg", "webp", "svg", "pdf"])
+def test_to_image_with_matplotlib(parabola, tmp_path, extension):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    filename = tmp_path / f"graph.{extension}"
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        graph.to_image(filename, backend="matplotlib")
+        to_plotly.assert_not_called()
+    assert filename.stat().st_size > 0
+
+
+def test_to_image_with_matplotlib_keeps_the_size(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    from PIL import Image
+
+    graph = Graph(parabola, xsize=500, ysize=300)
+    graph.to_image(tmp_path / "graph.png", backend="matplotlib")
+    # like plotly, the image has the size of the graph in pixels
+    assert Image.open(tmp_path / "graph.png").size == (500, 300)
+
+
+def test_to_image_with_plotly(parabola):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        graph.to_image("graph.png", backend="plotly")
+        expected = pathlib.Path.cwd() / "graph.png"
+        to_plotly.return_value.write_image.assert_called_once_with(expected)
+
+
+def test_to_image_rejects_unknown_backend(parabola):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        with pytest.raises(exception.IncorrectUsage, match="auto.*plotly.*matplotlib"):
+            graph.to_image("graph.png", backend="bokeh")
+        to_plotly.assert_not_called()
+
+
 def test_to_image_of_combined_graph(parabola, sine):
     pytest.importorskip("plotly")
     graph = Graph(parabola) + Graph(sine)
