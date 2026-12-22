@@ -6,6 +6,7 @@ import importlib.util
 import itertools
 import sys
 import uuid
+import warnings
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, fields, replace
@@ -1061,10 +1062,32 @@ class Graph(Sequence):
         check_image_format(filename)
         check_image_backend(backend)
         path = resolve_output_path(filename, Path.cwd())
-        if backend == "matplotlib":
+        if backend == "plotly":
+            self.to_plotly().write_image(path)
+        elif backend == "matplotlib":
             self.to_matplotlib().savefig(path)
         else:
+            self._write_image_with_any_backend(path)
+
+    def _write_image_with_any_backend(self, path):
+        reason = _reason_plotly_cannot_export() or self._try_writing_with_plotly(path)
+        if reason is None:
+            return
+        message = f"""\
+Could not save the image with plotly because {reason}.
+py4vasp draws the image with matplotlib instead, so it may differ a little from the
+plotly figure. Pass backend="matplotlib" to skip trying plotly."""
+        warnings.warn(message, UserWarning, stacklevel=3)
+        self.to_matplotlib().savefig(path)
+
+    def _try_writing_with_plotly(self, path):
+        try:
             self.to_plotly().write_image(path)
+        except RuntimeError as error:
+            reason = _reason_of_failed_export(error)
+            if reason is None:
+                raise
+            return reason
 
     def _create_and_populate_df(self, series):
         df = pd.DataFrame()
@@ -1222,6 +1245,27 @@ create the directory first or choose a different filename."""
 
 
 IMAGE_BACKENDS = ("auto", "plotly", "matplotlib")
+
+
+def _reason_plotly_cannot_export():
+    if not import_.is_imported(go):
+        return "the package plotly is not installed"
+    return None
+
+
+def _reason_of_failed_export(error):
+    "Explain why plotly failed to export an image or return None for other errors."
+    error_types = {type_.__name__ for type_ in type(error).__mro__}
+    if "BrowserFailedError" in error_types:
+        return (
+            "the web browser it uses failed to start; on a cluster the browser often "
+            "lacks a system library such as libgbm.so.1"
+        )
+    if "Google Chrome" in str(error) or "ChromeNotFoundError" in error_types:
+        return "it needs a web browser such as Chrome to export images and found none"
+    if "Kaleido package" in str(error):
+        return "the package kaleido it needs to export images is not installed"
+    return None
 
 
 def check_image_backend(backend):

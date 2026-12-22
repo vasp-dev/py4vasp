@@ -13,6 +13,7 @@ import pytest
 from py4vasp import _config, exception
 from py4vasp._third_party.graph import Contour, Graph, Marker, Series
 from py4vasp._third_party.graph.graph import resolve_output_path
+from py4vasp._util import import_
 from py4vasp._util import import_, slicing
 
 px = import_.optional("plotly.express")
@@ -1326,6 +1327,70 @@ def test_to_image_rejects_unknown_backend(parabola):
         with pytest.raises(exception.IncorrectUsage, match="auto.*plotly.*matplotlib"):
             graph.to_image("graph.png", backend="bokeh")
         to_plotly.assert_not_called()
+
+
+def browser_failed_error():
+    errors = pytest.importorskip("choreographer.errors")
+    message = "libgbm.so.1: cannot open shared object file"
+    return errors.BrowserFailedError(message)
+
+
+# the errors plotly raises when it cannot export images and the reason py4vasp reports
+PLOTLY_EXPORT_ERRORS = {
+    "no Chrome": (
+        lambda: RuntimeError("\n\nKaleido requires Google Chrome to be installed."),
+        "Chrome",
+    ),
+    "browser fails": (browser_failed_error, "browser.*failed to start.*libgbm"),
+    "no kaleido": (
+        lambda: RuntimeError("Image export requires the Kaleido package, v1.0.0"),
+        "kaleido",
+    ),
+}
+
+
+@pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+def test_to_image_falls_back_to_matplotlib(parabola, tmp_path, error):
+    pytest.importorskip("matplotlib")
+    make_error, reason = PLOTLY_EXPORT_ERRORS[error]
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = make_error()
+        with pytest.warns(UserWarning, match=rf"(?s){reason}.*matplotlib.*differ"):
+            graph.to_image(tmp_path / "graph.png")
+    assert (tmp_path / "graph.png").stat().st_size > 0
+
+
+def test_to_image_falls_back_to_matplotlib_without_plotly(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    missing = import_.optional("py4vasp_missing_module")
+    with patch("py4vasp._third_party.graph.graph.go", missing):
+        with patch.object(Graph, "to_plotly") as to_plotly:
+            with pytest.warns(UserWarning, match=r"(?s)plotly.*matplotlib.*differ"):
+                graph.to_image(tmp_path / "graph.png")
+            to_plotly.assert_not_called()
+    assert (tmp_path / "graph.png").stat().st_size > 0
+
+
+def test_to_image_keeps_other_errors_of_plotly(parabola, tmp_path):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("other")
+        with pytest.raises(RuntimeError, match="other"):
+            graph.to_image(tmp_path / "graph.png")
+    assert not (tmp_path / "graph.png").exists()
+
+
+@pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+def test_to_image_with_plotly_does_not_fall_back(parabola, tmp_path, error):
+    make_error, _ = PLOTLY_EXPORT_ERRORS[error]
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = make_error()
+        with pytest.raises(RuntimeError):
+            graph.to_image(tmp_path / "graph.png", backend="plotly")
+    assert not (tmp_path / "graph.png").exists()
 
 
 def test_to_image_of_combined_graph(parabola, sine):
