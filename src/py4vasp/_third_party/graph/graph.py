@@ -31,6 +31,7 @@ pd = import_.optional("pandas")
 _vasp_template_registered = False
 # plotly draws a figure without a width this wide
 _PLOTLY_DEFAULT_WIDTH = 700
+_PLOTLY_DEFAULT_HEIGHT = 450
 # plotly measures in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
 _PX = 72 / 100
 _PLOTLY_TEXT_COLOR = (51 / 255,) * 3
@@ -508,8 +509,9 @@ class Graph(Sequence):
     def _make_matplotlib_figure(self):
         dpi = 100
         width = self.xsize or _PLOTLY_DEFAULT_WIDTH
+        height = self.ysize or _PLOTLY_DEFAULT_HEIGHT
         figure = mpl_figure.Figure(
-            figsize=(width / dpi, self.ysize / dpi), dpi=dpi, layout="constrained"
+            figsize=(width / dpi, height / dpi), dpi=dpi, layout="constrained"
         )
         # plotly leaves more space around the plot than matplotlib
         padding = 25 / dpi
@@ -586,6 +588,9 @@ class Graph(Sequence):
         if not colored:
             return
         weights = np.concatenate([item.get_array() for item in colored])
+        weights = weights[np.isfinite(weights)]
+        if weights.size == 0:
+            return
         for item in colored:
             item.set_clim(weights.min(), weights.max())
         colorbar = figure.colorbar(colored[0], ax=all_axes)

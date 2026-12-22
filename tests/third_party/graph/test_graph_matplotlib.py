@@ -591,3 +591,33 @@ def test_spline_with_dates_is_not_implemented():
     series = Series(x, [0, 1, 0, 1], "dates", interpolation="spline")
     with pytest.raises(exception.NotImplemented):
         Graph(series).to_matplotlib()
+
+
+def test_size_defaults_like_plotly(parabola, Assert):
+    # without a size plotly draws a figure 700 pixels wide and 450 high
+    figure = Graph(parabola, xsize=None, ysize=None).to_matplotlib()
+    Assert.allclose(figure.get_size_inches() * figure.dpi, (700, 450))
+
+
+def test_weight_mode_color_ignores_missing_values(two_fatbands, Assert):
+    two_fatbands.marker = "o"
+    two_fatbands.weight_mode = "color"
+    two_fatbands.weight[0, 0] = np.nan
+    points = Graph(two_fatbands).to_matplotlib().axes[0].collections
+    finite = two_fatbands.weight[np.isfinite(two_fatbands.weight)]
+    Assert.allclose(points[0].get_clim(), (finite.min(), finite.max()))
+
+
+def test_weight_mode_color_without_data():
+    series = Series([], [], "empty", weight=[], marker="o", weight_mode="color")
+    figure = Graph(series).to_matplotlib()
+    assert len(figure.axes[0].collections) == 1
+
+
+def test_weight_mode_color_without_weight(sine, recwarn):
+    # without a weight there is nothing to color, so draw markers in the series color
+    sine.weight_mode = "color"
+    sine.color = "red"
+    (line,) = Graph(sine).to_matplotlib().axes[0].lines
+    assert mcolors.same_color(line.get_color(), "red")
+    assert len(recwarn) == 0

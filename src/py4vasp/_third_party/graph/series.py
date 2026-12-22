@@ -450,6 +450,10 @@ class Series(trace.Trace):
         )
 
     def _draw_matplotlib_colored_points(self, axes, y, weight, label):
+        if weight is None:
+            # nothing to color, so draw the markers in the color of the series
+            self._draw_matplotlib_line(axes, y, label)
+            return
         # like plotly, use the default size, because the color shows the weight
         marker, diameter = self._matplotlib_marker(size=_PLOTLY_DEFAULT_MARKER_SIZE)
         size = diameter**2
