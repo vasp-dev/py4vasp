@@ -1025,14 +1025,31 @@ class Graph(Sequence):
             quantities, a relative path is relative to the current working directory,
             because a graph does not know which calculation it came from. "~" is
             expanded to your home directory.
+        backend
+            How the image is drawn. "plotly" exports the figure of :py:meth:`to_plotly`,
+            which needs the package kaleido and a web browser such as Chrome.
+            "matplotlib" saves the figure of :py:meth:`to_matplotlib`, which needs no
+            browser but looks a little different. "auto" tries plotly and, if it
+            cannot export images, e.g. on a compute node without a browser, warns
+            and uses matplotlib.
 
         Raises
         ------
         py4vasp.exception.IncorrectUsage
             If the filename has no extension or one that is not a supported format,
-            e.g. eps, which the image export of plotly no longer provides.
+            e.g. eps, which the image export of plotly no longer provides, or if the
+            backend is not one of "auto", "plotly", or "matplotlib".
         py4vasp.exception.FileAccessError
             If the directory the image should be saved to does not exist.
+        py4vasp.exception.ModuleNotInstalled
+            If the chosen backend is not installed or, for "auto", if plotly cannot
+            export images and matplotlib is not installed. The message lists the ways
+            to make the export work.
+
+        Warns
+        -----
+        UserWarning
+            If "auto" falls back to matplotlib; the warning says why plotly failed.
 
         Examples
         --------
@@ -1057,6 +1074,13 @@ class Graph(Sequence):
         >>> second = py4vasp.plot(x=[1, 2, 3], y=[6, 5, 4], label="second")
         >>> (first + second).to_image(path / "combined.svg")
         >>> (path / "combined.svg").exists()
+        True
+
+        Draw the image with matplotlib, e.g. in a script on a compute node, where plotly
+        would only warn that it found no browser:
+
+        >>> graph.to_image(path / "graph_matplotlib.png", backend="matplotlib")
+        >>> (path / "graph_matplotlib.png").exists()
         True
         """
         check_image_format(filename)

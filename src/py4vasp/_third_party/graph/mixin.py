@@ -150,15 +150,30 @@ class Mixin(abc.ABC):
             the directory is temporary and saving there warns that it is removed.
             If None, defaults to "{classname}.png" where classname is derived from the
             class name.
+        backend
+            How the image is drawn: "plotly" needs the package kaleido and a web
+            browser such as Chrome; "matplotlib" needs no browser but looks a little
+            different; "auto" tries plotly and, if it cannot export images, e.g. on a
+            compute node without a browser, warns and uses matplotlib.
         **kwargs
             Keyword arguments passed to the :py:meth:`plot` method.
 
         Raises
         ------
         py4vasp.exception.IncorrectUsage
-            If the filename has no extension or one that is not a supported format.
+            If the filename has no extension or one that is not a supported format,
+            or if the backend is not one of "auto", "plotly", or "matplotlib".
         py4vasp.exception.FileAccessError
             If the directory the image should be saved to does not exist.
+        py4vasp.exception.ModuleNotInstalled
+            If the chosen backend is not installed or, for "auto", if plotly cannot
+            export images and matplotlib is not installed. The message lists the ways
+            to make the export work.
+
+        Warns
+        -----
+        UserWarning
+            If "auto" falls back to matplotlib; the warning says why plotly failed.
 
         Notes
         -----

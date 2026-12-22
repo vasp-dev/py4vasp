@@ -238,10 +238,17 @@ and ``dense`` created with ``Calculation.from_path`` (see below)
 >>> graph = coarse.dos.plot().label("coarse") + dense.dos.plot().label("dense")
 >>> graph.to_image("comparison.png")
 
-`to_image` uses plotly, whose image export needs a web browser such as Chrome. On a
-machine without one, e.g. a compute node of a cluster, draw the graph with matplotlib
-and save it with matplotlib's `savefig`. The figure looks like the plotly one and you
-can refine it with the usual matplotlib methods
+`to_image` draws the image with plotly, whose image export needs a web browser such
+as Chrome. On a machine without one, e.g. a compute node of a cluster, `to_image`
+warns and draws the image with matplotlib instead. The image looks like the plotly
+one, but not exactly. Pass ``backend="matplotlib"`` to skip trying plotly, e.g. in a
+job script, or ``backend="plotly"`` to get an error instead of the fallback
+
+>>> graph.to_image("comparison.png", backend="matplotlib")
+
+If neither plotly nor matplotlib can draw the image, the error lists what to install.
+To refine the figure before saving it, draw the graph with matplotlib and use the
+usual matplotlib methods
 
 >>> figure = graph.to_matplotlib()
 >>> figure.axes[0].set_xlim(-5, 5)
