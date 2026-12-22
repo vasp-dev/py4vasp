@@ -247,9 +247,16 @@ can refine it with the usual matplotlib methods
 >>> figure.axes[0].set_xlim(-5, 5)
 >>> figure.savefig("comparison.png")
 
-`to_matplotlib` exists for every quantity that has a *plot* function, e.g.
-``calc.dos.to_matplotlib()``. Contour plots, e.g. of the density, cannot be drawn
-with matplotlib yet.
+Save the figure with its own `savefig` method; ``plt.savefig`` does not know about it
+and writes an empty image. `to_matplotlib` exists for every quantity that has a *plot*
+function, e.g. ``calc.dos.to_matplotlib()``. It also converts the graphs of contour and
+quiver plots. The first axes of such a figure is the plot, the following ones are the
+colorbars. Settings of the contour itself, e.g. its color limits, belong to the series
+of the graph and are set before converting it
+
+>>> graph = calc.density.to_contour(c=0.5)
+>>> graph.series[0].color_limits = (-10, 10)
+>>> graph.to_matplotlib().savefig("density.png")
 
 If your calculation is not in the root directory, you can create your own
 instance

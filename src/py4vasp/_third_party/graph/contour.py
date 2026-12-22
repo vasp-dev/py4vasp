@@ -10,12 +10,18 @@ import numpy as np
 
 from py4vasp import _config
 from py4vasp._third_party.graph import trace
+from py4vasp._third_party.graph.series import (
+    _PIXEL_TO_POINT,
+    _format_plotly_number,
+    _matplotlib_color,
+)
 from py4vasp._util import import_
 
 ff = import_.optional("plotly.figure_factory")
 go = import_.optional("plotly.graph_objects")
 px = import_.optional("plotly.express")
 interpolate = import_.optional("scipy.interpolate")
+mpl = import_.optional("matplotlib")
 
 
 def _cross_2d(a, b):
@@ -270,15 +276,141 @@ class Contour(trace.Trace):
         Contour(...)
         {'shapes': ..., 'annotations': ...}
         """
-        lattice_supercell = np.diag(self.supercell) @ self.lattice.vectors
-        # swap a and b axes because that is the way plotly expects the data
-        data = np.tile(self.data, self.supercell).T
+        lattice_supercell, data = self._lattice_and_data_of_supercell()
         if self._is_contour():
             yield self._make_contour(lattice_supercell, data), self._options()
         elif self._is_heatmap():
             yield self._make_heatmap(lattice_supercell, data), self._options()
         else:
             yield self._make_quiver(lattice_supercell, data), self._options()
+
+    def _lattice_and_data_of_supercell(self):
+        lattice_supercell = np.diag(self.supercell) @ self.lattice.vectors
+        # swap a and b axes because that is the way plotly expects the data
+        data = np.tile(self.data, self.supercell).T
+        return lattice_supercell, data
+
+    # Draw the contour into the given matplotlib axes like plotly would and return
+    # the artist whose colors a colorbar should explain.
+    def _draw_matplotlib(self, axes):
+        lattice_supercell, data = self._lattice_and_data_of_supercell()
+        if self._is_contour():
+            mappable = self._draw_matplotlib_isolevels(axes, lattice_supercell, data)
+        elif self._is_heatmap():
+            mappable = self._draw_matplotlib_heatmap(axes, lattice_supercell, data)
+        else:
+            mappable = self._draw_matplotlib_quiver(axes, lattice_supercell, data)
+        self._draw_matplotlib_unit_cell(axes)
+        self._label_matplotlib_unit_cell_vectors(axes)
+        return mappable
+
+    def _draw_matplotlib_quiver(self, axes, lattice, data):
+        x, y, u, v = self._quiver_arrows(lattice, data)
+        start = np.column_stack((x, y))
+        end = start + np.column_stack((u, v))
+        # the head of the arrow like plotly's create_quiver: two lines at an angle of
+        # 20 degrees to the arrow and 0.3 times as long
+        length = 0.3 * np.hypot(u, v)
+        angle = np.arctan2(v, u)
+        head = lambda turn: end - length[:, np.newaxis] * np.column_stack(
+            (np.cos(angle + turn), np.sin(angle + turn))
+        )
+        barbs = np.stack((start, end), axis=1)
+        heads = np.stack((head(np.pi / 9), end, head(-np.pi / 9)), axis=1)
+        arrows = mpl.collections.LineCollection(
+            [*barbs, *heads],
+            colors=_config.VASP_COLORS["dark"],
+            linewidths=2 * _PIXEL_TO_POINT,
+        )
+        axes.add_collection(arrows)
+        # plotly shows no colorbar for arrows
+
+    def _draw_matplotlib_unit_cell(self, axes):
+        if not self.show_cell:
+            return
+        a, b = np.asarray(self.lattice.vectors)
+        corners = (np.zeros(2), a, a + b, b)
+        # like the shapes of plotly, the cell is drawn above the data
+        cell = mpl.patches.Polygon(
+            corners,
+            closed=True,
+            fill=False,
+            edgecolor=_config.VASP_COLORS["dark"],
+            linewidth=2 * _PIXEL_TO_POINT,
+            zorder=3,
+        )
+        axes.add_patch(cell)
+
+    def _label_matplotlib_unit_cell_vectors(self, axes):
+        for annotation in self._label_unit_cell_vectors():
+            shift = (annotation["xshift"], annotation["yshift"])
+            axes.annotate(
+                annotation["text"],
+                (annotation["x"], annotation["y"]),
+                xytext=np.multiply(shift, _PIXEL_TO_POINT),
+                textcoords="offset points",
+                ha="center",
+                va="center",
+            )
+
+    def _draw_matplotlib_isolevels(self, axes, lattice, data):
+        x, y, z = self._interpolate_data_if_necessary(lattice, data)
+        if min(np.shape(z)) < 2:
+            # a single line has no isolines
+            return self._draw_matplotlib_heatmap(axes, lattice, data)
+        zmin, zmax = sorted(self._get_color_range(z))
+        colormap = _matplotlib_colormap(self._get_color_scale(z))
+        if not zmin < zmax:
+            return self._draw_matplotlib_constant(axes, x, y, z, zmin, colormap)
+        levels = _plotly_contour_levels(zmin, zmax)
+        # like plotly, leave infinite values empty; data beyond the color limits takes
+        # the colors at the ends of the scale
+        z = np.clip(np.where(np.isfinite(z), z, np.nan), zmin, zmax)
+        z = np.ma.masked_invalid(_lift_values_on_levels(z, levels, zmax - zmin))
+        # plotly fills each band with the color at its middle, i.e., the bands below
+        # the first and above the last level get the colors at the ends of the scale
+        colors = colormap(np.linspace(0, 1, len(levels) + 1))
+        bounds = [zmin, *levels, zmax]
+        filled = axes.contourf(x, y, z, levels=bounds, colors=colors)
+        lines = axes.contour(
+            x, y, z, levels=levels, colors="black", linewidths=0.5 * _PIXEL_TO_POINT
+        )
+        if self.show_contour_values:
+            fontsize = 12 * _PIXEL_TO_POINT
+            axes.clabel(lines, fmt=_format_plotly_number, fontsize=fontsize)
+        return filled
+
+    def _draw_matplotlib_constant(self, axes, x, y, z, value, colormap):
+        # without any level, plotly fills everything with the lowest color and splits
+        # the colorbar at the value
+        half_width = abs(value) if value != 0 else 1
+        bounds = (value - half_width, value + 1e-12 * half_width, value + half_width)
+        two_colors = mpl.colors.ListedColormap(colormap([0.0, 1.0]))
+        norm = mpl.colors.BoundaryNorm(bounds, two_colors.N)
+        z = np.ma.masked_invalid(z)
+        mesh = axes.pcolormesh(x, y, z, shading="nearest", cmap=two_colors, norm=norm)
+        mesh.sticky_edges.x.clear()
+        mesh.sticky_edges.y.clear()
+        return mesh
+
+    def _draw_matplotlib_heatmap(self, axes, lattice, data):
+        x, y, z = self._interpolate_data_if_necessary(lattice, data)
+        zmin, zmax = self._get_color_range(z)
+        mesh = axes.pcolormesh(
+            x,
+            y,
+            np.ma.masked_invalid(z),
+            shading="nearest",
+            cmap=_matplotlib_colormap(self._get_color_scale(z)),
+            vmin=zmin,
+            vmax=zmax,
+            # plotly draws heatmaps below the other contours
+            zorder=0.9,
+        )
+        # like plotly, leave some room around the heatmap for the labels of the cell
+        mesh.sticky_edges.x.clear()
+        mesh.sticky_edges.y.clear()
+        return mesh
 
     def _is_contour(self):
         return self.data.ndim == 2 and self.isolevels
@@ -324,6 +456,12 @@ class Contour(trace.Trace):
         return x, y, z
 
     def _make_quiver(self, lattice, data):
+        fig = ff.create_quiver(*self._quiver_arrows(lattice, data), scale=1)
+        fig.data[0].line.color = _config.VASP_COLORS["dark"]
+        return fig.data[0]
+
+    def _quiver_arrows(self, lattice, data):
+        # the start and the length of each arrow along x and y
         subsamples = self._limit_number_of_arrows(data.size)
         # remember that b and a axis are swapped
         vectors = reversed(lattice)
@@ -354,15 +492,12 @@ class Contour(trace.Trace):
         x, y = np.array([sum(points) for points in itertools.product(*meshes)]).T
         u = scale * subsampled_data[:, :, 0].flatten()
         v = scale * subsampled_data[:, :, 1].flatten()
-        fig = ff.create_quiver(
+        return (
             x - 0.5 * u + ((0.5 * dy) if not (self.traces_as_periodic) else 0.0),
             y - 0.5 * v + ((0.5 * dx) if not (self.traces_as_periodic) else 0.0),
             u,
             v,
-            scale=1,
         )
-        fig.data[0].line.color = _config.VASP_COLORS["dark"]
-        return fig.data[0]
 
     def _subsample_data_quiver(self, data, subsamples):
         xdim, ydim, _ = data.shape
@@ -667,3 +802,82 @@ class Contour(trace.Trace):
                 "xshift": shifts[0],
                 "yshift": -shifts[1],
             }
+
+
+# The named color scales of plotly used by the color schemes, so that matplotlib draws
+# the same colors without asking plotly. The colors are spaced evenly.
+_PLOTLY_COLOR_SCALES = {
+    "Reds": (
+        *("#fff5f0", "#fee0d2", "#fcbba1", "#fc9272", "#fb6a4a"),
+        *("#ef3b2c", "#cb181d", "#a50f15", "#67000d"),
+    ),
+    "Blues": (
+        *("#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6"),
+        *("#4292c6", "#2171b5", "#08519c", "#08306b"),
+    ),
+    "Viridis": (
+        *("#440154", "#482878", "#3e4989", "#31688e", "#26828e"),
+        *("#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#fde725"),
+    ),
+    "RdBu": (
+        *("#67001f", "#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7"),
+        *("#d1e5f0", "#92c5de", "#4393c3", "#2166ac", "#053061"),
+    ),
+    "turbid": (
+        *("#e8f5ab", "#dcdb89", "#d1c16b", "#c7a853", "#ba8f42", "#aa793c"),
+        *("#97673a", "#815738", "#684835", "#503b2e", "#392d25", "#221e1b"),
+    ),
+}
+
+
+def _matplotlib_colormap(color_scale):
+    if isinstance(color_scale, str):
+        color_scale = _named_color_scale(color_scale)
+    stops = [(position, _matplotlib_color(color)) for position, color in color_scale]
+    return mpl.colors.LinearSegmentedColormap.from_list("py4vasp", stops)
+
+
+def _named_color_scale(name):
+    reverse = name.endswith("_r")
+    colors = _PLOTLY_COLOR_SCALES[name.removesuffix("_r")]
+    if reverse:
+        colors = colors[::-1]
+    return zip(np.linspace(0, 1, len(colors)), colors)
+
+
+def _lift_values_on_levels(z, levels, span):
+    # Like plotly, count a value on a level as above it. Values that differ from a
+    # level by rounding errors only are on the level, too.
+    tolerance = 1e-9 * span
+    distance = z[..., np.newaxis] - levels
+    on_level = np.any(np.abs(distance) <= tolerance, axis=-1)
+    return np.where(on_level, z + 2 * tolerance, z)
+
+
+def _plotly_contour_levels(zmin, zmax, number_contours=15):
+    """Choose the levels like plotly does for ``autocontour``: a step of 1, 2, or 5
+    times a power of ten for at most the given number of contours, without levels at
+    the minimum or the maximum."""
+    step = _plotly_step((zmax - zmin) / number_contours)
+    # plotly widens the range a little to keep levels lost to rounding
+    delta = 1e-5 * (zmax - zmin)
+    start = np.ceil((zmin - delta) / step) * step
+    end = np.floor((zmax + delta) / step) * step
+    # levels that differ from the limits by rounding errors only are on the limits
+    tolerance = 1e-9 * step
+    if abs(start - zmin) < tolerance:
+        start += step
+    if abs(end - zmax) < tolerance:
+        end -= step
+    if start > end:
+        start = end = 0.5 * (start + end)
+    number_levels = int(np.floor((end - start) / step + 1e-6)) + 1
+    return start + step * np.arange(number_levels)
+
+
+def _plotly_step(rough_step):
+    "Round up a step like plotly to 2, 5, or 10 times a power of ten."
+    base = 10 ** np.floor(np.log10(rough_step))
+    # plotly takes the next larger factor, even if the step is one already
+    factor = next(factor for factor in (2, 5, 10) if factor > rough_step / base)
+    return base * factor

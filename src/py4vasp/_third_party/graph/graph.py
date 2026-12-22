@@ -16,8 +16,8 @@ import numpy as np
 
 from py4vasp import exception
 from py4vasp._config import VASP_COLORS
-from py4vasp._third_party.graph.contour import Contour
-from py4vasp._third_party.graph.series import Series
+from py4vasp._third_party.graph.contour import Contour, _plotly_step
+from py4vasp._third_party.graph.series import Series, _format_plotly_number
 from py4vasp._third_party.graph.trace import Trace
 from py4vasp._util import convert, import_, merge
 
@@ -450,8 +450,8 @@ class Graph(Sequence):
         ``axes.legend()``. Lines and labels that you add later use your own matplotlib
         settings rather than the look of plotly.
 
-        Only line plots can be drawn with matplotlib so far, not contour, heatmap, or
-        quiver plots.
+        Contour, heatmap, and quiver plots keep the shape of the unit cell. Their plot is
+        the first axes of the figure, followed by one colorbar per contour or heatmap.
 
         Returns
         -------
@@ -461,8 +461,8 @@ class Graph(Sequence):
         Raises
         ------
         py4vasp.exception.NotImplemented
-            If the graph contains a contour, a marker symbol that matplotlib lacks, or a
-            spline through x values that are not numbers.
+            If the graph contains a marker symbol that matplotlib lacks or a spline
+            through x values that are not numbers.
 
         Examples
         --------
@@ -482,16 +482,22 @@ class Graph(Sequence):
         >>> (path / "my_graph.png").exists()
         True
         """
-        self._raise_error_if_contours_are_drawn_with_matplotlib()
         with mpl.rc_context(_PLOTLY_LOOK):
             figure = self._make_matplotlib_figure()
             all_axes = self._make_matplotlib_axes(figure)
             self._set_matplotlib_scales(all_axes)
+            colorbars = []
             for series in self._series_with_colors():
-                series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
+                axes = self._select_matplotlib_axes(series, all_axes)
+                mappable = series._draw_matplotlib(axes)
+                if mappable is not None:
+                    colorbars.append((mappable, series))
             self._set_matplotlib_margins(all_axes)
             self._set_matplotlib_axes_options(all_axes)
             self._set_matplotlib_color_axis(figure, all_axes)
+            # matplotlib puts the latest colorbar closest to the plot, plotly the first
+            for mappable, series in reversed(colorbars):
+                _add_matplotlib_colorbar(figure, all_axes, mappable, series)
             self._set_matplotlib_legend(figure, all_axes)
             self._set_matplotlib_number_format(all_axes)
         return figure
@@ -507,18 +513,15 @@ class Graph(Sequence):
                 _set_plotly_number_format(axes.xaxis)
 
     def _set_matplotlib_margins(self, all_axes):
+        if self._any_are_contour():
+            # plotly makes room for the labels of the unit cell
+            return
         # like plotly, lines reach the edge of the x axis, markers keep a distance
         if not any(
             isinstance(series, Series) and series._shows_markers() for series in self
         ):
             for axes in all_axes:
                 axes.margins(x=0)
-
-    def _raise_error_if_contours_are_drawn_with_matplotlib(self):
-        if not self._any_are_contour():
-            return
-        message = "Contour, heatmap, and quiver plots cannot be drawn with matplotlib yet; only line plots can. Please use to_plotly or to_image to look at or save this graph."
-        raise exception.NotImplemented(message)
 
     def _make_matplotlib_figure(self):
         dpi = 100
@@ -552,16 +555,34 @@ class Graph(Sequence):
         # like plotly, the title, ticks, and ranges apply to the first axes
         first = all_axes[0]
         first.set_title(self.title or "")
+        if self._any_are_contour():
+            # like plotly, keep the shape of the cell by widening the range
+            first.set_aspect("equal", adjustable="datalim")
+        if self._all_are_contour():
+            # plotly hides the axes, but not the background, of a contour plot
+            first.tick_params(
+                which="both",
+                bottom=False,
+                left=False,
+                labelbottom=False,
+                labelleft=False,
+            )
+            first.grid(False)
+            self._set_matplotlib_ranges(first)
+            return
         if self.xticks:
             first.set_xticks(list(self.xticks), list(self.xticks.values()))
-        if self.xrange:
-            first.set_xlim(self.xrange)
-        if self.yrange:
-            first.set_ylim(self.yrange)
+        self._set_matplotlib_ranges(first)
         if self._subplot_on:
             self._set_matplotlib_subplot_labels(all_axes)
         else:
             self._set_matplotlib_single_plot_labels(all_axes)
+
+    def _set_matplotlib_ranges(self, axes):
+        if self.xrange:
+            axes.set_xlim(self.xrange)
+        if self.yrange:
+            axes.set_ylim(self.yrange)
 
     def _set_matplotlib_subplot_labels(self, all_axes):
         xlabels = np.atleast_1d(self.xlabel)
@@ -597,7 +618,8 @@ class Graph(Sequence):
             item
             for axes in all_axes
             for item in axes.collections
-            if item.get_array() is not None
+            if isinstance(item, mpl.collections.PathCollection)
+            and item.get_array() is not None
         ]
         if not colored:
             return
@@ -1067,6 +1089,53 @@ class Graph(Sequence):
         return any(has_subplot(series) for series in self)
 
 
+def _plotly_colorbar_locator(mappable, plot_height):
+    vmin, vmax = mappable.get_clim()
+    if isinstance(mappable.norm, mpl.colors.BoundaryNorm):
+        # a contour plot of constant data shows only its value
+        low, _, high = mappable.norm.boundaries
+        return mpl.ticker.FixedLocator([0.5 * (low + high)])
+    if isinstance(mappable, mpl.contour.ContourSet) and len(mappable.levels) > 3:
+        # plotly labels every level, or every 2nd, 5th, 10th, ..., at most 8 of them
+        size = mappable.levels[2] - mappable.levels[1]
+        count = lambda step: np.floor(vmax / step) - np.ceil(vmin / step) + 1
+        factors = (
+            factor * 10**exponent
+            for exponent in itertools.count()
+            for factor in (1, 2, 5)
+        )
+        step = next(factor * size for factor in factors if count(factor * size) <= 8)
+    else:
+        # plotly asks for one tick per 24 pixels, at least 5 and at most 10 ticks
+        number_ticks = np.clip(plot_height / 24, 4, 9) + 1
+        step = _plotly_step((vmax - vmin) / number_ticks)
+    return mpl.ticker.MultipleLocator(step)
+
+
+# the prefixes plotly writes for powers of thousand, with B(illion) instead of G
+_SI_PREFIXES = {-15: "f", -12: "p", -9: "n", -6: "μ", -3: "m", 3: "k", 6: "M", 9: "B"}
+_SI_PREFIXES[12] = "T"
+
+
+def _plotly_colorbar_formatter(vmin, vmax):
+    # like plotly, write very small or large numbers with a prefix, e.g., 20μ or 3k
+    largest = max(abs(vmin), abs(vmax))
+    exponent = np.floor(np.log10(largest) + 0.01) if largest > 0 else 0
+    if abs(exponent) <= 3:
+        return _format_plotly_number
+    exponent = 3 * round((exponent - 1) / 3)
+    if exponent not in _SI_PREFIXES:
+        return _format_plotly_number
+
+    def format_with_prefix(value, _position=None):
+        if value == 0:
+            return "0"
+        mantissa = _format_plotly_number(value / 10.0**exponent)
+        return f"{mantissa}{_SI_PREFIXES[exponent]}"
+
+    return format_with_prefix
+
+
 def _set_plotly_number_format(axis):
     # dates and text bring their own formatter, keep it
     is_number = isinstance(axis.get_major_formatter(), mpl.ticker.ScalarFormatter)
@@ -1077,11 +1146,21 @@ def _set_plotly_number_format(axis):
         axis.set_minor_formatter(mpl.ticker.LogFormatter(labelOnlyBase=False))
 
 
-def _format_plotly_number(value, _position=None):
-    # like plotly, no trailing zeros and a proper minus sign
-    if value == 0:
-        return "0"
-    return f"{value:g}".replace("-", "\N{MINUS SIGN}")
+def _add_matplotlib_colorbar(figure, all_axes, mappable, contour):
+    # like the colorbar of plotly's ggplot2 template: 30 px wide, as high as the plot,
+    # without an outline, and short ticks inside the bar
+    # plotly keeps margins of 80 px, but at least a short colorbar remains
+    plot_height = max((figure.get_figheight() * figure.dpi) - 160, 30)
+    # the bands of a contour plot are as high as the values they span
+    is_contour = isinstance(mappable, mpl.contour.ContourSet)
+    spacing = "proportional" if is_contour else "uniform"
+    options = {"aspect": plot_height / 30, "pad": 0.04, "spacing": spacing}
+    colorbar = figure.colorbar(mappable, ax=all_axes, **options)
+    colorbar.outline.set_visible(False)
+    colorbar.ax.tick_params(direction="in", length=6 * _PX, color=(237 / 255,) * 3)
+    colorbar.set_label(contour.colorbar_label or "")
+    colorbar.locator = _plotly_colorbar_locator(mappable, plot_height)
+    colorbar.formatter = _plotly_colorbar_formatter(*mappable.get_clim())
 
 
 def _set_color_if_not_present(series, color_iterator):
