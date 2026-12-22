@@ -1,0 +1,77 @@
+name: docs
+
+# Build the documentation the way "make doc-preview" does. Every pull request provides the
+# pages as a download and master publishes them on https://vasp-dev.github.io/py4vasp.
+# The documentation of the releases is part of the VASP website and is not updated here.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HUGO_VERSION: 0.172.4
+      HUGO_SHA256: e7a5c3373338eea0dad89f13a612ea2885cf60b25d72f33ce772f4a6f9a82a14
+
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install uv and set the Python version
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: "3.13"
+    - name: Install py4vasp-core with sphinx
+      run: uv sync --locked --package py4vasp-core --extra all --extra sphinx --no-default-groups --group test
+    # The tests of the preview skip themselves without Hugo, so make sure that it runs.
+    - name: Install Hugo
+      run: |
+        file=hugo_${HUGO_VERSION}_linux-amd64.tar.gz
+        curl -sSfLO "https://github.com/gohugoio/hugo/releases/download/v$HUGO_VERSION/$file"
+        echo "$HUGO_SHA256  $file" | sha256sum --check
+        mkdir -p "$RUNNER_TEMP/hugo"
+        tar -xzf "$file" -C "$RUNNER_TEMP/hugo"
+        rm "$file"
+        "$RUNNER_TEMP/hugo/hugo" version
+        echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
+    # Fails for warnings of sphinx, broken links, and pages that are missing.
+    - name: Test the documentation
+      run: uv run --no-sync pytest tests/sphinx
+    - name: Build the documentation
+      run: uv run --no-sync make doc-preview
+    - name: Upload the pages for the review
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: documentation
+        path: docs/_build/preview
+    - name: Upload the pages for the deployment
+      if: github.ref == 'refs/heads/master'
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: docs/_build/preview
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - name: Publish on GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@v5
