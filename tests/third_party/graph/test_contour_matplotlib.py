@@ -434,3 +434,30 @@ def visible_labels(axes):
     labels = [label.get_text() for label in axes.get_yticklabels()]
     visible = lambda location: low - tolerance <= location <= high + tolerance
     return [text for loc, text in zip(locations, labels) if visible(loc)]
+
+
+def test_values_on_a_level_count_as_above_it(rectangle_contour):
+    # cos(x) sin(y) is exactly 0 along whole rows of the grid
+    x = np.linspace(0, 2 * np.pi, 20, endpoint=False)
+    y = np.linspace(0, 2 * np.pi, 18, endpoint=False)
+    rectangle_contour.data = np.outer(np.cos(x), np.sin(y))
+    figure = Graph(rectangle_contour).to_matplotlib()
+    _, lines = filled_and_lines(figure.axes[0])
+    (zero,) = np.flatnonzero(np.isclose(lines.levels, 0))
+    path = lines.get_paths()[zero]
+    starts = np.flatnonzero(path.codes == path.MOVETO)
+    pieces = np.split(path.vertices, starts[1:])
+    # rounding errors must not break the zero line into many short dashes
+    length = lambda piece: np.sum(np.linalg.norm(np.diff(piece, axis=0), axis=1))
+    assert min(length(piece) for piece in pieces) > 1
+
+
+def test_smoothing_keeps_the_range_of_the_data(rectangle_contour, Assert):
+    pytest.importorskip("scipy")
+    rectangle_contour.data = np.zeros((7, 6))
+    rectangle_contour.data[3, 2] = 1
+    rectangle_contour.data[1, 4] = -0.5
+    figure = Graph(rectangle_contour).to_matplotlib()
+    (axes,) = colorbar_axes(figure)
+    # the cubic interpolation overshoots near the peaks, the colorbar must not
+    Assert.allclose(axes.get_ylim(), (-0.5, 1))

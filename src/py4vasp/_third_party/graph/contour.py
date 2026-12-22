@@ -360,13 +360,15 @@ class Contour(trace.Trace):
         if not zmin < zmax:
             return self._draw_matplotlib_constant(axes, x, y, z, zmin, colormap)
         levels = _plotly_contour_levels(zmin, zmax)
+        lowest = min(zmin, np.nanmin(z))
+        highest = max(zmax, np.nanmax(z))
         x, y, z = _refine_for_smooth_contours(x, y, z)
-        z = np.ma.masked_invalid(z)
+        # the cubic interpolation must not reach beyond the data
+        z = np.clip(z, lowest, highest)
+        z = np.ma.masked_invalid(_lift_values_on_levels(z, levels, zmax - zmin))
         # plotly fills each band with the color at its middle, i.e., the bands below
         # the first and above the last level get the colors at the ends of the scale
         colors = colormap(np.linspace(0, 1, len(levels) + 1))
-        lowest = min(zmin, z.min())
-        highest = max(zmax, z.max())
         bounds = [lowest, *levels, highest]
         filled = axes.contourf(x, y, z, levels=bounds, colors=colors)
         lines = axes.contour(
@@ -871,6 +873,15 @@ def _refine_for_smooth_contours(x, y, z):
     columns = closest(fine_x, x).astype(int)
     fine_z[~finite[np.ix_(rows, columns)]] = np.nan
     return fine_x, fine_y, fine_z
+
+
+def _lift_values_on_levels(z, levels, span):
+    # Like plotly, count a value on a level as above it. Values that differ from a
+    # level by rounding errors only are on the level, too.
+    tolerance = 1e-9 * span
+    distance = z[..., np.newaxis] - levels
+    on_level = np.any(np.abs(distance) <= tolerance, axis=-1)
+    return np.where(on_level, z + 2 * tolerance, z)
 
 
 def _refine_line(line):
