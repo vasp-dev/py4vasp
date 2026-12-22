@@ -84,7 +84,9 @@ def test_converting_graph_to_csv_rejects_missing_directory():
 def test_converting_graph_to_image():
     example = ExampleGraph()
     example.to_image()
-    GRAPH.to_image.assert_called_once_with(example._path / "example_graph.png", backend="auto")
+    GRAPH.to_image.assert_called_once_with(
+        example._path / "example_graph.png", backend="auto"
+    )
 
 
 def test_converting_graph_to_csv_with_relative_filename():
@@ -109,7 +111,9 @@ def test_converting_graph_to_csv_with_absolute_filename():
 def test_converting_graph_to_image_with_filename():
     example = ExampleGraph()
     example.to_image(filename="example.jpg")
-    GRAPH.to_image.assert_called_once_with(example._path / "example.jpg", backend="auto")
+    GRAPH.to_image.assert_called_once_with(
+        example._path / "example.jpg", backend="auto"
+    )
 
 
 def test_converting_graph_to_image_with_backend():

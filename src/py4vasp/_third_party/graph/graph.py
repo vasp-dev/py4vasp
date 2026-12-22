@@ -1112,7 +1112,9 @@ You can
 
     def _write_image_with_any_backend(self, path):
         if _PlotlyExport.failure is None:
-            reason = _reason_plotly_cannot_export() or self._try_writing_with_plotly(path)
+            reason = _reason_plotly_cannot_export() or self._try_writing_with_plotly(
+                path
+            )
             if reason is None:
                 return
             if not import_.is_imported(mpl):

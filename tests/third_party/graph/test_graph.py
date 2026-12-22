@@ -1409,7 +1409,9 @@ def test_to_image_without_plotly_and_matplotlib(parabola, tmp_path, without_matp
     graph = Graph(parabola)
     missing = import_.optional("py4vasp_missing_module")
     with patch("py4vasp._third_party.graph.graph.go", missing):
-        with pytest.raises(exception.ModuleNotInstalled, match="(?s)plotly.*matplotlib"):
+        with pytest.raises(
+            exception.ModuleNotInstalled, match="(?s)plotly.*matplotlib"
+        ):
             graph.to_image(tmp_path / "graph.png")
 
 
