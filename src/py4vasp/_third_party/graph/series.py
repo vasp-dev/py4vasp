@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import colorsys
 import re
 from dataclasses import dataclass, fields
 from typing import Generator, Optional, Tuple, Union
@@ -36,6 +37,10 @@ _MATPLOTLIB_MARKERS = {
     "x": "X",
     "diamond": "D",
     "cross": "P",
+    "hexagon": "h",
+    "pentagon": "p",
+    "triangle-left": "<",
+    "triangle-right": ">",
 }
 # plotly draws these symbols larger or smaller than the nominal size of the marker;
 # measured by comparing images of both backends
@@ -494,8 +499,12 @@ class Series(trace.Trace):
         symbol, nominal_size = self._marker_symbol_and_size()
         if size is None:
             size = nominal_size or _PLOTLY_DEFAULT_MARKER_SIZE
+        if symbol not in _MATPLOTLIB_MARKERS:
+            known = ", ".join(f"'{name}'" for name in _SYMBOL_ALIASES)
+            message = f"The marker '{symbol}' cannot be drawn with matplotlib. Please use one of {known} or use to_plotly."
+            raise exception.NotImplemented(message)
         scale = _PIXEL_TO_POINT * _MATPLOTLIB_MARKER_SCALE.get(symbol, 1)
-        return _MATPLOTLIB_MARKERS.get(symbol, symbol), size * scale
+        return _MATPLOTLIB_MARKERS[symbol], size * scale
 
     def _matplotlib_label(self, first_trace):
         # matplotlib leaves labels starting with an underscore out of the legend
@@ -586,18 +595,27 @@ def _sample_bezier(control_points):
 
 
 _CSS_RGB = re.compile(r"rgba?\(([^)]*)\)")
+_CSS_HSL = re.compile(r"hsla?\(([^)]*)\)")
 
 
 def _matplotlib_color(color):
     """Translate a plotly (CSS) color into one matplotlib understands. Names and hex
-    codes are shared, only the functional notation rgb(...) and rgba(...) differs."""
+    codes are shared, only the functional notations rgb(...) and hsl(...) differ."""
     if color is None:
         return None
-    match = _CSS_RGB.fullmatch(color.replace(" ", ""))
-    if match is None:
-        return color
-    red, green, blue, *alpha = (float(value) for value in match.group(1).split(","))
-    return (red / 255, green / 255, blue / 255, *alpha)
+    color_without_spaces = color.replace(" ", "")
+    if match := _CSS_RGB.fullmatch(color_without_spaces):
+        red, green, blue, *alpha = (float(value) for value in match.group(1).split(","))
+        return (red / 255, green / 255, blue / 255, *alpha)
+    if match := _CSS_HSL.fullmatch(color_without_spaces):
+        hue, saturation, lightness, *alpha = match.group(1).split(",")
+        rgb = colorsys.hls_to_rgb(
+            float(hue) / 360,
+            float(lightness.rstrip("%")) / 100,
+            float(saturation.rstrip("%")) / 100,
+        )
+        return (*rgb, *(float(value) for value in alpha))
+    return color
 
 
 Series._fields = tuple(field.name for field in fields(Series))

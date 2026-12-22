@@ -621,3 +621,34 @@ def test_weight_mode_color_without_weight(sine, recwarn):
     (line,) = Graph(sine).to_matplotlib().axes[0].lines
     assert mcolors.same_color(line.get_color(), "red")
     assert len(recwarn) == 0
+
+
+@pytest.mark.parametrize(
+    "color, expected",
+    [("hsl(120, 100%, 25%)", (0, 0.5, 0, 1)), ("hsla(0,100%,50%,0.5)", (1, 0, 0, 0.5))],
+)
+def test_hsl_color(parabola, color, expected, Assert):
+    parabola.color = color
+    (line,) = Graph(parabola).to_matplotlib().axes[0].lines
+    Assert.allclose(mcolors.to_rgba(line.get_color(), line.get_alpha()), expected)
+
+
+@pytest.mark.parametrize(
+    "symbol, expected",
+    [
+        ("hexagon", "h"),
+        ("pentagon", "p"),
+        ("triangle-left", "<"),
+        ("triangle-right", ">"),
+    ],
+)
+def test_more_plotly_markers(parabola, symbol, expected):
+    parabola.marker = symbol
+    (line,) = Graph(parabola).to_matplotlib().axes[0].lines
+    assert line.get_marker() == expected
+
+
+def test_unknown_marker_is_not_implemented(parabola):
+    parabola.marker = "star-triangle-up-open"
+    with pytest.raises(exception.NotImplemented, match="star-triangle-up-open"):
+        Graph(parabola).to_matplotlib()
