@@ -290,6 +290,20 @@ class Contour(trace.Trace):
         data = np.tile(self.data, self.supercell).T
         return lattice_supercell, data
 
+    # The data at the points where it was computed and not how it is drawn: without
+    # interpolating, shifting, or clipping. One entry per point, the second lattice
+    # vector runs fastest.
+    def _to_columns(self):
+        x, y = self._grid_positions()
+        data = np.tile(self.data, self.supercell)
+        return {"x": x, "y": y, "value": data.flatten()}
+
+    def _grid_positions(self):
+        number_points = self.data.shape[-2:]
+        steps = np.asarray(self.lattice.vectors) / np.reshape(number_points, (2, 1))
+        indices = np.indices(np.multiply(number_points, self.supercell))
+        return steps.T @ indices.reshape(2, -1)
+
     # Draw the contour into the given matplotlib axes like plotly would and return
     # the artist whose colors a colorbar should explain.
     def _draw_matplotlib(self, axes):

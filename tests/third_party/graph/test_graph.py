@@ -641,6 +641,64 @@ def test_write_csv(tmp_path, two_fatbands, non_numpy, Assert):
     Assert.allclose(ref_rounded, actual_rounded)
 
 
+def grid_positions(contour):
+    # the points where VASP computed the data, the second lattice vector runs fastest
+    a, b = np.asarray(contour.lattice.vectors)
+    *_, number_a, number_b = contour.data.shape
+    repeat_a, repeat_b = contour.supercell
+    positions = [
+        i / number_a * a + j / number_b * b
+        for i in range(repeat_a * number_a)
+        for j in range(repeat_b * number_b)
+    ]
+    return np.transpose(positions)
+
+
+@pytest.mark.parametrize("name", ["rectangle_contour", "tilted_contour"])
+@pytest.mark.parametrize("supercell", [(1, 1), (2, 3)])
+def test_convert_contour_to_frame(name, supercell, request, Assert):
+    pytest.importorskip("pandas")
+    contour = request.getfixturevalue(name)
+    contour.supercell = supercell
+    df = Graph(contour).to_frame()
+    label = contour.label.replace(" ", "_")
+    assert list(df.columns) == [f"{label}.x", f"{label}.y", f"{label}.value"]
+    x, y = grid_positions(contour)
+    Assert.allclose(df[f"{label}.x"], x)
+    Assert.allclose(df[f"{label}.y"], y)
+    Assert.allclose(df[f"{label}.value"], np.tile(contour.data, supercell).flatten())
+
+
+def test_contour_frame_does_not_depend_on_drawing(rectangle_contour):
+    pd = pytest.importorskip("pandas")
+    expected = Graph(rectangle_contour).to_frame()
+    rectangle_contour.isolevels = False
+    rectangle_contour.traces_as_periodic = True
+    rectangle_contour.color_limits = (2, 3)
+    pd.testing.assert_frame_equal(Graph(rectangle_contour).to_frame(), expected)
+
+
+def test_convert_contours_and_series_to_frame(
+    rectangle_contour, tilted_contour, parabola, Assert
+):
+    pytest.importorskip("pandas")
+    df = Graph([rectangle_contour, parabola, tilted_contour]).to_frame()
+    assert len(df.columns) == 8
+    assert len(df) == 2 * tilted_contour.data.size
+    actual = df["rectangle_contour.value"].dropna()
+    Assert.allclose(actual, rectangle_contour.data.flatten())
+    Assert.allclose(df["parabola.y"].dropna(), parabola.y)
+
+
+def test_convert_contour_without_label_to_frame(rectangle_contour):
+    pytest.importorskip("pandas")
+    rectangle_contour.label = ""
+    df = Graph([rectangle_contour, rectangle_contour]).to_frame()
+    assert len(set(df.columns)) == 6
+    suffixes = [column.split(".")[-1] for column in df.columns]
+    assert suffixes == 2 * ["x", "y", "value"]
+
+
 def test_convert_different_length_series_to_frame(parabola, two_lines, Assert):
     pytest.importorskip("pandas")
     sequence = [two_lines, parabola]

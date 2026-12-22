@@ -266,6 +266,11 @@ of the graph and are set before converting it
 >>> graph.series[0].color_limits = (-10, 10)
 >>> graph.to_matplotlib().savefig("density.png")
 
+`to_frame` and `to_csv` export the data behind such a plot with one row for every grid
+point: its position in the plane and the value there
+
+>>> graph.to_csv("density.csv")
+
 If your calculation is not in the root directory, you can create your own
 instance
 
