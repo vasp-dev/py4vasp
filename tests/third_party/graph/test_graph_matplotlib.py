@@ -545,3 +545,49 @@ def test_dates_keep_their_labels():
 def test_strings_keep_their_labels():
     figure = Graph(Series(["a", "b", "c"], [1, 2, 3], "text")).to_matplotlib()
     assert drawn_labels(figure.axes[0].xaxis) == ["a", "b", "c"]
+
+
+def test_spline_of_empty_series():
+    series = Series(x=[], y=[], label="empty", interpolation="spline")
+    (line,) = Graph(series).to_matplotlib().axes[0].lines
+    assert len(line.get_xdata()) == 0
+
+
+def test_spline_with_gap(Assert):
+    # like plotly, a missing value splits the curve and each part is smooth
+    x = np.arange(10.0)
+    y = np.sin(x)
+    y[5] = np.nan
+    series = Series(x=x, y=y, label="gap", interpolation="spline")
+    (line,) = Graph(series).to_matplotlib().axes[0].lines
+    curve = np.array(line.get_data()).T
+    finite = np.isfinite(y)
+    assert contains_points(curve, np.array((x[finite], y[finite])).T)
+    drawn = curve[np.isfinite(curve).all(axis=1)]
+    assert not np.any((drawn[:, 0] > 4) & (drawn[:, 0] < 6))
+
+
+def test_spline_on_log_axis():
+    # plotly computes the spline in pixels, i.e., after the logarithm; for these
+    # points the curve passes through the same point as in test_spline_follows_plotly
+    series = Series(x=[1, 10, 100], y=[1, 10, 1], interpolation="spline")
+    (line,) = Graph(series, xscale="log").to_matplotlib().axes[0].lines
+    curve = np.array(line.get_data()).T
+    assert contains_points(curve, [(10 ** (7 / 12), 1 + 9 * 3 / 4)])
+
+
+def test_short_spline_with_gap_marks_data_points(Assert):
+    x = np.arange(7.0)
+    y = np.array([0, 1, 0, np.nan, 1, 0, 1])
+    series = Series(x=x, y=y, interpolation="spline")
+    (line,) = Graph(series).to_matplotlib().axes[0].lines
+    marked = line.get_xydata()[line.get_markevery()]
+    finite = np.isfinite(y)
+    Assert.allclose(marked, np.array((x[finite], y[finite])).T)
+
+
+def test_spline_with_dates_is_not_implemented():
+    x = np.arange("2026-01-01", "2026-01-05", dtype="datetime64[D]")
+    series = Series(x, [0, 1, 0, 1], "dates", interpolation="spline")
+    with pytest.raises(exception.NotImplemented):
+        Graph(series).to_matplotlib()

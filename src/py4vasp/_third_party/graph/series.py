@@ -375,7 +375,9 @@ class Series(trace.Trace):
 
     def _draw_matplotlib_line(self, axes, y, label):
         style = self._matplotlib_line_style()
-        x, y = self._interpolate_matplotlib(axes, self.x, y)
+        x, y, data_points = self._interpolate_matplotlib(axes, self.x, y)
+        if "marker" in style:
+            style["markevery"] = data_points
         axes.plot(x, y, color=_matplotlib_color(self.color), label=label, **style)
 
     def _draw_matplotlib_area(self, axes, y, weight, label):
@@ -395,16 +397,38 @@ class Series(trace.Trace):
         )
         outline_x = np.concatenate((x, x[::-1]))
         outline_y = np.concatenate((lower, upper[::-1]))
-        outline_x, outline_y = self._interpolate_matplotlib(axes, outline_x, outline_y)
+        outline_x, outline_y, _ = self._interpolate_matplotlib(
+            axes, outline_x, outline_y
+        )
         axes.fill(outline_x, outline_y, color=color, linewidth=0, label=label)
 
     def _interpolate_matplotlib(self, axes, x, y):
+        # returns the drawn curve and the indices of the data points on it
         if self._line_shape() == "linear":
-            return x, y
-        # plotly computes the spline in pixels, so scale the data to the axes size
-        scale = np.array((axes.bbox.width, axes.bbox.height)) / _span(x, y)
-        points = np.array((x, y)).T * scale
-        return (_plotly_spline(points) / scale).T
+            return x, y, None
+        if not np.issubdtype(np.asarray(x).dtype, np.number):
+            message = f"The interpolation '{self.interpolation}' requires numerical x values to be drawn with matplotlib. Please convert x to numbers or use to_plotly."
+            raise exception.NotImplemented(message)
+        # plotly computes the spline in pixels, i.e., after the scale of the axes (e.g.
+        # a logarithm) and in proportion to the size of the axes
+        transforms = (axes.xaxis.get_transform(), axes.yaxis.get_transform())
+        points = np.array(
+            [
+                transform.transform(np.asarray(values, dtype=float))
+                for transform, values in zip(transforms, (x, y))
+            ]
+        ).T
+        runs = _finite_runs(points)
+        if not runs:
+            return x, y, None
+        span = _span(*np.concatenate([points[run] for run in runs]).T)
+        scale = np.array((axes.bbox.width, axes.bbox.height)) / span
+        curve, data_points = _plotly_spline_with_gaps(points, runs, scale)
+        x, y = (
+            transform.inverted().transform(values)
+            for transform, values in zip(transforms, curve.T)
+        )
+        return x, y, data_points
 
     def _draw_matplotlib_scaled_points(self, axes, y, weight, label):
         if weight is None:
@@ -451,7 +475,6 @@ class Series(trace.Trace):
             return {
                 "marker": "o",
                 "markersize": _PLOTLY_DEFAULT_MARKER_SIZE * _PIXEL_TO_POINT,
-                "markevery": self._data_points_on_curve(),
             }
         return {}
 
@@ -460,12 +483,6 @@ class Series(trace.Trace):
             return True
         # plotly.js adds markers to a line with few points, e.g., a single point
         return self._is_line() and len(self.x) < _PLOTLY_LINES_ONLY
-
-    def _data_points_on_curve(self):
-        # a spline has _SPLINE_SAMPLES points per data point, mark only the data
-        if self._line_shape() == "spline" and len(self.x) >= 3:
-            return slice(0, None, _SPLINE_SAMPLES)
-        return None
 
     def _matplotlib_marker(self, size=None):
         # returns the matplotlib marker and its diameter in points; the size is given
@@ -487,6 +504,30 @@ class Series(trace.Trace):
 _SPLINE_SAMPLES = 16
 # plotly uses a centripetal Catmull-Rom spline with a smoothing of 1
 _CATMULL_ROM_EXPONENT = 0.5
+
+
+def _finite_runs(points):
+    # indices of the consecutive points without a missing value
+    finite = np.isfinite(points).all(axis=1)
+    edges = np.diff(np.concatenate(([0], finite.astype(int), [0])))
+    starts = np.flatnonzero(edges == 1)
+    ends = np.flatnonzero(edges == -1)
+    return [np.arange(start, end) for start, end in zip(starts, ends)]
+
+
+def _plotly_spline_with_gaps(points, runs, scale):
+    # like plotly, a missing value interrupts the curve and each part is smooth
+    pieces = []
+    data_points = []
+    offset = 0
+    gap = np.full((1, 2), np.nan)
+    for run in runs:
+        piece = _plotly_spline(points[run] * scale) / scale
+        step = _SPLINE_SAMPLES if len(run) >= 3 else 1
+        data_points.extend(offset + step * np.arange(len(run)))
+        pieces += [piece, gap]
+        offset += len(piece) + 1
+    return np.concatenate(pieces[:-1]), data_points
 
 
 def _span(x, y):

@@ -471,6 +471,7 @@ class Graph(Sequence):
         with mpl.rc_context(_PLOTLY_LOOK):
             figure = self._make_matplotlib_figure()
             all_axes = self._make_matplotlib_axes(figure)
+            self._set_matplotlib_scales(all_axes)
             for series in self._series_with_colors():
                 series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
             self._set_matplotlib_margins(all_axes)
@@ -541,8 +542,6 @@ class Graph(Sequence):
             first.set_xlim(self.xrange)
         if self.yrange:
             first.set_ylim(self.yrange)
-        if self.xscale:
-            first.set_xscale(self.xscale)
         if self._subplot_on:
             self._set_matplotlib_subplot_labels(all_axes)
         else:
@@ -560,10 +559,19 @@ class Graph(Sequence):
         first, *secondary = all_axes
         first.set_xlabel(self.xlabel or "")
         first.set_ylabel(self.ylabel or "")
-        if self.yscale:
-            first.set_yscale(self.yscale)
         for axes in secondary:
             axes.set_ylabel(self.y2label or "")
+
+    def _set_matplotlib_scales(self, all_axes):
+        # set before drawing, because splines are computed on the scaled axes
+        first, *others = all_axes
+        if self.xscale:
+            first.set_xscale(self.xscale)
+        if self._subplot_on:
+            return
+        if self.yscale:
+            first.set_yscale(self.yscale)
+        for axes in others:
             if self.y2scale:
                 axes.set_yscale(self.y2scale)
 
