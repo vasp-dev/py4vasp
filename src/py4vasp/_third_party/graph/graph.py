@@ -467,6 +467,7 @@ class Graph(Sequence):
         >>> (path / "my_graph.png").exists()
         True
         """
+        self._raise_error_if_contours_are_drawn_with_matplotlib()
         with mpl.rc_context(_PLOTLY_LOOK):
             figure = self._make_matplotlib_figure()
             all_axes = self._make_matplotlib_axes(figure)
@@ -493,6 +494,12 @@ class Graph(Sequence):
         ):
             for axes in all_axes:
                 axes.margins(x=0)
+
+    def _raise_error_if_contours_are_drawn_with_matplotlib(self):
+        if not self._any_are_contour():
+            return
+        message = "Contour, heatmap, and quiver plots cannot be drawn with matplotlib yet; only line plots can. Please use to_plotly or to_image to look at or save this graph."
+        raise exception.NotImplemented(message)
 
     def _make_matplotlib_figure(self):
         dpi = 100
