@@ -26,5 +26,11 @@ that starts and dies raises choreographer's `BrowserFailedError` instead.
    Document "saving figures on clusters" in `docs/_index.rst`, and route
    `scripts/error_analysis.py`, which calls `write_image` directly, through `to_image`.
 
+3. **Several panels in one figure.** The standard band structure next to its density of
+   states cannot be drawn: `+` refuses graphs with different y labels and
+   `to_matplotlib` always creates its own figure. An optional `axes` argument (draw into
+   the given matplotlib axes) would let users arrange py4vasp graphs in their own
+   subplots; the legend would then belong to those axes.
+
 Before each PR, render every figure kind with both backends and compare them side by
 side, as was done for the series.
