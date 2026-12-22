@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from py4vasp import _config, exception
-from py4vasp._third_party.graph import Contour, Graph, Marker, Series
+from py4vasp._third_party.graph import Contour, Graph, Marker, Mixin, Series
 from py4vasp._third_party.graph.graph import resolve_output_path
 from py4vasp._util import import_
 from py4vasp._util import import_, slicing
@@ -1423,13 +1423,53 @@ def test_to_image_keeps_other_errors_of_plotly(parabola, tmp_path):
 
 @pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
 def test_to_image_with_plotly_does_not_fall_back(parabola, tmp_path, error):
-    make_error, _ = PLOTLY_EXPORT_ERRORS[error]
+    make_error, reason = PLOTLY_EXPORT_ERRORS[error]
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
         to_plotly.return_value.write_image.side_effect = make_error()
-        with pytest.raises(RuntimeError):
+        with pytest.raises(exception.ModuleNotInstalled) as error_info:
             graph.to_image(tmp_path / "graph.png", backend="plotly")
+    message = str(error_info.value)
+    assert re.search(f"(?s){reason}", message)
+    assert 'backend="matplotlib"' in message
     assert not (tmp_path / "graph.png").exists()
+
+
+class ParabolaQuantity(Mixin):
+    def __init__(self, graph, path):
+        self._graph = graph
+        self._path = path
+
+    def to_graph(self):
+        return self._graph
+
+
+@pytest.mark.parametrize("via", ["graph", "quantity"])
+def test_fallback_warns_at_the_line_of_the_user(parabola, tmp_path, via):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    quantity = ParabolaQuantity(graph, tmp_path)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with pytest.warns(UserWarning) as record:
+            if via == "graph":
+                graph.to_image(tmp_path / "graph.png")
+            else:
+                quantity.to_image(filename="graph.png")
+    assert [warning.filename for warning in record] == [__file__]
+
+
+def test_fallback_warns_once_and_skips_plotly_afterwards(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with pytest.warns(UserWarning, match="rest of this Python session") as record:
+            graph.to_image(tmp_path / "first.png")
+            graph.to_image(tmp_path / "second.png")
+        to_plotly.assert_called_once()
+    assert len(record) == 1
+    assert (tmp_path / "second.png").stat().st_size > 0
 
 
 def test_to_image_of_combined_graph(parabola, sine):

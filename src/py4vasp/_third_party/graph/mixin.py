@@ -166,14 +166,16 @@ class Mixin(abc.ABC):
         py4vasp.exception.FileAccessError
             If the directory the image should be saved to does not exist.
         py4vasp.exception.ModuleNotInstalled
-            If the chosen backend is not installed or, for "auto", if plotly cannot
-            export images and matplotlib is not installed. The message lists the ways
-            to make the export work.
+            If the chosen backend cannot save images, e.g. "plotly" finds no web
+            browser, or, for "auto", if plotly cannot export images and matplotlib is
+            not installed. The message lists the ways to make the export work.
 
         Warns
         -----
         UserWarning
             If "auto" falls back to matplotlib; the warning says why plotly failed.
+            It appears once: for the rest of the Python session, "auto" draws with
+            matplotlib without trying plotly again.
 
         Notes
         -----

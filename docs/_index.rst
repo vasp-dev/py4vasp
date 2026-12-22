@@ -240,9 +240,10 @@ and ``dense`` created with ``Calculation.from_path`` (see below)
 
 `to_image` draws the image with plotly, whose image export needs a web browser such
 as Chrome. On a machine without one, e.g. a compute node of a cluster, `to_image`
-warns and draws the image with matplotlib instead. The image looks like the plotly
-one, but not exactly. Pass ``backend="matplotlib"`` to skip trying plotly, e.g. in a
-job script, or ``backend="plotly"`` to get an error instead of the fallback
+warns once and draws this and every later image of the Python session with matplotlib
+instead. The image looks like the plotly one, but not exactly. Pass
+``backend="matplotlib"`` to skip trying plotly, e.g. in a job script, or
+``backend="plotly"`` to get an error instead of the fallback
 
 >>> graph.to_image("comparison.png", backend="matplotlib")
 

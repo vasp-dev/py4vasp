@@ -1042,14 +1042,16 @@ class Graph(Sequence):
         py4vasp.exception.FileAccessError
             If the directory the image should be saved to does not exist.
         py4vasp.exception.ModuleNotInstalled
-            If the chosen backend is not installed or, for "auto", if plotly cannot
-            export images and matplotlib is not installed. The message lists the ways
-            to make the export work.
+            If the chosen backend cannot save images, e.g. "plotly" finds no web
+            browser, or, for "auto", if plotly cannot export images and matplotlib is
+            not installed. The message lists the ways to make the export work.
 
         Warns
         -----
         UserWarning
             If "auto" falls back to matplotlib; the warning says why plotly failed.
+            It appears once: for the rest of the Python session, "auto" draws with
+            matplotlib without trying plotly again.
 
         Examples
         --------
@@ -1087,24 +1089,37 @@ class Graph(Sequence):
         check_image_backend(backend)
         path = resolve_output_path(filename, Path.cwd())
         if backend == "plotly":
-            self.to_plotly().write_image(path)
+            self._write_image_with_plotly(path)
         elif backend == "matplotlib":
             _raise_error_if_matplotlib_is_missing()
             self.to_matplotlib().savefig(path)
         else:
             self._write_image_with_any_backend(path)
 
+    def _write_image_with_plotly(self, path):
+        reason = self._try_writing_with_plotly(path)
+        if reason is not None:
+            message = f"""\
+Could not save the image with plotly because {reason}.
+You can
+  * pass backend="matplotlib" to draw the image with matplotlib instead;
+  * {_HOW_TO_FIX_PLOTLY_EXPORT}"""
+            raise exception.ModuleNotInstalled(message)
+
     def _write_image_with_any_backend(self, path):
-        reason = _reason_plotly_cannot_export() or self._try_writing_with_plotly(path)
-        if reason is None:
-            return
-        if not import_.is_imported(mpl):
-            raise exception.ModuleNotInstalled(_no_route_to_an_image(reason))
-        message = f"""\
+        if _PlotlyExport.failure is None:
+            reason = _reason_plotly_cannot_export() or self._try_writing_with_plotly(path)
+            if reason is None:
+                return
+            if not import_.is_imported(mpl):
+                raise exception.ModuleNotInstalled(_no_route_to_an_image(reason))
+            _PlotlyExport.failure = reason
+            message = f"""\
 Could not save the image with plotly because {reason}.
 py4vasp draws the image with matplotlib instead, so it may differ a little from the
-plotly figure. Pass backend="matplotlib" to skip trying plotly."""
-        warnings.warn(message, UserWarning, stacklevel=3)
+plotly figure, and does so for the rest of this Python session without trying plotly
+again. Pass backend="matplotlib" to skip trying plotly."""
+            warnings.warn(message, UserWarning, stacklevel=_stacklevel_of_the_user())
         self.to_matplotlib().savefig(path)
 
     def _try_writing_with_plotly(self, path):
@@ -1283,6 +1298,14 @@ install it, e.g., with `pip install matplotlib` or `pip install py4vasp-core[plo
     raise exception.ModuleNotInstalled(message)
 
 
+_HOW_TO_FIX_PLOTLY_EXPORT = """\
+make the image export of plotly work: it needs the packages plotly and kaleido
+    and a web browser such as Chrome. `plotly_get_chrome` downloads one; set the
+    environment variable BROWSER_PATH to use a browser you installed yourself, e.g.,
+    chrome-headless-shell. On Linux, the browser needs system libraries such as
+    libgbm.so.1."""
+
+
 def _no_route_to_an_image(reason):
     return f"""\
 Could not save the image with plotly because {reason}.
@@ -1290,12 +1313,24 @@ py4vasp would draw the image with matplotlib instead, but matplotlib is not inst
 You can
   * install matplotlib, e.g., with `pip install matplotlib` or
     `pip install py4vasp-core[plot]`;
-  * make the image export of plotly work: it needs the packages plotly and kaleido
-    and a web browser such as Chrome. `plotly_get_chrome` downloads one; set the
-    environment variable BROWSER_PATH to use a browser you installed yourself, e.g.,
-    chrome-headless-shell. On Linux, the browser needs system libraries such as
-    libgbm.so.1;
-  * save the data with to_csv or to_frame and plot it with another program."""
+  * save the data with to_csv or to_frame and plot it with another program;
+  * {_HOW_TO_FIX_PLOTLY_EXPORT}"""
+
+
+def _stacklevel_of_the_user():
+    "Count the frames up to the first one outside of py4vasp, i.e., the user's code."
+    py4vasp_directory = str(Path(__file__).parents[2])
+    frame = sys._getframe(1)
+    stacklevel = 1
+    while frame is not None and frame.f_code.co_filename.startswith(py4vasp_directory):
+        frame = frame.f_back
+        stacklevel += 1
+    return stacklevel
+
+
+class _PlotlyExport:
+    # the reason plotly could not export an image in this Python session, if it failed
+    failure = None
 
 
 def _reason_plotly_cannot_export():
