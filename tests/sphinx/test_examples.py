@@ -590,7 +590,7 @@ projection.
 
     *   To select a **source** other than the default mesh specified in the KPOINTS
         file, choose e.g. “kpoints_opt” if you used a KPOINTS_OPT file, or “qp” after a
-        GW calculation; [`selections()`](Dos/selections) lists every source. Nest a projection
+        GW calculation; [`selections()`](.#Dos-selections) lists every source. Nest a projection
         inside the source, e.g. *kpoints_opt(Sr(d))*, if VASP wrote projections for it.
 
 
@@ -610,7 +610,7 @@ projection.
     an orbital raises an error, but you can still select atoms and spins.
 
     If you are unsure about the specific projections that are available,
-    [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
+    [`selections()`](.#Dos-selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
 
 
@@ -723,7 +723,7 @@ corresponding to the selected projections.
 
     *   To select a **source** other than the default mesh specified in the KPOINTS
         file, choose e.g. “kpoints_opt” if you used a KPOINTS_OPT file, or “qp” after a
-        GW calculation; [`selections()`](Dos/selections) lists every source. Nest a projection
+        GW calculation; [`selections()`](.#Dos-selections) lists every source. Nest a projection
         inside the source, e.g. *kpoints_opt(Sr(d))*, if VASP wrote projections for it.
 
 
@@ -743,7 +743,7 @@ corresponding to the selected projections.
     an orbital raises an error, but you can still select atoms and spins.
 
     If you are unsure about the specific projections that are available,
-    [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
+    [`selections()`](.#Dos-selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
 
 

@@ -25,6 +25,23 @@ def _construct_hugo_shortcode(text: str) -> str:
     return f"{{{{< {text} >}}}}"
 
 
+def _get_url(docname: str) -> str:
+    """Hugo uses lowercase URLs and represents index files by the name of the folder."""
+    folder, name = posixpath.split(docname)
+    url = folder if name in ("_index", "index") else docname
+    return url.lower() or "."
+
+
+def _get_breadcrumbs_from_name(name: str) -> list[str]:
+    """Split the name of an object omitting the parts that are the same for all."""
+    breadcrumbs = name.split(".")
+    if breadcrumbs and breadcrumbs[0] == "py4vasp":
+        breadcrumbs.pop(0)
+    if breadcrumbs and breadcrumbs[0] == "_calculation":
+        breadcrumbs[0] = "calculation"
+    return breadcrumbs
+
+
 class Indentation:
     """A simple data class to track the current indentation level."""
 
@@ -75,8 +92,11 @@ class HugoTranslator(NodeVisitor):
     method is defined.
     """
 
-    def __init__(self, document):
+    def __init__(self, document, python_objects=None):
         """Initialize the translator with tracking state for Hugo conversion.
+
+        The python_objects are the ones that Sphinx found in all of the documentation,
+        they are necessary to link to the page that describes them.
 
         We track has_title to ensure Hugo front matter is only added once at the document start.
         Section level tracking is necessary because Markdown headers are flat (# ## ###) while
@@ -84,6 +104,7 @@ class HugoTranslator(NodeVisitor):
         appropriate number of hash symbols.
         """
         self.document = document
+        self.python_objects = python_objects or {}
         self.frontmatter_created = False
         self.section_level = 0
         self.indentation_stack = [Indentation(0)]
@@ -589,39 +610,38 @@ date = "{current_date}"
         so we can now close the link with the URI that was stored in visit.
         We clean up the temporary state to avoid interference with other links.
         """
-        reference = node.get("reftitle", "")
-        anchor = ""
-        if not reference:
-            link = node.get("refuri", "")
-            self.content += f"]({link})"
-            return
-        if reference == "py4vasp.Calculation":
-            reference = "calculation/calculation"
-        elif reference.startswith("py4vasp.Calculation"):
-            parts = reference.split(".")
-            assert len(parts) == 3, f"Invalid reference format: {reference}"
-            if parts[2] in _calculation.QUANTITIES:
-                reference = f"calculation/{parts[2]}"
-            else:
-                reference = f"calculation/calculation"
-                anchor = f"Calculation-{parts[2]}"
-        elif reference.startswith("py4vasp._calculation"):
-            parts = reference.split(".")
-            assert len(parts) >= 3, f"Invalid reference format: {reference}"
-            reference = f"calculation/{parts[2]}"
-            if len(parts) >= 5:
-                anchor = f"{parts[3]}-{parts[4]}"
+        self.content += f"]({self._get_link(node)})"
+
+    def _get_link(self, node):
+        name = node.get("reftitle", "")
+        if name in self.python_objects:
+            return self._get_link_to_python_object(name)
+        if refid := node.get("refid"):
+            return f"#{refid}"
+        return node.get("refuri", "")
+
+    def _get_link_to_python_object(self, name):
+        """Construct the link from the page that Sphinx assigned to the object.
+
+        The anchors have to agree with the ones that the shortcodes define.
+        """
+        target = self.python_objects[name]
+        # The website does not include the hidden pages. They duplicate the class that
+        # is documented in the page with the same name.
+        page = _get_url(target.docname.removeprefix("hidden/"))
+        link = posixpath.relpath(page, _get_url(self.document.source))
+        *breadcrumbs, name = _get_breadcrumbs_from_name(name)
+        is_topic_of_page = posixpath.basename(page).replace(
+            "_", ""
+        ) == name.lower().replace("_", "")
+        if target.objtype in ("method", "property", "attribute"):
+            return f"{link}#{breadcrumbs[-1]}-{name}"
+        elif target.objtype == "module" or is_topic_of_page:
+            return link
+        elif target.objtype in ("class", "data"):
+            return f"{link}#{self._get_module_name(breadcrumbs)}-{name}"
         else:
-            reference = reference.removeprefix("py4vasp.")
-            reference = reference.replace(".", "/")
-        # index files are represented by folder names in Hugo
-        source = self.document.source
-        source = source.removesuffix("_index").removesuffix("index")
-        relative_path = posixpath.relpath(reference, source or ".")
-        if anchor:
-            self.content += f"]({relative_path}#{anchor})"
-        else:
-            self.content += f"]({relative_path})"
+            return f"{link}#{name}"
 
     def visit_target(self, node):
         """Create HTML anchor tags for internal reference targets.
@@ -663,7 +683,8 @@ date = "{current_date}"
         """
         # Check if this is a cross-reference (std-ref)
         classes = node.get("classes", [])
-        if "std-ref" in classes:
+        is_resolved = node.parent.__class__.__name__ == "reference"
+        if "std-ref" in classes and not is_resolved:
             # This is an internal cross-reference, create a link
             # We need to get the target from somewhere - let's use the text content
             # as the anchor since that's what Sphinx typically does
@@ -896,11 +917,7 @@ date = "{current_date}"
     def visit_desc(self, node):
         self._construct_new_anchor_id(node)
         self.section_level += 1
-        breadcrumbs = self._get_breadcrumbs()
-        if breadcrumbs and breadcrumbs[0] == "py4vasp":
-            breadcrumbs.pop(0)
-        if breadcrumbs and breadcrumbs[0] == "_calculation":
-            breadcrumbs[0] = "calculation"
+        breadcrumbs = _get_breadcrumbs_from_name(".".join(self._get_breadcrumbs()))
         objtype = self._get_latest_objtype()
         name = self._get_latest_name()
 

@@ -273,23 +273,23 @@ An inner class for testing nested class documentation.
 def test_autosummary(sphinx_app):
     content = read_file_content(sphinx_app.outdir, "index.md")
     expected_content = """\
-[`ExampleClass`](example_class/ExampleClass)
+[`ExampleClass`](example_class)
 : <!---->
     This is an example class for testing Sphinx autodoc.
 
-[`ExampleModule`](example_module/ExampleModule)
+[`ExampleModule`](example_module)
 : <!---->
     A simple example module to demonstrate Sphinx autodoc capabilities.
 
-[`ExampleDataClass`](example_module/ExampleDataClass)
+[`ExampleDataClass`](example_module#example_module-ExampleDataClass)
 : <!---->
     An example data class for testing Sphinx autodoc.
 
-[`InnerClass`](inner/inner_class/InnerClass)
+[`InnerClass`](inner_class)
 : <!---->
     An inner class for testing nested class documentation.
 
-[`inner_data`](inner/inner_data/inner_data)
+[`inner_data`](inner_data)
 : <!---->
     An inner class for testing nested class documentation."""
     assert expected_content in content
@@ -301,19 +301,19 @@ def test_multiple_autosummary(sphinx_app):
 {{< docstring >}}
 This tests whether multiple autosummary directives are correctly processed.
 
-[`ExampleClass`](../example_class/ExampleClass)
+[`ExampleClass`](../example_class)
 : <!---->
     This is an example class for testing Sphinx autodoc.
 
 Text in between.
 
-[`ExampleModule`](../example_module/ExampleModule)
+[`ExampleModule`](../example_module)
 : <!---->
     A simple example module to demonstrate Sphinx autodoc capabilities.
 
 Text in between.
 
-[`ExampleDataClass`](../example_module/ExampleDataClass)
+[`ExampleDataClass`](../example_module#example_module-ExampleDataClass)
 : <!---->
     An example data class for testing Sphinx autodoc.
 

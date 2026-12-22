@@ -1,7 +1,10 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 """Build the documentation of py4vasp itself and check the pages the user gets."""
+
+import collections
 import pathlib
+import posixpath
 import re
 import shutil
 
@@ -12,6 +15,10 @@ application = pytest.importorskip("sphinx.application")
 from py4vasp import _calculation
 
 DOCS = pathlib.Path(__file__).parents[2] / "docs"
+CODE_BLOCK = re.compile(r"^( *)~~~.*?^\1~~~", re.MULTILINE | re.DOTALL)
+LINK = re.compile(r"\[[^\[\]]*\]\(([^()\s]*)\)")
+SHORTCODE = re.compile(r"{{< (\w+) (.*?) >}}")
+HEADING = re.compile(r"^#+ (.*)$", re.MULTILINE)
 
 
 @pytest.fixture(scope="module")
@@ -74,3 +81,36 @@ def test_every_quantity_is_listed(pages, url):
 
 def test_every_page_has_a_weight(pages):
     assert not [url for url, page in pages.items() if "HUGO_WEIGHT" in page]
+
+
+def test_every_internal_link_has_a_target(pages):
+    anchors = {url: set(find_anchors(page)) for url, page in pages.items()}
+    broken = collections.defaultdict(set)
+    number_links = 0
+    for url, page in pages.items():
+        for link in LINK.findall(CODE_BLOCK.sub("", page)):
+            if link.startswith("http"):
+                continue
+            number_links += 1
+            path, _, anchor = link.partition("#")
+            target = posixpath.normpath(posixpath.join(url, path))
+            exists = target in pages and (not anchor or anchor in anchors[target])
+            if not link or not exists:
+                broken[url].add(link)
+    assert number_links > 1000
+    assert not broken, dict(broken)
+
+
+def find_anchors(page):
+    "The IDs that the website assigns to the elements of the page."
+    page = CODE_BLOCK.sub("", page)
+    for kind, text in SHORTCODE.findall(page):
+        arguments = dict(re.findall(r'(\w+)="(.*?)"', text))
+        if kind in ("class", "data"):
+            yield f"{arguments['module']}-{arguments['name']}"
+        elif kind in ("method", "property", "attribute"):
+            yield f"{arguments['class']}-{arguments['name']}"
+        elif kind in ("function", "exception", "anchor"):
+            yield arguments["name"]
+    for heading in HEADING.findall(page):
+        yield re.sub(r"[^\w -]", "", heading).strip().lower().replace(" ", "-")

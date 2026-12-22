@@ -35,6 +35,7 @@ extensions = [
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
     "sphinx.ext.napoleon",
+    "py4vasp._sphinx",
 ]
 # Settings for autosummary
 autosummary_generate = True
