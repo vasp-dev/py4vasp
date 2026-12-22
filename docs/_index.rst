@@ -238,6 +238,19 @@ and ``dense`` created with ``Calculation.from_path`` (see below)
 >>> graph = coarse.dos.plot().label("coarse") + dense.dos.plot().label("dense")
 >>> graph.to_image("comparison.png")
 
+`to_image` uses plotly, whose image export needs a web browser such as Chrome. On a
+machine without one, e.g. a compute node of a cluster, draw the graph with matplotlib
+and save it with matplotlib's `savefig`. The figure looks like the plotly one and you
+can refine it with the usual matplotlib methods
+
+>>> figure = graph.to_matplotlib()
+>>> figure.axes[0].set_xlim(-5, 5)
+>>> figure.savefig("comparison.png")
+
+`to_matplotlib` exists for every quantity that has a *plot* function, e.g.
+``calc.dos.to_matplotlib()``. Contour plots, e.g. of the density, cannot be drawn
+with matplotlib yet.
+
 If your calculation is not in the root directory, you can create your own
 instance
 

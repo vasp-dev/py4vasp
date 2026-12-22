@@ -442,13 +442,27 @@ class Graph(Sequence):
         :py:attr:`xsize` and :py:attr:`ysize` to change it.
 
         The figure is not managed by ``matplotlib.pyplot``, so it does not accumulate
-        in its list of open figures. In a Jupyter notebook the figure is displayed
-        when it is the result of a cell; in a script save it with ``savefig``.
+        in its list of open figures. For the same reason ``plt.savefig`` and
+        ``plt.show`` do not see it: save it with ``figure.savefig``. In a Jupyter
+        notebook, run ``%matplotlib inline`` once; then the figure is displayed when it
+        is the result of a cell. The legend belongs to the figure, not to the axes, so
+        remove it with ``figure.legends[0].remove()`` before you add your own with
+        ``axes.legend()``. Lines and labels that you add later use your own matplotlib
+        settings rather than the look of plotly.
+
+        Only line plots can be drawn with matplotlib so far, not contour, heatmap, or
+        quiver plots.
 
         Returns
         -------
         matplotlib.figure.Figure
             A matplotlib figure with the data and the settings of the graph.
+
+        Raises
+        ------
+        py4vasp.exception.NotImplemented
+            If the graph contains a contour, a marker symbol that matplotlib lacks, or a
+            spline through x values that are not numbers.
 
         Examples
         --------

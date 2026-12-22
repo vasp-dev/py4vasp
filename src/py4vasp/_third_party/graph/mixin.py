@@ -77,8 +77,12 @@ class Mixin(abc.ABC):
         This method calls :py:meth:`to_graph` with the provided arguments and converts
         the resulting graph to a matplotlib figure. It draws the same data as
         :py:meth:`to_plotly`, so use it if you prefer to refine the figure with
-        matplotlib, e.g., for a publication. Saving it as an image with ``savefig``
-        does not need a web browser, unlike the image export of plotly.
+        matplotlib, e.g., for a publication. Saving it as an image with
+        ``figure.savefig`` does not need a web browser, unlike the image export of
+        plotly. The figure is not managed by ``matplotlib.pyplot``, so ``plt.savefig``
+        and ``plt.show`` do not see it; in a Jupyter notebook run ``%matplotlib inline``
+        once to display it. See :py:meth:`py4vasp.graph.Graph.to_matplotlib` for
+        details.
 
         Parameters
         ----------
