@@ -4,8 +4,7 @@ import numpy as np
 import pytest
 
 from py4vasp import _config, exception
-from py4vasp._third_party.graph import Contour, Graph, Marker, Series
-from py4vasp._util import slicing
+from py4vasp._third_party.graph import Graph, Marker, Series
 
 mpl = pytest.importorskip("matplotlib")
 from matplotlib import colors as mcolors  # noqa: E402
@@ -508,18 +507,6 @@ def test_log_axis_labels_minor_ticks_with_plain_numbers(parabola):
     labels = [label.get_text() for label in figure.axes[0].get_xticklabels(minor=True)]
     assert "2" in labels
     assert not any("times" in label for label in labels)
-
-
-@pytest.mark.parametrize("with_series", [False, True])
-def test_contour_is_not_implemented(parabola, with_series):
-    contour = Contour(
-        data=np.linspace(0, 1, 12).reshape((3, 4)),
-        lattice=slicing.Plane(np.diag([4.0, 3.0]), cut="c"),
-        label="contour",
-    )
-    traces = (parabola, contour) if with_series else contour
-    with pytest.raises(exception.NotImplemented, match="to_image"):
-        Graph(traces).to_matplotlib()
 
 
 def drawn_labels(axis):

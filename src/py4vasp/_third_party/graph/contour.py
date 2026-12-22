@@ -10,12 +10,14 @@ import numpy as np
 
 from py4vasp import _config
 from py4vasp._third_party.graph import trace
+from py4vasp._third_party.graph.series import _matplotlib_color
 from py4vasp._util import import_
 
 ff = import_.optional("plotly.figure_factory")
 go = import_.optional("plotly.graph_objects")
 px = import_.optional("plotly.express")
 interpolate = import_.optional("scipy.interpolate")
+mpl = import_.optional("matplotlib")
 
 
 def _cross_2d(a, b):
@@ -270,15 +272,42 @@ class Contour(trace.Trace):
         Contour(...)
         {'shapes': ..., 'annotations': ...}
         """
-        lattice_supercell = np.diag(self.supercell) @ self.lattice.vectors
-        # swap a and b axes because that is the way plotly expects the data
-        data = np.tile(self.data, self.supercell).T
+        lattice_supercell, data = self._lattice_and_data_of_supercell()
         if self._is_contour():
             yield self._make_contour(lattice_supercell, data), self._options()
         elif self._is_heatmap():
             yield self._make_heatmap(lattice_supercell, data), self._options()
         else:
             yield self._make_quiver(lattice_supercell, data), self._options()
+
+    def _lattice_and_data_of_supercell(self):
+        lattice_supercell = np.diag(self.supercell) @ self.lattice.vectors
+        # swap a and b axes because that is the way plotly expects the data
+        data = np.tile(self.data, self.supercell).T
+        return lattice_supercell, data
+
+    # Draw the contour into the given matplotlib axes like plotly would and return
+    # the artist whose colors a colorbar should explain.
+    def _draw_matplotlib(self, axes):
+        lattice_supercell, data = self._lattice_and_data_of_supercell()
+        return self._draw_matplotlib_heatmap(axes, lattice_supercell, data)
+
+    def _draw_matplotlib_heatmap(self, axes, lattice, data):
+        x, y, z = self._interpolate_data_if_necessary(lattice, data)
+        zmin, zmax = self._get_color_range(z)
+        mesh = axes.pcolormesh(
+            x,
+            y,
+            np.ma.masked_invalid(z),
+            shading="nearest",
+            cmap=_matplotlib_colormap(self._get_color_scale(z)),
+            vmin=zmin,
+            vmax=zmax,
+        )
+        # like plotly, leave some room around the heatmap for the labels of the cell
+        mesh.sticky_edges.x.clear()
+        mesh.sticky_edges.y.clear()
+        return mesh
 
     def _is_contour(self):
         return self.data.ndim == 2 and self.isolevels
@@ -667,3 +696,10 @@ class Contour(trace.Trace):
                 "xshift": shifts[0],
                 "yshift": -shifts[1],
             }
+
+
+def _matplotlib_colormap(color_scale):
+    if isinstance(color_scale, str):
+        return mpl.colormaps[color_scale]
+    stops = [(position, _matplotlib_color(color)) for position, color in color_scale]
+    return mpl.colors.LinearSegmentedColormap.from_list("py4vasp", stops)

@@ -1,0 +1,151 @@
+# Copyright © VASP Software GmbH,
+# Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import dataclasses
+
+import numpy as np
+import pytest
+
+from py4vasp import exception
+from py4vasp._third_party.graph import Graph
+
+mpl = pytest.importorskip("matplotlib")
+from matplotlib.collections import PathCollection, QuadMesh  # noqa: E402
+
+
+@pytest.fixture
+def heatmap(rectangle_contour):
+    return dataclasses.replace(rectangle_contour, isolevels=False)
+
+
+def plotted_grid(contour):
+    # the grid plotly receives for this contour
+    lattice = np.diag(contour.supercell) @ contour.lattice.vectors
+    data = np.tile(contour.data, contour.supercell).T
+    return contour._interpolate_data_if_necessary(lattice, data)
+
+
+def only(items, kind):
+    (item,) = [item for item in items if isinstance(item, kind)]
+    return item
+
+
+def check_mesh_centers(mesh, x, y, Assert):
+    edges = mesh.get_coordinates()
+    Assert.allclose(0.5 * (edges[0, :-1, 0] + edges[0, 1:, 0]), x)
+    Assert.allclose(0.5 * (edges[:-1, 0, 1] + edges[1:, 0, 1]), y)
+
+
+def colorbar_axes(figure):
+    return [axes for axes in figure.axes if hasattr(axes, "_colorbar")]
+
+
+def test_heatmap(heatmap, Assert):
+    figure = Graph(heatmap).to_matplotlib()
+    mesh = only(figure.axes[0].collections, QuadMesh)
+    x, y, z = plotted_grid(heatmap)
+    Assert.allclose(mesh.get_array().reshape(z.shape), z)
+    check_mesh_centers(mesh, x, y, Assert)
+    Assert.allclose(mesh.get_clim(), heatmap._get_color_range(z))
+
+
+@pytest.mark.parametrize("periodic", [False, True])
+def test_heatmap_interpolated_on_a_tilted_cell(tilted_contour, periodic, Assert):
+    pytest.importorskip("scipy")
+    tilted_contour.traces_as_periodic = periodic
+    figure = Graph(tilted_contour).to_matplotlib()
+    mesh = only(figure.axes[0].collections, QuadMesh)
+    x, y, z = plotted_grid(tilted_contour)
+    drawn = mesh.get_array().reshape(z.shape)
+    # plotly leaves the points outside of the data empty
+    assert np.array_equal(np.ma.getmaskarray(drawn), np.isnan(z))
+    Assert.allclose(drawn[np.isfinite(z)], z[np.isfinite(z)])
+    check_mesh_centers(mesh, x, y, Assert)
+
+
+def test_heatmap_with_color_limits(heatmap, Assert):
+    heatmap.color_limits = (2, None)
+    figure = Graph(heatmap).to_matplotlib()
+    mesh = only(figure.axes[0].collections, QuadMesh)
+    Assert.allclose(mesh.get_clim(), (2, np.max(heatmap.data)))
+
+
+@pytest.mark.parametrize("label", [None, "e/Å³"])
+def test_heatmap_colorbar(heatmap, label):
+    heatmap.colorbar_label = label
+    heatmap.data = np.cos(heatmap.data)
+    figure = Graph(heatmap).to_matplotlib()
+    (axes,) = colorbar_axes(figure)
+    colorbar = axes._colorbar
+    assert colorbar.mappable is only(figure.axes[0].collections, QuadMesh)
+    assert axes.get_ylabel() == (label or "")
+    assert not colorbar.outline.get_visible()
+    # plotly labels -1, -0.5, 0, ... rather than matplotlib's -1, -0.75, -0.5, ...
+    figure.canvas.draw()
+    steps = np.diff(colorbar.get_ticks()) / 10 ** np.floor(
+        np.log10(np.diff(colorbar.get_ticks()))
+    )
+    assert set(np.round(steps, 6)) <= {1, 2, 5}
+
+
+def axis_is_hidden(axis):
+    ticks = axis.get_major_ticks()
+    labels_hidden = not any(tick.label1.get_visible() for tick in ticks)
+    lines_hidden = not any(tick.tick1line.get_visible() for tick in ticks)
+    grid_hidden = not any(line.get_visible() for line in axis.get_gridlines())
+    return labels_hidden and lines_hidden and grid_hidden
+
+
+def test_contour_hides_axes_and_keeps_aspect_ratio(heatmap):
+    figure = Graph(heatmap, xlabel="x", ylabel="y").to_matplotlib()
+    axes = figure.axes[0]
+    figure.canvas.draw()
+    # like plotly, the axes and their titles are invisible but the background is not
+    assert axis_is_hidden(axes.xaxis)
+    assert axis_is_hidden(axes.yaxis)
+    assert axes.get_xlabel() == axes.get_ylabel() == ""
+    assert axes.patch.get_visible()
+    assert axes.get_aspect() == 1
+    # plotly widens the range rather than shrinking the plot
+    assert axes.get_adjustable() == "datalim"
+
+
+def test_contour_with_series_shows_axes(heatmap, parabola):
+    figure = Graph((heatmap, parabola), xlabel="x").to_matplotlib()
+    axes = figure.axes[0]
+    figure.canvas.draw()
+    assert not axis_is_hidden(axes.xaxis)
+    assert axes.get_xlabel() == "x"
+    assert axes.get_aspect() == 1
+
+
+def legend_labels(figure):
+    return [text.get_text() for legend in figure.legends for text in legend.texts]
+
+
+def test_contour_is_not_in_legend(heatmap, parabola):
+    assert legend_labels(Graph(heatmap).to_matplotlib()) == []
+    figure = Graph((heatmap, parabola)).to_matplotlib()
+    assert legend_labels(figure) == [parabola.label]
+
+
+def test_weights_do_not_share_the_scale_of_the_contour(heatmap, sine, Assert):
+    sine.weight = np.linspace(0, 0.5, len(sine.x))
+    sine.weight_mode = "color"
+    figure = Graph((heatmap, sine)).to_matplotlib()
+    scatter = only(figure.axes[0].collections, PathCollection)
+    Assert.allclose(scatter.get_clim(), (0, 0.5))
+    assert len(colorbar_axes(figure)) == 2
+
+
+def test_contour_with_secondary_yaxis(heatmap, sine):
+    sine.y2 = True
+    figure = Graph((heatmap, sine)).to_matplotlib()
+    figure.canvas.draw()
+    assert len(figure.axes) == 3
+
+
+@pytest.mark.parametrize("kind", ["rectangle_contour", "simple_quiver"])
+def test_not_implemented_yet(kind, request):
+    contour = request.getfixturevalue(kind)
+    with pytest.raises(exception.NotImplemented, match="to_image"):
+        Graph(contour).to_matplotlib()

@@ -488,7 +488,10 @@ class Graph(Sequence):
             all_axes = self._make_matplotlib_axes(figure)
             self._set_matplotlib_scales(all_axes)
             for series in self._series_with_colors():
-                series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
+                axes = self._select_matplotlib_axes(series, all_axes)
+                mappable = series._draw_matplotlib(axes)
+                if mappable is not None:
+                    _add_matplotlib_colorbar(figure, all_axes, mappable, series)
             self._set_matplotlib_margins(all_axes)
             self._set_matplotlib_axes_options(all_axes)
             self._set_matplotlib_color_axis(figure, all_axes)
@@ -507,6 +510,9 @@ class Graph(Sequence):
                 _set_plotly_number_format(axes.xaxis)
 
     def _set_matplotlib_margins(self, all_axes):
+        if self._any_are_contour():
+            # plotly makes room for the labels of the unit cell
+            return
         # like plotly, lines reach the edge of the x axis, markers keep a distance
         if not any(
             isinstance(series, Series) and series._shows_markers() for series in self
@@ -515,9 +521,10 @@ class Graph(Sequence):
                 axes.margins(x=0)
 
     def _raise_error_if_contours_are_drawn_with_matplotlib(self):
-        if not self._any_are_contour():
+        is_heatmap = lambda series: isinstance(series, Contour) and series._is_heatmap()
+        if all(isinstance(series, Series) or is_heatmap(series) for series in self):
             return
-        message = "Contour, heatmap, and quiver plots cannot be drawn with matplotlib yet; only line plots can. Please use to_plotly or to_image to look at or save this graph."
+        message = "Contour plots with isolevels and quiver plots cannot be drawn with matplotlib yet; line plots and heatmaps can. Please use to_plotly or to_image to look at or save this graph."
         raise exception.NotImplemented(message)
 
     def _make_matplotlib_figure(self):
@@ -552,6 +559,20 @@ class Graph(Sequence):
         # like plotly, the title, ticks, and ranges apply to the first axes
         first = all_axes[0]
         first.set_title(self.title or "")
+        if self._any_are_contour():
+            # like plotly, keep the shape of the cell by widening the range
+            first.set_aspect("equal", adjustable="datalim")
+        if self._all_are_contour():
+            # plotly hides the axes, but not the background, of a contour plot
+            first.tick_params(
+                which="both",
+                bottom=False,
+                left=False,
+                labelbottom=False,
+                labelleft=False,
+            )
+            first.grid(False)
+            return
         if self.xticks:
             first.set_xticks(list(self.xticks), list(self.xticks.values()))
         if self.xrange:
@@ -597,7 +618,8 @@ class Graph(Sequence):
             item
             for axes in all_axes
             for item in axes.collections
-            if item.get_array() is not None
+            if isinstance(item, mpl.collections.PathCollection)
+            and item.get_array() is not None
         ]
         if not colored:
             return
@@ -1075,6 +1097,19 @@ def _set_plotly_number_format(axis):
     elif axis.get_scale() == "log":
         # within a decade plotly labels the ticks 2, 3, ... instead of 2 x 10^0
         axis.set_minor_formatter(mpl.ticker.LogFormatter(labelOnlyBase=False))
+
+
+def _add_matplotlib_colorbar(figure, all_axes, mappable, contour):
+    # like the colorbar of plotly's ggplot2 template: 30 px wide, as high as the plot,
+    # without an outline, and short ticks inside the bar
+    plot_height = (figure.get_figheight() * figure.dpi) - 160
+    colorbar = figure.colorbar(mappable, ax=all_axes, aspect=plot_height / 30, pad=0.04)
+    colorbar.outline.set_visible(False)
+    colorbar.ax.tick_params(direction="in", length=6 * _PX, color=(237 / 255,) * 3)
+    colorbar.set_label(contour.colorbar_label or "")
+    # plotly steps its ticks by 1, 2, or 5 times a power of ten
+    colorbar.locator = mpl.ticker.MaxNLocator(steps=[1, 2, 5, 10])
+    _set_plotly_number_format(colorbar.ax.yaxis)
 
 
 def _format_plotly_number(value, _position=None):
