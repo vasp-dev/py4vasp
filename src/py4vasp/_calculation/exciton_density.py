@@ -250,15 +250,15 @@ class ExcitonDensity(view.Mixin):
 
         Parameters
         ----------
-        selection : str | None = None
+        selection : str | None
             Can be exciton index or a combination, i.e., "1" or "1+2+3"
 
-        supercell : int | ArrayLike | None = None
+        supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
             direction: one integer for all three lattice vectors or three integers,
             one for each.
 
-        center : bool = False
+        center : bool
             Shift the origin of the unit cell to the center. This is helpful if
             the exciton is at the corner of the cell.
 

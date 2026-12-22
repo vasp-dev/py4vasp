@@ -1,0 +1,8 @@
+{{- $module := .Get "module" -}}
+{{- if eq (.Get "breadcrumbs") "calculation" -}}
+<small>calculation.{{ $module }}</small> {{/* the user does not write the name of the class */ -}}
+{{- else if $module -}}
+<small>py4vasp.{{ $module }}.</small>
+{{- else -}}
+<small>py4vasp.</small>
+{{- end -}}

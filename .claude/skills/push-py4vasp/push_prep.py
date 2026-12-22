@@ -12,10 +12,11 @@ It prints the decisions the push workflow needs:
   2. Whether a code review is required (any code changes present).
   3. Whether a user simulation is required (the diff touches the user
      interface: a public method of a quantity class, the CLI, or docs/).
-  4. The backlog files the branch adds, deletes, or edits.
-  5. A suggested descriptive branch name derived from the commit subjects.
-  6. The GitHub PR "compare" URL for origin.
-  7. A draft PR message (title + summary bullets) to rewrite into the commit
+  4. Whether the documentation has to be built (docs/ or a module changed).
+  5. The backlog files the branch adds, deletes, or edits.
+  6. A suggested descriptive branch name derived from the commit subjects.
+  7. The GitHub PR "compare" URL for origin.
+  8. A draft PR message (title + summary bullets) to rewrite into the commit
      message the squash merge will use.
 
 This tool decides nothing side-effectful. The agent orchestrates review,
@@ -139,6 +140,15 @@ def user_interface_reasons(root, base, files):
     return reasons
 
 
+def documentation_files(files):
+    """The files from which sphinx generates the documentation, i.e. docs/ and docstrings."""
+    return [
+        f
+        for f in files
+        if f.startswith("docs/") or (f.startswith("src/py4vasp/") and f.endswith(".py"))
+    ]
+
+
 def backlog_changes(root, base, files):
     """Label each changed backlog file as added, deleted, or edited."""
     changes = []
@@ -243,21 +253,30 @@ def main():
     else:
         print("USER SIMULATION REQUIRED: NO - no public method, CLI, or docs change.")
 
-    print("\n" + "=" * 60 + "\n4. BACKLOG CHANGES\n" + "=" * 60)
+    print("\n" + "=" * 60 + "\n4. DOCUMENTATION BUILD REQUIRED?\n" + "=" * 60)
+    if documentation_files(files):
+        print(
+            "DOCUMENTATION BUILD REQUIRED: YES - docs/ or docstrings may have changed."
+        )
+        print("Run the tests in tests/sphinx with sphinx and Hugo installed.")
+    else:
+        print("DOCUMENTATION BUILD REQUIRED: NO - neither docs/ nor a module changed.")
+
+    print("\n" + "=" * 60 + "\n5. BACKLOG CHANGES\n" + "=" * 60)
     backlog = backlog_changes(root, base, files)
     print(*(["  " + change for change in backlog] or ["  (none)"]), sep="\n")
     print("  (Is the backlog item this work came from deleted or trimmed? Any")
     print("  follow-ups to record? See Step 3 of SKILL.md.)")
 
-    print("\n" + "=" * 60 + "\n5. SUGGESTED BRANCH NAME\n" + "=" * 60)
+    print("\n" + "=" * 60 + "\n6. SUGGESTED BRANCH NAME\n" + "=" * 60)
     print(f"  {branch}")
     print("  (Derive a fresh descriptive name; refine this if it misses the point.)")
 
-    print("\n" + "=" * 60 + "\n6. PR COMPARE URL (origin)\n" + "=" * 60)
+    print("\n" + "=" * 60 + "\n7. PR COMPARE URL (origin)\n" + "=" * 60)
     print(f"  {compare_url}")
     print("  (Replace the branch segment if you push under a different name.)")
 
-    print("\n" + "=" * 60 + "\n7. DRAFT PR MESSAGE\n" + "=" * 60)
+    print("\n" + "=" * 60 + "\n8. DRAFT PR MESSAGE\n" + "=" * 60)
     print("(Becomes the squash commit: rewrite into a summary of the change;")
     print("verification and reviewer notes go into a PR comment.)\n")
     title = subjects[0] if subjects else branch

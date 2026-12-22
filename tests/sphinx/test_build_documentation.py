@@ -3,15 +3,20 @@
 """Build the documentation of py4vasp itself and check the pages the user gets."""
 
 import collections
+import html.parser
+import os
 import pathlib
 import posixpath
 import re
 import shutil
+import subprocess
+import sys
 
 import pytest
 
-application = pytest.importorskip("sphinx.application")
+pytest.importorskip("sphinx")
 
+import py4vasp
 from py4vasp import _calculation
 
 DOCS = pathlib.Path(__file__).parents[2] / "docs"
@@ -22,29 +27,43 @@ HEADING = re.compile(r"^#+ (.*)$", re.MULTILINE)
 
 
 @pytest.fixture(scope="module")
-def pages(tmp_path_factory):
-    "All generated pages with the part of the URL that identifies them on the website."
+def build(tmp_path_factory):
+    "Build the documentation and return the folder with the pages and the warnings."
     # Sphinx generates additional source files so we work on a copy
     tmp_path = tmp_path_factory.mktemp("documentation")
     ignore = shutil.ignore_patterns("_build", "hidden", "paper", *generated_files())
     shutil.copytree(DOCS, tmp_path / "docs", ignore=ignore)
-    app = application.Sphinx(
-        srcdir=tmp_path / "docs",
-        confdir=tmp_path / "docs",
-        outdir=tmp_path / "_build",
-        doctreedir=tmp_path / "_doctree",
-        buildername="hugo",
-        status=None,
-        warning=None,
-        freshenv=True,
-    )
-    app.build(force_all=True)
-    root = tmp_path / "_build" / "hugo"
+    # A separate process avoids warnings because other tests set up sphinx before
+    warnings = tmp_path / "warnings.txt"
+    options = ["--builder", "hugo", "--no-color", "--warning-file", warnings]
+    command = [sys.executable, "-m", "sphinx", *options, "docs", "_build"]
+    run(command, cwd=tmp_path, env={**os.environ, "PYTHONPATH": source_code()})
+    return tmp_path / "_build" / "hugo", warnings.read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def pages(build):
+    "All generated pages with the part of the URL that identifies them on the website."
+    root, _ = build
     return {
         url_of_page(file.relative_to(root)): file.read_text(encoding="utf-8")
         for file in root.rglob("*.md")
         if file.relative_to(root).parts[0] != "hidden"  # not part of the website
     }
+
+
+def run(command, **kwargs):
+    result = subprocess.run(command, capture_output=True, **kwargs)
+    output = (result.stdout + result.stderr).decode(errors="replace")
+    assert result.returncode == 0, output
+
+
+def source_code():
+    "Make sure that the documentation describes the same py4vasp that the tests import."
+    paths = [str(pathlib.Path(py4vasp.__file__).parents[1])]
+    if "PYTHONPATH" in os.environ:
+        paths.append(os.environ["PYTHONPATH"])
+    return os.pathsep.join(paths)
 
 
 def generated_files():
@@ -63,6 +82,15 @@ def url_of_page(path):
     "Hugo uses lowercase URLs and the folder for the _index file."
     path = path.parent if path.stem == "_index" else path.with_suffix("")
     return path.as_posix().lower()
+
+
+def test_build_without_warnings(build):
+    _, warnings = build
+    lines = warnings.splitlines()
+    # sphinx 8.2 expects None even though the documentation describes a dictionary
+    assert not [
+        line for line in lines if "`napoleon_type_aliases' has type" not in line
+    ]
 
 
 def test_every_quantity_has_a_page(pages):
@@ -121,4 +149,101 @@ def find_anchors(page):
         elif kind in ("function", "exception", "anchor"):
             yield arguments["name"]
     for heading in HEADING.findall(page):
+        if "](" in heading:
+            continue  # the ID depends on the version of Hugo
         yield re.sub(r"[^\w -]", "", heading).strip().lower().replace(" ", "-")
+
+
+class HTMLPage(html.parser.HTMLParser):
+    "Collect the parts of a rendered page that the tests inspect."
+
+    def __init__(self, text):
+        super().__init__()
+        self.ids, self.links, self.link_texts = set(), [], []
+        self.text = ""
+        self.prose = ""  # without the code
+        self._code = self._link = False
+        self.feed(text)
+
+    def handle_starttag(self, tag, attributes):
+        attributes = dict(attributes)
+        self.ids.add(attributes.get("id"))
+        if "href" in attributes:
+            self.links.append(attributes["href"])
+        self._code = self._code or tag == "code"
+        if tag == "a" and "href" in attributes:
+            self._link = True
+            self.link_texts.append("")
+
+    def handle_endtag(self, tag):
+        self._code = self._code and tag != "code"
+        self._link = self._link and tag != "a"
+
+    def handle_data(self, data):
+        self.text += data
+        if not self._code:
+            self.prose += data
+        if self._link:
+            self.link_texts[-1] += data
+
+
+@pytest.fixture(scope="module")
+def preview(build, tmp_path_factory):
+    "All pages of the preview that Hugo renders with the name of the HTML file."
+    if not (hugo := shutil.which("hugo")):
+        pytest.skip("Hugo is not installed.")
+    source, _ = build
+    root = tmp_path_factory.mktemp("preview")
+    folders = ["--contentDir", source, "--destination", root]
+    command = [hugo, "--source", DOCS / "preview", "--noBuildLock", *folders]
+    run(command)
+    assert (root / "style.css").exists()
+    return {
+        file.relative_to(root).as_posix(): HTMLPage(file.read_text(encoding="utf-8"))
+        for file in root.rglob("*.html")
+    }
+
+
+def test_preview_renders_every_page(pages, preview):
+    # Hugo creates a page for a folder even without an _index file
+    expected = {posixpath.normpath(f"{url}/index.html") for url in pages}
+    assert expected <= preview.keys() <= expected | {"architecture/index.html"}
+
+
+def test_preview_replaces_every_shortcode(preview):
+    leftover = ("{{<", "{{%", "HAHAHUGOSHORTCODE")
+    for file, page in preview.items():
+        assert not [marker for marker in leftover if marker in page.text], file
+
+
+def test_preview_converts_all_markdown(preview):
+    markdown = re.compile(r"\]\(|`|\*\*\w[^*\n]*\*\*|^#+ ", re.MULTILINE)
+    for file, page in preview.items():
+        assert not markdown.findall(page.prose), file
+
+
+def test_every_link_of_the_preview_has_a_text(preview):
+    for file, page in preview.items():
+        assert all(text.strip() for text in page.link_texts), file
+
+
+def test_preview_assigns_the_anchors_of_the_website(pages, preview):
+    for url, page in pages.items():
+        file = posixpath.normpath(f"{url}/index.html")
+        assert set(find_anchors(page)) <= preview[file].ids, file
+
+
+def test_every_link_of_the_preview_has_a_target(preview):
+    broken = collections.defaultdict(set)
+    for file, page in preview.items():
+        for link in page.links:
+            if link.startswith("http"):
+                continue
+            path, _, anchor = link.partition("#")
+            folder = posixpath.dirname(file)
+            target = posixpath.normpath(posixpath.join(folder, path)) if path else file
+            if target == "style.css":
+                continue
+            if target not in preview or (anchor and anchor not in preview[target].ids):
+                broken[file].add(link)
+    assert not broken, dict(broken)

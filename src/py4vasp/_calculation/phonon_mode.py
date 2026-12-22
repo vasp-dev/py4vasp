@@ -155,7 +155,7 @@ class PhononModeHandler:
         np.ndarray
             How far every atom moves along every direction for every mode, with the
             **q** point as a leading dimension for a dispersion. Each pattern is scaled
-            to a normal coordinate of 1, i.e. the sum of m |u|² over all atoms and
+            to a normal coordinate of 1, i.e. the sum of ``m |u|²`` over all atoms and
             directions is 1.
         """
         return self._undo_mass_weighting(self._eigenvectors(), self._masses(masses))

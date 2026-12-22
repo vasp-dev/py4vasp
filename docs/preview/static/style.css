@@ -1,0 +1,32 @@
+:root { --line: #d0d7de; --soft: #f6f8fa; --accent: #2c68fc; --quiet: #57606a; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #1f2328; font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { padding: 0.5rem 1.5rem; background: #fff8c5; border-bottom: 1px solid var(--line); }
+.columns { display: flex; align-items: flex-start; }
+nav { position: sticky; top: 0; flex: 0 0 21rem; max-height: 100vh; padding: 1.5rem; overflow-y: auto; }
+nav ul { margin: 0 0 0.5rem; padding-left: 1.1rem; list-style: none; }
+nav summary { cursor: pointer; }
+nav a[aria-current] { font-weight: bold; }
+main { flex: 1; min-width: 0; max-width: 60rem; padding: 1.5rem; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.5rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); }
+small { color: var(--quiet); font-weight: normal; }
+.permalink { visibility: hidden; }
+:hover > .permalink { visibility: visible; }
+.member { margin: 1.5rem 0; padding-left: 1rem; border-left: 3px solid var(--line); }
+.signature { font-family: ui-monospace, monospace; font-size: 0.9rem; }
+.signature ul { margin: 0; list-style: none; }
+.signature p { margin: 0; }
+code, pre { font-family: ui-monospace, monospace; font-size: 0.875rem; }
+code { padding: 0.1rem 0.3rem; background: var(--soft); border-radius: 4px; }
+pre { padding: 0.8rem 1rem; overflow-x: auto; background: var(--soft) !important; border-radius: 6px; }
+pre code { padding: 0; background: none; }
+table { display: block; overflow-x: auto; border-collapse: collapse; }
+th, td { padding: 0.3rem 0.8rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.admonition { margin: 1rem 0; padding: 0.1rem 1rem; background: var(--soft); border-left: 4px solid var(--accent); }
+@media (max-width: 50rem) {
+  .columns { display: block; }
+  nav { position: static; max-height: none; }
+}

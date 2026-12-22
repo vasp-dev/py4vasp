@@ -989,7 +989,7 @@ class Graph(Sequence):
 
         Export a graph with weighted data:
 
-        >>> from py4vasp._third_party.graph.series import Series
+        >>> from py4vasp.graph import Series
         >>> x = np.array([1, 2, 3])
         >>> y = np.array([4, 5, 6])
         >>> weight = np.array([0.1, 0.2, 0.3])

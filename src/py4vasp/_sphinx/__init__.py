@@ -10,7 +10,7 @@ from docutils.statemachine import ViewList
 from jinja2 import Template
 from sphinx.util.typing import stringify_annotation
 
-from py4vasp import _calculation
+from py4vasp import _calculation, exception
 from py4vasp._sphinx.builder import HugoBuilder
 from py4vasp._util import convert
 
@@ -88,9 +88,11 @@ def write_hidden_docstring(folder, quantity):
     outfile = folder / f"{quantity}.rst"
     class_name = convert.to_camelcase(quantity)
     with open(outfile, "w", encoding="utf-8") as file:
+        file.write(":orphan:\n\n")
         file.write(f"{quantity}\n")
         file.write("=" * len(quantity) + "\n\n")
         file.write(f".. autoclass:: py4vasp._calculation.{quantity}.{class_name}\n")
+        file.write("   :no-index:\n")
 
 
 def on_build_finished(app, exception):
@@ -129,7 +131,7 @@ def show_plain_types(app, what, name, obj, options, signature, return_annotation
     try:
         hints = typing.get_type_hints(obj, include_extras=True)
         plain_hints = typing.get_type_hints(obj)  # without Annotated at any depth
-    except (NameError, TypeError):
+    except (NameError, TypeError, exception.ModuleNotInstalled):
         return None
     short = app.config.autodoc_typehints_format == "short"
     mode = "smart" if short else "fully-qualified"  # as Sphinx writes the signature
@@ -151,5 +153,4 @@ def setup(app):
     app.connect("builder-inited", generate_quantity_docs)
     app.setup_extension("sphinx.ext.autodoc")
     app.connect("autodoc-process-signature", show_plain_types)
-    app.connect("build-finished", on_build_finished)
     app.connect("build-finished", on_build_finished)

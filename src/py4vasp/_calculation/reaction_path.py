@@ -133,7 +133,7 @@ class ReactionPathHandler:
 
             Parameters
             ----------
-            other : Path
+            other : ReactionPath.Path
                 The path appended to this one.
             max_gap : float or None
                 How far, in Å, the first point of the second path may lie from the last
@@ -143,7 +143,7 @@ class ReactionPathHandler:
 
             Returns
             -------
-            Path
+            ReactionPath.Path
                 The points of this path followed by the points of the other one.
 
             Raises
@@ -289,7 +289,7 @@ class ReactionPathHandler:
 
             Returns
             -------
-            Path
+            ReactionPath.Path
                 The extra points before the path, the selected points, and the extra
                 points after it. λ = 1 / ⟨d²⟩ is set from the distances d between
                 successive selected points. Use λ for the IS line of the ICONST file; it makes

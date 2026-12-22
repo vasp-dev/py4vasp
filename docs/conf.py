@@ -6,14 +6,12 @@
 
 # -- Path setup --------------------------------------------------------------
 
-# If extensions (or modules to document with autodoc) are in another directory,
-# add these directories to sys.path here. If the directory is relative to the
-# documentation root, use os.path.abspath to make it absolute, like shown here.
-#
+# Document the source code of this checkout. The installed py4vasp may be a different one,
+# e.g. in a git worktree that uses the environment of the main checkout.
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath("."))
+sys.path.insert(0, os.path.abspath("../src"))
 
 
 # -- Project information -----------------------------------------------------
@@ -64,7 +62,7 @@ napoleon_include_private_with_doc = False
 napoleon_include_special_with_doc = False
 napoleon_use_param = True
 napoleon_use_rtype = True
-napoleon_use_ivar = False
+napoleon_use_ivar = True
 napoleon_preprocess_types = False
 napoleon_type_aliases = {
     "ArrayLike": "ArrayLike",
@@ -106,7 +104,7 @@ html_use_index = False
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
-html_static_path = ["_static"]
+html_static_path = []
 
 # remove common py4vasp prefix from index
 modindex_common_prefix = ["py4vasp."]

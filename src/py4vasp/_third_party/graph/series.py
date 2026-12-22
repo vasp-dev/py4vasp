@@ -221,10 +221,11 @@ class Series(trace.Trace):
         ------
         tuple
             A tuple containing:
-            - trace : plotly.graph_objs trace object
-                The Plotly trace object created from the series data.
-            - config : dict
-                A dictionary with subplot configuration, containing the row number.
+
+            - trace (plotly.graph_objs trace object): The Plotly trace object created
+              from the series data.
+            - config (dict): A dictionary with subplot configuration, containing the row
+              number.
 
         Notes
         -----

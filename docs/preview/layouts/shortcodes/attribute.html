@@ -1,0 +1,5 @@
+{{ $id := printf "%s-%s" (.Get "class") (.Get "name") -}}
+<div class="member">
+<h3 id="{{ $id }}">{{ .Get "name" }} <a class="permalink" href="#{{ $id }}">¶</a></h3>
+{{ .Inner }}
+</div>

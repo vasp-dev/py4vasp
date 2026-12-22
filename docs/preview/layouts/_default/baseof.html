@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ if .IsHome }}py4vasp{{ else }}{{ .Title }} – py4vasp{{ end }}</title>
+<link rel="stylesheet" href="{{ "style.css" | relURL }}">
+</head>
+<body>
+<header>
+This is the documentation of the <strong>development version</strong> of py4vasp.
+Please read the <a href="https://vasp.at/py4vasp/latest">documentation of the latest release</a>
+if you installed py4vasp with pip.
+</header>
+<div class="columns">
+<nav>
+{{- $current := . }}
+{{- with site.Home }}
+<a href="{{ .RelPermalink }}index.html"{{ if eq . $current }} aria-current="page"{{ end }}>{{ .Title }}</a>
+{{- end }}
+{{- range site.Home.Sections.ByWeight }}
+<details{{ if or (eq . $current) (.IsAncestor $current) }} open{{ end }}>
+<summary>{{ .Title }}</summary>
+<ul>
+{{- if .File }}
+<li><a href="{{ .RelPermalink }}index.html"{{ if eq . $current }} aria-current="page"{{ end }}>Overview</a></li>
+{{- end }}
+{{- range .RegularPages.ByWeight }}
+<li><a href="{{ .RelPermalink }}index.html"{{ if eq . $current }} aria-current="page"{{ end }}>{{ .Title }}</a></li>
+{{- end }}
+</ul>
+</details>
+{{- end }}
+</nav>
+<main>
+<h1>{{ .Title }}</h1>
+{{ block "main" . }}{{ end }}
+</main>
+</div>
+</body>
+</html>
