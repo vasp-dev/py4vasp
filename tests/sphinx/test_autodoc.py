@@ -350,3 +350,11 @@ docstring
     assert expected_content.replace("METHOD_NAME", "foo1") in content
     assert expected_content.replace("METHOD_NAME", "foo2") in content
     assert expected_content.replace("METHOD_NAME", "foo3") in content
+
+
+def test_members_after_skipped_constructor(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "skipped_constructor.md")
+    quantity = 'class="Quantity" module="skipped_constructor" breadcrumbs=""'
+    assert f'{{{{< method name="read" {quantity} >}}}}' in content
+    assert f'{{{{< property name="size" {quantity} >}}}}' in content
+    assert "leaves out" not in content

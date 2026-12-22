@@ -901,6 +901,8 @@ date = "{current_date}"
                 and name in ("from_path", "from_file", "from_data")
             )
             if should_skip:
+                # SkipNode prevents the call of depart_desc, so clean up here
+                self.anchor_id_stack.pop()
                 self.section_level -= 1
                 raise SkipNode
             module_name = self._get_module_name(breadcrumbs)
