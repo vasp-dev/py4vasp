@@ -8,6 +8,7 @@ from py4vasp import exception
 from py4vasp._third_party.graph.graph import (
     IMAGE_FORMATS,
     Graph,
+    check_image_backend,
     check_image_format,
     expand_home,
     resolve_output_path,
@@ -118,7 +119,13 @@ class Mixin(abc.ABC):
         """
         return self.to_graph(*args, **kwargs).to_matplotlib()
 
-    def to_image(self, *args, filename: Optional[str | Path] = None, **kwargs) -> None:
+    def to_image(
+        self,
+        *args,
+        filename: Optional[str | Path] = None,
+        backend: str = "auto",
+        **kwargs,
+    ) -> None:
         """Save the plot as an image file next to the calculation.
 
         The filetype is automatically deduced from the filename; possible formats
@@ -143,15 +150,35 @@ class Mixin(abc.ABC):
             the directory is temporary and saving there warns that it is removed.
             If None, defaults to "{classname}.png" where classname is derived from the
             class name.
+        backend
+            How the image is drawn: "plotly" needs the package kaleido and a web
+            browser such as Chrome; "matplotlib" needs no browser but looks a little
+            different; "auto" tries plotly and, if it cannot export images, e.g. on a
+            compute node without a browser, warns and uses matplotlib.
         **kwargs
             Keyword arguments passed to the :py:meth:`plot` method.
 
         Raises
         ------
         py4vasp.exception.IncorrectUsage
-            If the filename has no extension or one that is not a supported format.
+            If the filename has no extension or one that is not a supported format,
+            or if the backend is not one of "auto", "plotly", or "matplotlib".
         py4vasp.exception.FileAccessError
             If the directory the image should be saved to does not exist.
+        py4vasp.exception.ModuleNotInstalled
+            If the chosen backend cannot save images, e.g. "plotly" finds no web
+            browser, or, for "auto", if plotly cannot export images and matplotlib is
+            not installed. The message lists the ways to make the export work.
+        py4vasp.exception.NotImplemented
+            If matplotlib draws the image but cannot draw this graph, e.g. a spline
+            through x values that are not numbers.
+
+        Warns
+        -----
+        UserWarning
+            If "auto" falls back to matplotlib; the warning says why plotly failed.
+            It appears once: for the rest of the Python session, "auto" draws with
+            matplotlib without trying plotly again.
 
         Notes
         -----
@@ -189,8 +216,9 @@ class Mixin(abc.ABC):
         classname = convert.quantity_name(self.__class__.__name__).strip("_")
         filename = filename if filename is not None else f"{classname}.png"
         check_image_format(filename)
+        check_image_backend(backend)
         path = self._output_path(filename)
-        self.plot(*args, **kwargs).to_image(path)
+        self.plot(*args, **kwargs).to_image(path, backend=backend)
 
     def to_frame(self, *args, **kwargs) -> "pd.DataFrame":
         """Convert data to pandas DataFrame.

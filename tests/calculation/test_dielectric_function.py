@@ -462,7 +462,7 @@ def check_to_image(dielectric_function, filename_argument, expected_filename):
         plot.assert_called_once_with("args", key="word")
         fig = plot.return_value
         expected_path = dielectric_function.path / expected_filename
-        fig.to_image.assert_called_once_with(expected_path)
+        fig.to_image.assert_called_once_with(expected_path, backend="auto")
 
 
 def test_electronic_selections(electronic):

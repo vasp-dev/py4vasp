@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from py4vasp._third_party.graph import Contour, Series
+from py4vasp._third_party.graph import graph as graph_module
 from py4vasp._util import slicing
 
 
@@ -112,3 +113,9 @@ def complex_quiver():
         label="quiver plot",
         supercell=(3, 2),
     )
+
+
+@pytest.fixture(autouse=True)
+def forget_failed_image_export(monkeypatch):
+    # to_image remembers for the rest of the session that plotly cannot export images
+    monkeypatch.setattr(graph_module._PlotlyExport, "failure", None)

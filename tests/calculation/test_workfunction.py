@@ -66,7 +66,9 @@ def check_to_image(workfunction, filename_argument, expected_filename):
         workfunction.to_image("args", filename=filename_argument, key="word")
         plot.assert_called_once_with("args", key="word")
         fig = plot.return_value
-        fig.to_image.assert_called_once_with(workfunction._path / expected_filename)
+        fig.to_image.assert_called_once_with(
+            workfunction._path / expected_filename, backend="auto"
+        )
 
 
 def test_print(workfunction, format_):

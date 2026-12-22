@@ -98,7 +98,7 @@ def check_to_image(pair_correlation, filename_argument, expected_filename):
         plot.assert_called_once_with("args", key="word")
         fig = plot.return_value
         expected_path = pair_correlation.path / expected_filename
-        fig.to_image.assert_called_once_with(expected_path)
+        fig.to_image.assert_called_once_with(expected_path, backend="auto")
 
 
 def test_to_database(pair_correlation, raw_data):

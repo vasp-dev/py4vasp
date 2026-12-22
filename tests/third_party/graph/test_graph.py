@@ -5,13 +5,14 @@ import pathlib
 import re
 import subprocess
 import sys
+import warnings
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from py4vasp import _config, exception
-from py4vasp._third_party.graph import Contour, Graph, Marker, Series
+from py4vasp._third_party.graph import Contour, Graph, Marker, Mixin, Series
 from py4vasp._third_party.graph.graph import resolve_output_path
 from py4vasp._util import import_, slicing
 
@@ -1282,6 +1283,7 @@ def test_merging_numeric_range_ignores_rounding(parabola):
 
 
 @pytest.mark.parametrize("filename", ["graph.png", pathlib.Path("graph.svg")])
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image(parabola, filename):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
@@ -1289,6 +1291,238 @@ def test_to_image(parabola, filename):
         to_plotly.assert_called_once_with()
         expected = pathlib.Path.cwd() / filename
         to_plotly.return_value.write_image.assert_called_once_with(expected)
+
+
+@pytest.mark.parametrize("extension", ["png", "jpg", "jpeg", "webp", "svg", "pdf"])
+def test_to_image_with_matplotlib(parabola, tmp_path, extension):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    filename = tmp_path / f"graph.{extension}"
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        graph.to_image(filename, backend="matplotlib")
+        to_plotly.assert_not_called()
+    assert filename.stat().st_size > 0
+
+
+def test_to_image_with_matplotlib_keeps_the_size(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    from PIL import Image
+
+    graph = Graph(parabola, xsize=500, ysize=300)
+    graph.to_image(tmp_path / "graph.png", backend="matplotlib")
+    # like plotly, the image has the size of the graph in pixels
+    assert Image.open(tmp_path / "graph.png").size == (500, 300)
+
+
+def test_to_image_with_plotly(parabola):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        graph.to_image("graph.png", backend="plotly")
+        expected = pathlib.Path.cwd() / "graph.png"
+        to_plotly.return_value.write_image.assert_called_once_with(expected)
+
+
+def test_to_image_rejects_unknown_backend(parabola):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        with pytest.raises(exception.IncorrectUsage, match="auto.*plotly.*matplotlib"):
+            graph.to_image("graph.png", backend="bokeh")
+        to_plotly.assert_not_called()
+
+
+@pytest.fixture
+def plotly_is_installed():
+    # the tests replace plotly by a mock, so they also run where plotly is missing
+    with patch(
+        "py4vasp._third_party.graph.graph._reason_plotly_cannot_export"
+    ) as check:
+        check.return_value = None
+        yield
+
+
+def browser_failed_error():
+    errors = pytest.importorskip("choreographer.errors")
+    message = "libgbm.so.1: cannot open shared object file"
+    return errors.BrowserFailedError(message)
+
+
+def browser_closed_error():
+    errors = pytest.importorskip("choreographer.errors")
+    return errors.BrowserClosedError("the browser closed")
+
+
+# the errors plotly raises when it cannot export images and the reason py4vasp reports
+PLOTLY_EXPORT_ERRORS = {
+    "no Chrome": (
+        lambda: RuntimeError("\n\nKaleido requires Google Chrome to be installed."),
+        "Chrome",
+    ),
+    "browser fails": (browser_failed_error, "browser.*failed to start.*libgbm"),
+    "no kaleido": (
+        lambda: RuntimeError("Image export requires the Kaleido package, v1.0.0"),
+        "kaleido",
+    ),
+    "browser closes": (browser_closed_error, "browser.*closed"),
+    "timeout": (TimeoutError, "timed out"),
+}
+
+
+@pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_to_image_falls_back_to_matplotlib(parabola, tmp_path, error):
+    pytest.importorskip("matplotlib")
+    make_error, reason = PLOTLY_EXPORT_ERRORS[error]
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = make_error()
+        with pytest.warns(UserWarning, match=rf"(?s){reason}.*matplotlib.*differ"):
+            graph.to_image(tmp_path / "graph.png")
+    assert (tmp_path / "graph.png").stat().st_size > 0
+
+
+def test_to_image_falls_back_to_matplotlib_without_plotly(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    missing = import_.optional("py4vasp_missing_module")
+    with patch("py4vasp._third_party.graph.graph.go", missing):
+        with patch.object(Graph, "to_plotly") as to_plotly:
+            with pytest.warns(UserWarning, match=r"(?s)plotly.*matplotlib.*differ"):
+                graph.to_image(tmp_path / "graph.png")
+            to_plotly.assert_not_called()
+    assert (tmp_path / "graph.png").stat().st_size > 0
+
+
+@pytest.fixture
+def without_matplotlib():
+    missing = import_.optional("py4vasp_missing_module")
+    with patch("py4vasp._third_party.graph.graph.mpl", missing):
+        with patch("py4vasp._third_party.graph.graph.mpl_figure", missing):
+            yield
+
+
+@pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_to_image_without_any_backend(parabola, tmp_path, error, without_matplotlib):
+    make_error, reason = PLOTLY_EXPORT_ERRORS[error]
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = make_error()
+        with pytest.raises(exception.ModuleNotInstalled) as error_info:
+            graph.to_image(tmp_path / "graph.png")
+    message = str(error_info.value)
+    assert re.search(f"(?s){reason}", message)
+    for hint in ["matplotlib", "py4vasp-core[plot]", "BROWSER_PATH"]:
+        assert hint in message
+    for hint in ["chrome-headless-shell", "libgbm.so.1", "to_csv", "to_frame"]:
+        assert hint in message
+    assert not (tmp_path / "graph.png").exists()
+
+
+def test_to_image_without_plotly_and_matplotlib(parabola, tmp_path, without_matplotlib):
+    graph = Graph(parabola)
+    missing = import_.optional("py4vasp_missing_module")
+    with patch("py4vasp._third_party.graph.graph.go", missing):
+        with pytest.raises(
+            exception.ModuleNotInstalled, match="(?s)plotly.*matplotlib"
+        ):
+            graph.to_image(tmp_path / "graph.png")
+
+
+def test_to_image_with_matplotlib_requires_it(parabola, tmp_path, without_matplotlib):
+    graph = Graph(parabola)
+    with pytest.raises(exception.ModuleNotInstalled, match=r"matplotlib.*\[plot\]"):
+        graph.to_image(tmp_path / "graph.png", backend="matplotlib")
+
+
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_fallback_names_the_browser_path(parabola, tmp_path, monkeypatch):
+    pytest.importorskip("matplotlib")
+    monkeypatch.setenv("BROWSER_PATH", "/my/chrome")
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with pytest.warns(UserWarning, match="BROWSER_PATH=/my/chrome"):
+            graph.to_image(tmp_path / "graph.png")
+
+
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_fallback_fails_if_matplotlib_cannot_draw_the_graph(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with patch.object(Graph, "to_matplotlib") as to_matplotlib:
+            to_matplotlib.side_effect = exception.NotImplemented("cannot draw x")
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                with pytest.raises(exception.NotImplemented) as error_info:
+                    graph.to_image(tmp_path / "graph.png")
+    message = str(error_info.value)
+    assert re.search("(?s)Chrome.*cannot draw x", message)
+    assert not (tmp_path / "graph.png").exists()
+
+
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_to_image_keeps_other_errors_of_plotly(parabola, tmp_path):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("other")
+        with pytest.raises(RuntimeError, match="other"):
+            graph.to_image(tmp_path / "graph.png")
+    assert not (tmp_path / "graph.png").exists()
+
+
+@pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+def test_to_image_with_plotly_does_not_fall_back(parabola, tmp_path, error):
+    make_error, reason = PLOTLY_EXPORT_ERRORS[error]
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = make_error()
+        with pytest.raises(exception.ModuleNotInstalled) as error_info:
+            graph.to_image(tmp_path / "graph.png", backend="plotly")
+    message = str(error_info.value)
+    assert re.search(f"(?s){reason}", message)
+    assert 'backend="matplotlib"' in message
+    assert not (tmp_path / "graph.png").exists()
+
+
+class ParabolaQuantity(Mixin):
+    def __init__(self, graph, path):
+        self._graph = graph
+        self._path = path
+
+    def to_graph(self):
+        return self._graph
+
+
+@pytest.mark.parametrize("via", ["graph", "quantity"])
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_fallback_warns_at_the_line_of_the_user(parabola, tmp_path, via):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    quantity = ParabolaQuantity(graph, tmp_path)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with pytest.warns(UserWarning) as record:
+            if via == "graph":
+                graph.to_image(tmp_path / "graph.png")
+            else:
+                quantity.to_image(filename="graph.png")
+    assert [warning.filename for warning in record] == [__file__]
+
+
+@pytest.mark.usefixtures("plotly_is_installed")
+def test_fallback_warns_once_and_skips_plotly_afterwards(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with pytest.warns(UserWarning, match="rest of this Python session") as record:
+            graph.to_image(tmp_path / "first.png")
+            graph.to_image(tmp_path / "second.png")
+        to_plotly.assert_called_once()
+    assert len(record) == 1
+    assert (tmp_path / "second.png").stat().st_size > 0
 
 
 def test_to_image_of_combined_graph(parabola, sine):
@@ -1310,6 +1544,7 @@ def test_to_image_rejects_unsupported_extension(parabola, filename):
         to_plotly.assert_not_called()
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_accepts_uppercase_extension(parabola):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
@@ -1318,6 +1553,7 @@ def test_to_image_accepts_uppercase_extension(parabola):
         to_plotly.return_value.write_image.assert_called_once_with(expected)
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_expands_home(parabola, fake_home):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:

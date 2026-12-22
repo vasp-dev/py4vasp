@@ -269,7 +269,7 @@ def check_to_image(optics, filename_argument, expected_filename):
         plot.assert_called_once_with("args", key="word")
         fig = plot.return_value
         expected_path = optics.path / expected_filename
-        fig.to_image.assert_called_once_with(expected_path)
+        fig.to_image.assert_called_once_with(expected_path, backend="auto")
 
 
 def test_to_image(electron):
