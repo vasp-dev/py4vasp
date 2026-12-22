@@ -483,7 +483,10 @@ class Graph(Sequence):
     def _set_matplotlib_number_format(self, all_axes):
         for axes in all_axes:
             _set_plotly_number_format(axes.yaxis)
-            custom_xticks = self.xticks and axes is all_axes[0]
+            # a secondary y axis shares the x axis and its custom ticks
+            custom_xticks = self.xticks and (
+                not self._subplot_on or axes is all_axes[0]
+            )
             if not custom_xticks:
                 _set_plotly_number_format(axes.xaxis)
 
@@ -1038,7 +1041,9 @@ class Graph(Sequence):
 
 
 def _set_plotly_number_format(axis):
-    if axis.get_scale() == "linear":
+    # dates and text bring their own formatter, keep it
+    is_number = isinstance(axis.get_major_formatter(), mpl.ticker.ScalarFormatter)
+    if axis.get_scale() == "linear" and is_number:
         axis.set_major_formatter(_format_plotly_number)
     elif axis.get_scale() == "log":
         # within a decade plotly labels the ticks 2, 3, ... instead of 2 x 10^0

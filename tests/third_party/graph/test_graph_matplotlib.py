@@ -520,3 +520,28 @@ def test_contour_is_not_implemented(parabola, with_series):
     traces = (parabola, contour) if with_series else contour
     with pytest.raises(exception.NotImplemented, match="to_image"):
         Graph(traces).to_matplotlib()
+
+
+def drawn_labels(axis):
+    axis.axes.figure.canvas.draw()
+    return [label.get_text() for label in axis.get_ticklabels()]
+
+
+def test_xticks_with_secondary_yaxis(parabola, sine):
+    sine.y2 = True
+    xticks = {0: "G", 1: "X", 2: "M"}
+    figure = Graph((parabola, sine), xticks=xticks).to_matplotlib()
+    for axes in figure.axes:
+        assert drawn_labels(axes.xaxis) == list(xticks.values())
+
+
+def test_dates_keep_their_labels():
+    x = np.arange("2026-01-01", "2026-01-11", dtype="datetime64[D]")
+    figure = Graph(Series(x, np.arange(10), "dates")).to_matplotlib()
+    labels = drawn_labels(figure.axes[0].xaxis)
+    assert any("2026" in label or "01-" in label for label in labels)
+
+
+def test_strings_keep_their_labels():
+    figure = Graph(Series(["a", "b", "c"], [1, 2, 3], "text")).to_matplotlib()
+    assert drawn_labels(figure.axes[0].xaxis) == ["a", "b", "c"]
