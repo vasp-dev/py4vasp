@@ -896,7 +896,7 @@ date = "{current_date}"
             assert breadcrumbs, "breadcrumbs should contain at least the class name"
             class_name = breadcrumbs.pop()
             should_skip = (
-                class_name != "Calculation"
+                class_name not in ("Calculation", "Batch")
                 and objtype == "method"
                 and name in ("from_path", "from_file", "from_data")
             )

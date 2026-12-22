@@ -358,3 +358,10 @@ def test_members_after_skipped_constructor(sphinx_app):
     assert f'{{{{< method name="read" {quantity} >}}}}' in content
     assert f'{{{{< property name="size" {quantity} >}}}}' in content
     assert "leaves out" not in content
+
+
+def test_constructor_of_batch_is_documented(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "skipped_constructor.md")
+    batch = 'class="Batch" module="skipped_constructor" breadcrumbs=""'
+    assert f'{{{{< method name="from_file" {batch} >}}}}' in content
+    assert "The documentation includes this constructor." in content
