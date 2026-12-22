@@ -3,6 +3,7 @@
 """Build the documentation of py4vasp itself and check the pages the user gets."""
 
 import collections
+import html.parser
 import pathlib
 import posixpath
 import re
@@ -132,4 +133,72 @@ def find_anchors(page):
         elif kind in ("function", "exception", "anchor"):
             yield arguments["name"]
     for heading in HEADING.findall(page):
+        if "](" in heading:
+            continue  # the ID depends on the version of Hugo
         yield re.sub(r"[^\w -]", "", heading).strip().lower().replace(" ", "-")
+
+
+class HTMLPage(html.parser.HTMLParser):
+    "Collect the parts of a rendered page that the tests inspect."
+
+    def __init__(self, text):
+        super().__init__()
+        self.ids, self.links, self.text = set(), [], ""
+        self.feed(text)
+
+    def handle_starttag(self, tag, attributes):
+        attributes = dict(attributes)
+        self.ids.add(attributes.get("id"))
+        if "href" in attributes:
+            self.links.append(attributes["href"])
+
+    def handle_data(self, data):
+        self.text += data
+
+
+@pytest.fixture(scope="module")
+def preview(build, tmp_path_factory):
+    "All pages of the preview that Hugo renders with the name of the HTML file."
+    if not (hugo := shutil.which("hugo")):
+        pytest.skip("Hugo is not installed.")
+    source, _ = build
+    root = tmp_path_factory.mktemp("preview")
+    folders = ["--contentDir", source, "--destination", root]
+    command = [hugo, "--source", DOCS / "preview", "--noBuildLock", *folders]
+    subprocess.run(command, check=True, capture_output=True)
+    return {
+        file.relative_to(root).as_posix(): HTMLPage(file.read_text(encoding="utf-8"))
+        for file in root.rglob("*.html")
+    }
+
+
+def test_preview_renders_every_page(pages, preview):
+    # Hugo creates a page for a folder even without an _index file
+    expected = {posixpath.normpath(f"{url}/index.html") for url in pages}
+    assert expected <= preview.keys() <= expected | {"architecture/index.html"}
+
+
+def test_preview_replaces_every_shortcode(preview):
+    leftover = ("{{<", "{{%", "HAHAHUGOSHORTCODE")
+    for file, page in preview.items():
+        assert not [marker for marker in leftover if marker in page.text], file
+
+
+def test_preview_assigns_the_anchors_of_the_website(pages, preview):
+    for url, page in pages.items():
+        file = posixpath.normpath(f"{url}/index.html")
+        assert set(find_anchors(page)) <= preview[file].ids, file
+
+
+def test_every_link_of_the_preview_has_a_target(preview):
+    broken = collections.defaultdict(set)
+    for file, page in preview.items():
+        for link in page.links:
+            if link.startswith("http") or link.endswith("style.css"):
+                continue
+            path, _, anchor = link.partition("#")
+            folder = posixpath.dirname(file)
+            target = posixpath.normpath(posixpath.join(folder, path)) if path else file
+            if target not in preview or (anchor and anchor not in preview[target].ids):
+                broken[file].add(link)
+    assert not broken, dict(broken)

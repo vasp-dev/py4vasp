@@ -1,0 +1,9 @@
+{{- /* Link to the file instead of the folder so that the pages work without a server. */ -}}
+{{- $url := urls.Parse .Destination -}}
+{{- $destination := .Destination -}}
+{{- if and $url.Path (not $url.Scheme) -}}
+  {{- $destination = printf "%s/index.html" (strings.TrimSuffix "/" $url.Path) -}}
+  {{- with $url.Fragment }}{{ $destination = printf "%s#%s" $destination . }}{{ end -}}
+{{- end -}}
+<a href="{{ $destination | safeURL }}">{{ .Text | safeHTML }}</a>
+{{- /* remove the newline at the end of the file */ -}}

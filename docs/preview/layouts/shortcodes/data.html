@@ -1,0 +1,6 @@
+{{ $id := printf "%s-%s" (.Get "module") (.Get "name") -}}
+<div class="object">
+<h2 id="{{ $id }}">
+{{- partial "prefix.html" . }}{{ .Get "name" }} <a class="permalink" href="#{{ $id }}">¶</a></h2>
+{{ .Inner }}
+</div>

@@ -1,6 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-.PHONY: test test-core format style import coverage build doc clean release
+.PHONY: test test-core format style import coverage build doc doc-preview clean release
 
 TEST ?= tests packages
 
@@ -30,6 +30,11 @@ build:
 
 doc:
 	make -C docs hugo
+
+# The website provides the design of the documentation. Hugo renders a plain version of the
+# same pages in docs/_build/preview. Open index.html in this folder to read them.
+doc-preview: doc
+	hugo --source docs/preview --noBuildLock --cleanDestinationDir
 
 clean:
 	make -C docs clean

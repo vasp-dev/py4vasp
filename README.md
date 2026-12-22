@@ -2,6 +2,7 @@
 
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 [![test-full](https://github.com/vasp-dev/py4vasp/actions/workflows/test_full.yml/badge.svg)](https://github.com/vasp-dev/py4vasp/actions/workflows/test_full.yml)
+[![docs](https://github.com/vasp-dev/py4vasp/actions/workflows/docs.yml/badge.svg)](https://github.com/vasp-dev/py4vasp/actions/workflows/docs.yml)
 [![test-core](https://github.com/vasp-dev/py4vasp/actions/workflows/test_core.yml/badge.svg)](https://github.com/vasp-dev/py4vasp/actions/workflows/test_core.yml)
 
 > Please note that this document is intended mostly for developers that want to use
@@ -77,6 +78,28 @@ uv sync --package py4vasp-core --extra plot
 ~~~
 The available extras are `plot`, `structure`, `view`, `interactive`, `numeric`, `cli`,
 `sphinx`, `mdtraj`, and `all` for everything except `sphinx` and `mdtraj`.
+
+## Documentation
+
+The documentation of the latest commit on `master` is available at
+[vasp-dev.github.io/py4vasp](https://vasp-dev.github.io/py4vasp/). For a pull request,
+download the artifact `documentation` from the summary of the `docs` workflow, unpack it,
+and open `index.html`.
+
+To build it yourself, install [Hugo](https://gohugo.io/installation/) and run
+~~~shell
+uv run --active make doc-preview
+~~~
+in the environment set up above. Then open `docs/_build/preview/index.html` in your
+browser. If you removed or renamed a quantity, run `uv run --active make clean` first to
+get rid of the old pages.
+
+The build proceeds in two steps: `make doc` converts the docstrings and the files in
+`docs/` to Markdown (see `src/py4vasp/_sphinx`) and Hugo renders these files. The website
+[vasp.at/py4vasp](https://vasp.at/py4vasp/latest) uses the same Markdown files with its
+own design; `docs/preview` contains a plain one so that you can read the pages without
+the website. The tests in `tests/sphinx` fail if the build emits a warning or a link
+is broken.
 
 ## Releasing
 

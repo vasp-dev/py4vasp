@@ -1,0 +1,17 @@
+# Renders the generated Markdown files outside of the VASP website, see "make doc-preview".
+# The shortcodes assign the same IDs to the elements as the ones of the website.
+baseURL = "/"
+title = "py4vasp"
+contentDir = "../_build/hugo/hugo"
+publishDir = "../_build/preview"
+# The website does not include the hidden pages either
+ignoreFiles = ["/hidden/"]
+disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
+# The pages work in any folder, on a server or opened as a file
+relativeURLs = true
+
+[markup.goldmark.renderer]
+unsafe = true
+
+[markup.highlight]
+style = "github"
