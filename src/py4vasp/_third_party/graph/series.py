@@ -619,3 +619,10 @@ def _matplotlib_color(color):
 
 
 Series._fields = tuple(field.name for field in fields(Series))
+
+
+def _format_plotly_number(value, _position=None):
+    # like plotly, no trailing zeros and a proper minus sign
+    if value == 0:
+        return "0"
+    return f"{value:g}".replace("-", "\N{MINUS SIGN}")

@@ -16,8 +16,8 @@ import numpy as np
 
 from py4vasp import exception
 from py4vasp._config import VASP_COLORS
-from py4vasp._third_party.graph.contour import Contour
-from py4vasp._third_party.graph.series import Series
+from py4vasp._third_party.graph.contour import Contour, _plotly_step
+from py4vasp._third_party.graph.series import Series, _format_plotly_number
 from py4vasp._third_party.graph.trace import Trace
 from py4vasp._util import convert, import_, merge
 
@@ -521,10 +521,10 @@ class Graph(Sequence):
                 axes.margins(x=0)
 
     def _raise_error_if_contours_are_drawn_with_matplotlib(self):
-        is_heatmap = lambda series: isinstance(series, Contour) and series._is_heatmap()
-        if all(isinstance(series, Series) or is_heatmap(series) for series in self):
+        is_quiver = lambda series: isinstance(series, Contour) and series.data.ndim == 3
+        if not any(is_quiver(series) for series in self):
             return
-        message = "Contour plots with isolevels and quiver plots cannot be drawn with matplotlib yet; line plots and heatmaps can. Please use to_plotly or to_image to look at or save this graph."
+        message = "Quiver plots cannot be drawn with matplotlib yet; line, heatmap, and contour plots can. Please use to_plotly or to_image to look at or save this graph."
         raise exception.NotImplemented(message)
 
     def _make_matplotlib_figure(self):
@@ -987,7 +987,7 @@ class Graph(Sequence):
 
         Export a graph with weighted data:
 
-        >>> from py4vasp._third_party.graph.series import Series
+        >>> from py4vasp._third_party.graph.series import Series, _format_plotly_number
         >>> x = np.array([1, 2, 3])
         >>> y = np.array([4, 5, 6])
         >>> weight = np.array([0.1, 0.2, 0.3])
@@ -1089,6 +1089,25 @@ class Graph(Sequence):
         return any(has_subplot(series) for series in self)
 
 
+def _plotly_colorbar_locator(mappable, plot_height):
+    vmin, vmax = mappable.get_clim()
+    if isinstance(mappable, mpl.contour.ContourSet) and len(mappable.levels) > 3:
+        # plotly labels every level, or every 2nd, 5th, 10th, ..., at most 7 of them
+        size = mappable.levels[2] - mappable.levels[1]
+        count = lambda step: np.floor(vmax / step) - np.ceil(vmin / step) + 1
+        factors = (
+            factor * 10**exponent
+            for exponent in itertools.count()
+            for factor in (1, 2, 5)
+        )
+        step = next(factor * size for factor in factors if count(factor * size) <= 7)
+    else:
+        # plotly asks for one tick per 24 pixels, at least 5 and at most 10 ticks
+        number_ticks = np.clip(plot_height / 24, 4, 9) + 1
+        step = _plotly_step((vmax - vmin) / number_ticks)
+    return mpl.ticker.MultipleLocator(step)
+
+
 def _set_plotly_number_format(axis):
     # dates and text bring their own formatter, keep it
     is_number = isinstance(axis.get_major_formatter(), mpl.ticker.ScalarFormatter)
@@ -1103,20 +1122,16 @@ def _add_matplotlib_colorbar(figure, all_axes, mappable, contour):
     # like the colorbar of plotly's ggplot2 template: 30 px wide, as high as the plot,
     # without an outline, and short ticks inside the bar
     plot_height = (figure.get_figheight() * figure.dpi) - 160
-    colorbar = figure.colorbar(mappable, ax=all_axes, aspect=plot_height / 30, pad=0.04)
+    # the bands of a contour plot are as high as the values they span
+    is_contour = isinstance(mappable, mpl.contour.ContourSet)
+    spacing = "proportional" if is_contour else "uniform"
+    options = {"aspect": plot_height / 30, "pad": 0.04, "spacing": spacing}
+    colorbar = figure.colorbar(mappable, ax=all_axes, **options)
     colorbar.outline.set_visible(False)
     colorbar.ax.tick_params(direction="in", length=6 * _PX, color=(237 / 255,) * 3)
     colorbar.set_label(contour.colorbar_label or "")
-    # plotly steps its ticks by 1, 2, or 5 times a power of ten
-    colorbar.locator = mpl.ticker.MaxNLocator(steps=[1, 2, 5, 10])
+    colorbar.locator = _plotly_colorbar_locator(mappable, plot_height)
     _set_plotly_number_format(colorbar.ax.yaxis)
-
-
-def _format_plotly_number(value, _position=None):
-    # like plotly, no trailing zeros and a proper minus sign
-    if value == 0:
-        return "0"
-    return f"{value:g}".replace("-", "\N{MINUS SIGN}")
 
 
 def _set_color_if_not_present(series, color_iterator):

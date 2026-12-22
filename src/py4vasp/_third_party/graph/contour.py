@@ -10,7 +10,11 @@ import numpy as np
 
 from py4vasp import _config
 from py4vasp._third_party.graph import trace
-from py4vasp._third_party.graph.series import _matplotlib_color
+from py4vasp._third_party.graph.series import (
+    _PIXEL_TO_POINT,
+    _format_plotly_number,
+    _matplotlib_color,
+)
 from py4vasp._util import import_
 
 ff = import_.optional("plotly.figure_factory")
@@ -290,7 +294,33 @@ class Contour(trace.Trace):
     # the artist whose colors a colorbar should explain.
     def _draw_matplotlib(self, axes):
         lattice_supercell, data = self._lattice_and_data_of_supercell()
+        if self._is_contour():
+            return self._draw_matplotlib_isolevels(axes, lattice_supercell, data)
         return self._draw_matplotlib_heatmap(axes, lattice_supercell, data)
+
+    def _draw_matplotlib_isolevels(self, axes, lattice, data):
+        x, y, z = self._interpolate_data_if_necessary(lattice, data)
+        zmin, zmax = self._get_color_range(z)
+        if not zmin < zmax:
+            # without any level, the contour plot is a single color like a heatmap
+            return self._draw_matplotlib_heatmap(axes, lattice, data)
+        levels = _plotly_contour_levels(zmin, zmax)
+        z = np.ma.masked_invalid(z)
+        # plotly fills each band with the color at its middle, i.e., the bands below
+        # the first and above the last level get the colors at the ends of the scale
+        colormap = _matplotlib_colormap(self._get_color_scale(z.filled(np.nan)))
+        colors = colormap(np.linspace(0, 1, len(levels) + 1))
+        lowest = min(zmin, z.min())
+        highest = max(zmax, z.max())
+        bounds = [lowest, *levels, highest]
+        filled = axes.contourf(x, y, z, levels=bounds, colors=colors)
+        lines = axes.contour(
+            x, y, z, levels=levels, colors="black", linewidths=0.5 * _PIXEL_TO_POINT
+        )
+        if self.show_contour_values:
+            fontsize = 12 * _PIXEL_TO_POINT
+            axes.clabel(lines, fmt=_format_plotly_number, fontsize=fontsize)
+        return filled
 
     def _draw_matplotlib_heatmap(self, axes, lattice, data):
         x, y, z = self._interpolate_data_if_necessary(lattice, data)
@@ -737,3 +767,30 @@ def _named_color_scale(name):
     if reverse:
         colors = colors[::-1]
     return zip(np.linspace(0, 1, len(colors)), colors)
+
+
+def _plotly_contour_levels(zmin, zmax, number_contours=15):
+    """Choose the levels like plotly does for ``autocontour``: a step of 1, 2, or 5
+    times a power of ten for at most the given number of contours, without levels at
+    the minimum or the maximum."""
+    step = _plotly_step((zmax - zmin) / number_contours)
+    # plotly widens the range a little to keep levels lost to rounding
+    delta = 1e-5 * (zmax - zmin)
+    start = np.ceil((zmin - delta) / step) * step
+    end = np.floor((zmax + delta) / step) * step
+    if start == zmin:
+        start += step
+    if end == zmax:
+        end -= step
+    if start > end:
+        start = end = 0.5 * (start + end)
+    number_levels = int(np.floor((end - start) / step + 1e-6)) + 1
+    return start + step * np.arange(number_levels)
+
+
+def _plotly_step(rough_step):
+    "Round up a step like plotly to 2, 5, or 10 times a power of ten."
+    base = 10 ** np.floor(np.log10(rough_step))
+    # plotly takes the next larger factor, even if the step is one already
+    factor = next(factor for factor in (2, 5, 10) if factor > rough_step / base)
+    return base * factor

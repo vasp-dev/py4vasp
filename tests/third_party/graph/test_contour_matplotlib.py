@@ -10,6 +10,7 @@ from py4vasp._third_party.graph import Graph
 
 mpl = pytest.importorskip("matplotlib")
 from matplotlib.collections import PathCollection, QuadMesh  # noqa: E402
+from matplotlib.contour import ContourSet  # noqa: E402
 
 
 @pytest.fixture
@@ -70,21 +71,25 @@ def test_heatmap_with_color_limits(heatmap, Assert):
 
 
 @pytest.mark.parametrize("label", [None, "e/Å³"])
-def test_heatmap_colorbar(heatmap, label):
+def test_heatmap_colorbar(heatmap, label, Assert):
     heatmap.colorbar_label = label
-    heatmap.data = np.cos(heatmap.data)
+    heatmap.data = np.linspace(-1, 1, heatmap.data.size).reshape(heatmap.data.shape)
     figure = Graph(heatmap).to_matplotlib()
     (axes,) = colorbar_axes(figure)
     colorbar = axes._colorbar
     assert colorbar.mappable is only(figure.axes[0].collections, QuadMesh)
     assert axes.get_ylabel() == (label or "")
     assert not colorbar.outline.get_visible()
-    # plotly labels -1, -0.5, 0, ... rather than matplotlib's -1, -0.75, -0.5, ...
+    # plotly labels -1, -0.5, 0, ... rather than matplotlib's -1, -0.8, -0.6, ...
     figure.canvas.draw()
-    steps = np.diff(colorbar.get_ticks()) / 10 ** np.floor(
-        np.log10(np.diff(colorbar.get_ticks()))
-    )
-    assert set(np.round(steps, 6)) <= {1, 2, 5}
+    Assert.allclose(visible_ticks(colorbar), np.linspace(-1, 1, 5))
+
+
+def visible_ticks(colorbar):
+    ticks = colorbar.get_ticks()
+    low, high = sorted(colorbar.ax.get_ylim())
+    tolerance = 1e-9 * (high - low)
+    return ticks[(ticks >= low - tolerance) & (ticks <= high + tolerance)]
 
 
 def axis_is_hidden(axis):
@@ -144,7 +149,7 @@ def test_contour_with_secondary_yaxis(heatmap, sine):
     assert len(figure.axes) == 3
 
 
-@pytest.mark.parametrize("kind", ["rectangle_contour", "simple_quiver"])
+@pytest.mark.parametrize("kind", ["simple_quiver"])
 def test_not_implemented_yet(kind, request):
     contour = request.getfixturevalue(kind)
     with pytest.raises(exception.NotImplemented, match="to_image"):
@@ -179,3 +184,87 @@ def css_to_matplotlib(color):
     if color.startswith("rgb("):
         return tuple(float(value) / 255 for value in color[4:-1].split(","))
     return color
+
+
+def filled_and_lines(axes):
+    contours = [item for item in axes.collections if isinstance(item, ContourSet)]
+    (filled,) = [item for item in contours if item.filled]
+    (lines,) = [item for item in contours if not item.filled]
+    return filled, lines
+
+
+def test_isolevels(rectangle_contour, Assert):
+    figure = Graph(rectangle_contour).to_matplotlib()
+    filled, lines = filled_and_lines(figure.axes[0])
+    # plotly draws 15 levels at most, steps by 1, 2, or 5 times a power of ten, and
+    # skips the levels at the minimum and maximum
+    levels = np.arange(1, 10)
+    Assert.allclose(lines.levels, levels)
+    Assert.allclose(filled.levels, [0, *levels, 10])
+    # each band takes the color in its middle; the outer bands take the end colors
+    colormap = _matplotlib_colormap_of(rectangle_contour)
+    expected_colors = colormap(np.linspace(0, 1, len(levels) + 1))
+    Assert.allclose(filled.get_facecolor(), expected_colors)
+    assert mpl.colors.same_color(lines.get_edgecolor(), ["black"] * len(levels))
+    Assert.allclose(lines.get_linewidth(), np.full(len(levels), 0.5 * 0.72))
+
+
+def _matplotlib_colormap_of(contour):
+    from py4vasp._third_party.graph.contour import _matplotlib_colormap
+
+    return _matplotlib_colormap(contour._get_color_scale(contour.data))
+
+
+def test_isolevels_like_plotly(rectangle_contour, Assert):
+    x = np.linspace(0, 2 * np.pi, rectangle_contour.data.shape[0], endpoint=False)
+    rectangle_contour.data = np.outer(np.cos(x), np.ones(18))
+    figure = Graph(rectangle_contour).to_matplotlib()
+    _, lines = filled_and_lines(figure.axes[0])
+    # levels of plotly for data between -1 and 1
+    Assert.allclose(lines.levels, np.linspace(-0.8, 0.8, 9))
+    (axes,) = colorbar_axes(figure)
+    figure.canvas.draw()
+    Assert.allclose(visible_ticks(axes._colorbar), np.linspace(-0.8, 0.8, 5))
+
+
+def test_isolevels_colorbar(rectangle_contour, Assert):
+    figure = Graph(rectangle_contour).to_matplotlib()
+    filled, _ = filled_and_lines(figure.axes[0])
+    (axes,) = colorbar_axes(figure)
+    assert axes._colorbar.mappable is filled
+    # like plotly, the bands are as high as the values they span
+    assert axes._colorbar.spacing == "proportional"
+    Assert.allclose(axes.get_ylim(), (0, 10))
+    # plotly labels every second level if there are too many
+    figure.canvas.draw()
+    Assert.allclose(visible_ticks(axes._colorbar), np.arange(0, 11, 2))
+
+
+@pytest.mark.parametrize("show_contour_values", [None, False, True])
+def test_isolevels_show_values(rectangle_contour, show_contour_values):
+    rectangle_contour.show_contour_values = show_contour_values
+    figure = Graph(rectangle_contour).to_matplotlib()
+    _, lines = filled_and_lines(figure.axes[0])
+    assert bool(lines.labelTexts) == bool(show_contour_values)
+    for text in lines.labelTexts:
+        assert "." not in text.get_text()
+
+
+def test_isolevels_with_gaps(tilted_contour):
+    pytest.importorskip("scipy")
+    tilted_contour.isolevels = True
+    tilted_contour.traces_as_periodic = True
+    figure = Graph(tilted_contour).to_matplotlib()
+    filled, _ = filled_and_lines(figure.axes[0])
+    assert len(filled.levels) > 2
+
+
+def test_isolevels_of_constant_data(rectangle_contour):
+    rectangle_contour.data = np.ones_like(rectangle_contour.data)
+    figure = Graph(rectangle_contour).to_matplotlib()
+    figure.canvas.draw()
+
+
+def test_isolevels_not_in_legend(rectangle_contour, parabola):
+    figure = Graph((rectangle_contour, parabola)).to_matplotlib()
+    assert legend_labels(figure) == [parabola.label]
