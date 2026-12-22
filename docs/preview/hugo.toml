@@ -5,7 +5,8 @@ title = "py4vasp"
 contentDir = "../_build/hugo/hugo"
 publishDir = "../_build/preview"
 # The website does not include the hidden pages either
-ignoreFiles = ["/hidden/"]
+ignoreFiles = ["/hugo/hidden/"]
+pluralizeListTitles = false
 disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
 # The pages work in any folder, on a server or opened as a file
 relativeURLs = true

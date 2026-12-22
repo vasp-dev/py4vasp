@@ -4,6 +4,7 @@
 
 import collections
 import html.parser
+import os
 import pathlib
 import posixpath
 import re
@@ -15,6 +16,7 @@ import pytest
 
 pytest.importorskip("sphinx")
 
+import py4vasp
 from py4vasp import _calculation
 
 DOCS = pathlib.Path(__file__).parents[2] / "docs"
@@ -35,7 +37,7 @@ def build(tmp_path_factory):
     warnings = tmp_path / "warnings.txt"
     options = ["--builder", "hugo", "--no-color", "--warning-file", warnings]
     command = [sys.executable, "-m", "sphinx", *options, "docs", "_build"]
-    subprocess.run(command, cwd=tmp_path, check=True, capture_output=True)
+    run(command, cwd=tmp_path, env={**os.environ, "PYTHONPATH": source_code()})
     return tmp_path / "_build" / "hugo", warnings.read_text(encoding="utf-8")
 
 
@@ -48,6 +50,20 @@ def pages(build):
         for file in root.rglob("*.md")
         if file.relative_to(root).parts[0] != "hidden"  # not part of the website
     }
+
+
+def run(command, **kwargs):
+    result = subprocess.run(command, capture_output=True, **kwargs)
+    output = (result.stdout + result.stderr).decode(errors="replace")
+    assert result.returncode == 0, output
+
+
+def source_code():
+    "Make sure that the documentation describes the same py4vasp that the tests import."
+    paths = [str(pathlib.Path(py4vasp.__file__).parents[1])]
+    if "PYTHONPATH" in os.environ:
+        paths.append(os.environ["PYTHONPATH"])
+    return os.pathsep.join(paths)
 
 
 def generated_files():
@@ -143,7 +159,10 @@ class HTMLPage(html.parser.HTMLParser):
 
     def __init__(self, text):
         super().__init__()
-        self.ids, self.links, self.text = set(), [], ""
+        self.ids, self.links, self.link_texts = set(), [], []
+        self.text = ""
+        self.prose = ""  # without the code
+        self._code = self._link = False
         self.feed(text)
 
     def handle_starttag(self, tag, attributes):
@@ -151,9 +170,21 @@ class HTMLPage(html.parser.HTMLParser):
         self.ids.add(attributes.get("id"))
         if "href" in attributes:
             self.links.append(attributes["href"])
+        self._code = self._code or tag == "code"
+        if tag == "a" and "href" in attributes:
+            self._link = True
+            self.link_texts.append("")
+
+    def handle_endtag(self, tag):
+        self._code = self._code and tag != "code"
+        self._link = self._link and tag != "a"
 
     def handle_data(self, data):
         self.text += data
+        if not self._code:
+            self.prose += data
+        if self._link:
+            self.link_texts[-1] += data
 
 
 @pytest.fixture(scope="module")
@@ -165,7 +196,8 @@ def preview(build, tmp_path_factory):
     root = tmp_path_factory.mktemp("preview")
     folders = ["--contentDir", source, "--destination", root]
     command = [hugo, "--source", DOCS / "preview", "--noBuildLock", *folders]
-    subprocess.run(command, check=True, capture_output=True)
+    run(command)
+    assert (root / "style.css").exists()
     return {
         file.relative_to(root).as_posix(): HTMLPage(file.read_text(encoding="utf-8"))
         for file in root.rglob("*.html")
@@ -184,6 +216,17 @@ def test_preview_replaces_every_shortcode(preview):
         assert not [marker for marker in leftover if marker in page.text], file
 
 
+def test_preview_converts_all_markdown(preview):
+    markdown = re.compile(r"\]\(|`|\*\*\w[^*\n]*\*\*|^#+ ", re.MULTILINE)
+    for file, page in preview.items():
+        assert not markdown.findall(page.prose), file
+
+
+def test_every_link_of_the_preview_has_a_text(preview):
+    for file, page in preview.items():
+        assert all(text.strip() for text in page.link_texts), file
+
+
 def test_preview_assigns_the_anchors_of_the_website(pages, preview):
     for url, page in pages.items():
         file = posixpath.normpath(f"{url}/index.html")
@@ -194,11 +237,13 @@ def test_every_link_of_the_preview_has_a_target(preview):
     broken = collections.defaultdict(set)
     for file, page in preview.items():
         for link in page.links:
-            if link.startswith("http") or link.endswith("style.css"):
+            if link.startswith("http"):
                 continue
             path, _, anchor = link.partition("#")
             folder = posixpath.dirname(file)
             target = posixpath.normpath(posixpath.join(folder, path)) if path else file
+            if target == "style.css":
+                continue
             if target not in preview or (anchor and anchor not in preview[target].ids):
                 broken[file].add(link)
     assert not broken, dict(broken)

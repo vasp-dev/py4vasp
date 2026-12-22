@@ -167,7 +167,7 @@ JSONL transcript. **Do not read it**; it runs to hundreds of KB. Grep the tool
 *inputs* only:
 
 ```bash
-grep -o -E '"name":"(Bash|Read|Grep|Glob)","input":\{"[a-z_]+":"[^"]{0,120}' "$TRANSCRIPT" \
+grep -o -E '"name":"(Bash|Read|Grep|Glob)","input":\{"[a-z_]+":"([^"\\]|\\.)*' "$TRANSCRIPT" \
   | grep -o -E '(src/py4vasp/[A-Za-z_./]+|tests/[A-Za-z_./]+|docs/[A-Za-z_./]+|README|git (log|diff|show|blame))' \
   | sort | uniq -c
 ```

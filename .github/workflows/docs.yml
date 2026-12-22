@@ -50,7 +50,7 @@ jobs:
     - name: Build the documentation
       run: uv run --no-sync make doc-preview
     - name: Upload the pages for the review
-      if: github.event_name == 'pull_request'
+      if: github.ref != 'refs/heads/master'
       uses: actions/upload-artifact@v4
       with:
         name: documentation
@@ -63,7 +63,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && github.repository == 'vasp-dev/py4vasp'
     runs-on: ubuntu-latest
     permissions:
       pages: write
