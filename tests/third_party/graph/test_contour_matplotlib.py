@@ -314,3 +314,20 @@ def test_no_labels_without_cut(heatmap):
     heatmap.lattice.cut = None
     figure = Graph(heatmap).to_matplotlib()
     assert len(figure.axes[0].texts) == 0
+
+
+def test_several_contours(heatmap, rectangle_contour, tilted_contour):
+    pytest.importorskip("scipy")
+    rectangle_contour.colorbar_label = "second"
+    tilted_contour.colorbar_label = "third"
+    graph = Graph((heatmap, rectangle_contour, tilted_contour))
+    figure = graph.to_matplotlib()
+    figure.canvas.draw()
+    # like plotly, all contours share one plot and the first colorbar is the closest
+    axes, *colorbars = figure.axes
+    assert len(axes.collections) > 3
+    positions = [colorbar.get_position().x0 for colorbar in colorbars]
+    labels = [colorbar.get_ylabel() for colorbar in colorbars]
+    order = np.argsort(positions)
+    assert [labels[index] for index in order] == ["", "second", "third"]
+    assert positions[order[0]] > axes.get_position().x1

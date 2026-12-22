@@ -487,14 +487,18 @@ class Graph(Sequence):
             figure = self._make_matplotlib_figure()
             all_axes = self._make_matplotlib_axes(figure)
             self._set_matplotlib_scales(all_axes)
+            colorbars = []
             for series in self._series_with_colors():
                 axes = self._select_matplotlib_axes(series, all_axes)
                 mappable = series._draw_matplotlib(axes)
                 if mappable is not None:
-                    _add_matplotlib_colorbar(figure, all_axes, mappable, series)
+                    colorbars.append((mappable, series))
             self._set_matplotlib_margins(all_axes)
             self._set_matplotlib_axes_options(all_axes)
             self._set_matplotlib_color_axis(figure, all_axes)
+            # matplotlib puts the latest colorbar closest to the plot, plotly the first
+            for mappable, series in reversed(colorbars):
+                _add_matplotlib_colorbar(figure, all_axes, mappable, series)
             self._set_matplotlib_legend(figure, all_axes)
             self._set_matplotlib_number_format(all_axes)
         return figure
