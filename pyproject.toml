@@ -56,8 +56,12 @@ cli = [
     "click>=8.1.8",
 ]
 sphinx = [
-    "sphinx>=8.0",
-    "docutils>=0.20",
+    # Older versions of sphinx cannot be imported with docutils 0.23.
+    "sphinx>=8.2",
+    # Older versions have known vulnerabilities (CVE-2026-144963, CVE-2026-144966), but
+    # sphinx only accepts the fixed ones since 9.2, which requires Python 3.13.
+    "docutils>=0.23.1; python_version >= '3.13'",
+    "docutils>=0.20; python_version < '3.13'",
     "jinja2>=3.1",
 ]
 mdtraj = [
@@ -91,7 +95,7 @@ dev = [
 doc = [
     # Repeats the floor of the `sphinx` extra: without it sphinx would only be pulled
     # in transitively by sphinx-automodapi, which accepts far older versions.
-    "sphinx>=8.0",
+    "sphinx>=8.2",
     "sphinx-automodapi>=0.16",
 ]
 
@@ -100,6 +104,13 @@ default-groups = [
     "test",
     "dev",
     "doc",
+]
+# Sphinx releases for Python < 3.13 cap docutils below 0.23, which excludes the fixes
+# for CVE-2026-144963 and CVE-2026-144966. Overriding the cap keeps the vulnerable
+# versions out of the lockfile; it affects only this workspace, not what users install.
+# Remove it once we require Python 3.13, where sphinx 9.2 accepts docutils 0.23.
+override-dependencies = [
+    "docutils>=0.23.1",
 ]
 
 [build-system]
