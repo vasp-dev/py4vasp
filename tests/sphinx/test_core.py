@@ -319,3 +319,51 @@ title
 
         second paragraph"""
     assert list_with_nested_list in content
+
+
+def test_convert_table(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_with_header = r"""
+**Caption with *emphasis***
+
+| first | second |
+| --- | --- |
+| `code` | text that continues on the next line |
+| `int \| None` | first paragraph<br>second paragraph |
+
+Text between the tables.
+"""
+    assert table_with_header in content
+
+
+def test_convert_table_without_header(sphinx_app):
+    # Markdown has no tables without header so the header is left empty
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_without_header = """
+|  |  |
+| --- | --- |
+| left | right |
+| one | two |
+"""
+    assert table_without_header in content
+
+
+def test_convert_table_with_cell_spanning_columns(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_with_span = """
+| --- | --- |
+| spans two columns |  |
+| a | b |
+"""
+    assert table_with_span in content
+
+
+def test_convert_table_in_list(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_in_list = """
+    | a | b |
+    | --- | --- |
+    | c | d |
+"""
+    assert table_in_list in content
+    assert "\nText after the tables.\n" in content

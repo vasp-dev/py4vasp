@@ -107,6 +107,7 @@ class HugoTranslator(NodeVisitor):
         self._in_returns_section = False
         self._returns_has_definition_list = False
         self._returns_paragraph_content = []
+        self._table_style = ""
 
     def __str__(self):
         return "\n".join(self.lines) + "\n"
@@ -201,6 +202,9 @@ class HugoTranslator(NodeVisitor):
         titles become Markdown headers with the appropriate nesting level based on
         the current section depth.
         """
+        if self._table_style == "markdown":  # caption of the table
+            self.content += "**"
+            return
         self._create_hugo_front_matter(node)
         self._shortcode_sphinx()
         self._shortcode_docstring()
@@ -211,6 +215,8 @@ class HugoTranslator(NodeVisitor):
             raise SkipNode
 
     def depart_title(self, node):
+        if self._table_style == "markdown":
+            self.content += "**"
         self._move_content_to_lines()
 
     def _create_hugo_front_matter(self, node):
@@ -406,7 +412,7 @@ date = "{current_date}"
         Matching backticks are required to properly delimit the code span.
         Skip if this literal contained a cross-reference.
         """
-        if getattr(self, "_table_style", "") == "autosummary":
+        if self._table_style == "autosummary":
             for quantity_name, alias in _calculation.GROUP_TYPE_ALIAS.items():
                 self.content = self.content.replace(quantity_name, alias)
         if not getattr(self, "_literal_has_xref", False):
@@ -1495,10 +1501,32 @@ date = "{current_date}"
         self._table_style = ""
 
     def visit_table(self, node):
-        pass
+        """Collect the cells of the table because Markdown needs them row by row.
+
+        Sphinx also uses tables for autosummary, which we format as definition list.
+        """
+        if self._table_style == "autosummary":
+            return
+        self._table_style = "markdown"
+        self._table_header = []
+        self._table_body = []
+        self._table_rows = self._table_body
 
     def depart_table(self, node):
-        pass
+        if self._table_style == "autosummary":
+            return
+        self._table_style = ""
+        number_columns = max(map(len, self._table_header + self._table_body), default=0)
+        # Markdown tables have exactly one header row
+        header, *remaining_header = self._table_header or [[]]
+        separator = ["---"] * number_columns
+        self._strip_blank_lines()
+        self._add_new_line()
+        for row in (header, separator, *remaining_header, *self._table_body):
+            padded_row = row + [""] * (number_columns - len(row))
+            self.content += f"| {' | '.join(padded_row)} |\n"
+        self._move_content_to_lines()
+        self._add_new_line()
 
     def visit_tgroup(self, node):
         pass
@@ -1512,6 +1540,12 @@ date = "{current_date}"
     def depart_colspec(self, node):
         pass
 
+    def visit_thead(self, node):
+        self._table_rows = self._table_header
+
+    def depart_thead(self, node):
+        self._table_rows = self._table_body
+
     def visit_tbody(self, node):
         pass
 
@@ -1520,6 +1554,8 @@ date = "{current_date}"
 
     def visit_row(self, node):
         self._entry_count = 0
+        if self._table_style == "markdown":
+            self._table_rows.append([])
 
     def depart_row(self, node):
         pass
@@ -1532,15 +1568,28 @@ date = "{current_date}"
 
     def visit_entry(self, node):
         self._entry_count += 1
-        table_style = getattr(self, "_table_style", "")
-        if table_style == "autosummary":
+        if self._table_style == "autosummary":
             if self._entry_count == 2:
                 while not self.lines[-1]:
                     self.lines.pop()
                 self.content += ": <!---->\n    "
+        elif self._table_style == "markdown":
+            self._move_content_to_lines()
+            self._lines_outside_of_cell = self.lines
+            self.lines = []
+            self.indentation_stack.append(Indentation(0))
 
     def depart_entry(self, node):
-        pass
+        if self._table_style != "markdown":
+            return
+        self._move_content_to_lines()
+        self.indentation_stack.pop()
+        paragraphs = "\n".join(self.lines).strip().split("\n\n")
+        self.lines = self._lines_outside_of_cell
+        # a cell must fit in a single line and a pipe would start the next cell
+        cell = "<br>".join(" ".join(text.split()) for text in paragraphs)
+        cells_spanned = [""] * node.get("morecols", 0)
+        self._table_rows[-1].extend([cell.replace("|", r"\|"), *cells_spanned])
 
     def visit_block_quote(self, node):
         pass
