@@ -238,18 +238,33 @@ and ``dense`` created with ``Calculation.from_path`` (see below)
 >>> graph = coarse.dos.plot().label("coarse") + dense.dos.plot().label("dense")
 >>> graph.to_image("comparison.png")
 
-`to_image` uses plotly, whose image export needs a web browser such as Chrome. On a
-machine without one, e.g. a compute node of a cluster, draw the graph with matplotlib
-and save it with matplotlib's `savefig`. The figure looks like the plotly one and you
-can refine it with the usual matplotlib methods
+`to_image` draws the image with plotly, whose image export needs a web browser such
+as Chrome. On a machine without one, e.g. a compute node of a cluster, `to_image`
+warns once and draws this and every later image of the Python session with matplotlib
+instead. The image looks like the plotly one, but not exactly. Pass
+``backend="matplotlib"`` to skip trying plotly, e.g. in a job script, or
+``backend="plotly"`` to get an error instead of the fallback
+
+>>> graph.to_image("comparison.png", backend="matplotlib")
+
+If neither plotly nor matplotlib can draw the image, the error lists what to install.
+To refine the figure before saving it, draw the graph with matplotlib and use the
+usual matplotlib methods
 
 >>> figure = graph.to_matplotlib()
 >>> figure.axes[0].set_xlim(-5, 5)
 >>> figure.savefig("comparison.png")
 
-`to_matplotlib` exists for every quantity that has a *plot* function, e.g.
-``calc.dos.to_matplotlib()``. Contour plots, e.g. of the density, cannot be drawn
-with matplotlib yet.
+Save the figure with its own `savefig` method; ``plt.savefig`` does not know about it
+and writes an empty image. `to_matplotlib` exists for every quantity that has a *plot*
+function, e.g. ``calc.dos.to_matplotlib()``. It also converts the graphs of contour and
+quiver plots. The first axes of such a figure is the plot, the following ones are the
+colorbars. Settings of the contour itself, e.g. its color limits, belong to the series
+of the graph and are set before converting it
+
+>>> graph = calc.density.to_contour(c=0.5)
+>>> graph.series[0].color_limits = (-10, 10)
+>>> graph.to_matplotlib().savefig("density.png")
 
 If your calculation is not in the root directory, you can create your own
 instance

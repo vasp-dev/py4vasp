@@ -164,7 +164,7 @@ def test_graph_of_temporary_calculation_does_not_warn(tmp_path, monkeypatch):
     graph = demo.calculation().dos.plot()
     with patch.object(Graph, "to_plotly"), warnings.catch_warnings():
         warnings.simplefilter("error")
-        graph.to_image("dos.png")
+        graph.to_image("dos.png", backend="plotly")
 
 
 def test_default_calculation_reports_the_phonon_dispersion_it_contains():

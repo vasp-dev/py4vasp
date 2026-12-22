@@ -701,6 +701,13 @@ class DefaultCalculationFactory:
     Older VASP versions do not store this information; for their output py4vasp warns
     and reports every step as converged, so check the OUTCAR there.
 
+    *How do I save a plot from a job script on a compute node?* Use ``to_image``, e.g.
+    ``calculation.dos.to_image(filename="dos.png", backend="matplotlib")``. Its default
+    draws the image with plotly, which needs a web browser that compute nodes usually
+    lack, and then warns and falls back to matplotlib; ``backend="matplotlib"`` skips
+    plotly, so the job log stays quiet. A relative filename is relative to the
+    directory of the calculation.
+
     *VASP wrote this quantity more than once. How do I get a particular version?* Pass
     the source as ``selection``. ``selections`` lists every source a quantity can have,
     ``is_available`` tells you which of them this calculation contains
