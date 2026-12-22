@@ -5,6 +5,8 @@ import typing
 
 import pytest
 
+from py4vasp._util import import_
+
 application = pytest.importorskip("sphinx.application")
 
 
@@ -1559,11 +1561,17 @@ def test_signature_leaves_out_the_metadata_in_either_format(typehints):
     assert "list[int]" in plain
 
 
-def test_signature_with_annotations_that_cannot_be_resolved_is_left_alone():
+_missing = import_.optional("a_package_that_is_not_installed")
+
+
+@pytest.mark.parametrize("annotation", ("NotDefinedAnywhere", "_missing.Figure"))
+def test_signature_with_annotations_that_cannot_be_resolved_is_left_alone(annotation):
     from py4vasp._sphinx import show_plain_types
 
-    def routine(a: "NotDefinedAnywhere" = None):
+    def routine(a=None):
         pass
+
+    routine.__annotations__["a"] = annotation
 
     app = types.SimpleNamespace(config=types.SimpleNamespace())
     assert show_plain_types(app, "function", "routine", routine, {}, "(a)", "") is None

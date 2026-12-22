@@ -344,21 +344,21 @@ dispatch function calls it as ``method(impl)``. Extra ``*args`` and
 Separation of Concerns
 ~~~~~~~~~~~~~~~~~~~~~~
 
-=============================  ============================  ==========================
-Responsibility                 Dispatcher (``Band``)         Handler (``BandHandler``)
-=============================  ============================  ==========================
+=============================  ====================================  ==========================
+Responsibility                 Dispatcher (``Band``)                 Handler (``BandHandler``)
+=============================  ====================================  ==========================
 Owns the Source                ✓
 Calls dispatch functions       ✓
 Parses multi-selection         (done by ``_parse_selections``)
 Opens data (context manager)   (done by ``_dispatch``)
 Constructs Handler from raw    (done by ``_dispatch``)
-Transform logic                                              ✓
-Formats the text output                                      ✓ (``__str__``)
+Transform logic                                                      ✓
+Formats the text output                                              ✓ (``__str__``)
 Exposes the text output        ✓ (``__str__``, ``print``,
                                ``_repr_pretty_``)
 Reports its sources            ✓ (``selections``)
-Testable without I/O                                         ✓ (via ``from_data``)
-=============================  ============================  ==========================
+Testable without I/O                                                 ✓ (via ``from_data``)
+=============================  ====================================  ==========================
 
 
 The mandatory public surface

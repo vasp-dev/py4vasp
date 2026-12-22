@@ -129,6 +129,7 @@ class Contour(trace.Trace):
 
     - True: Show contour lines with isolevels (constant value curves)
     - False: Show heatmap with continuous color gradients (default)
+
     Only applies to 2D scalar data, ignored for vector data.
     """
 
@@ -143,11 +144,14 @@ class Contour(trace.Trace):
     """Color mapping strategy for the visualization.
 
     Available options:
+
     - "auto" (default): Automatically select based on data range:
-        * "diverging" if data spans negative and positive values
-        * "positive" if all values are non-negative
-        * "negative" if all values are non-positive
-        * "default" otherwise
+
+      * "diverging" if data spans negative and positive values
+      * "positive" if all values are non-negative
+      * "negative" if all values are non-positive
+      * "default" otherwise
+
     - "monochrome" or "stm": Single-color gradient (suitable for STM images)
     - "sequential": Perceptually uniform progression (Viridis)
     - "positive": Red gradient for non-negative data
@@ -161,12 +165,14 @@ class Contour(trace.Trace):
     """Explicit bounds for the color scale mapping.
 
     Controls which data values map to the minimum and maximum colors:
+
     - None or (None, None): Use data's actual min/max (default)
     - (vmin, None): Set minimum, auto-detect maximum
     - (None, vmax): Auto-detect minimum, set maximum
     - (vmin, vmax): Set both bounds explicitly
 
     Useful for:
+
     - Comparing multiple plots on the same scale
     - Emphasizing specific data ranges
     - Clipping outliers
@@ -219,6 +225,7 @@ class Contour(trace.Trace):
     """Arrow length scaling factor for quiver plots (vector data only).
 
     Multiplier applied to vector magnitudes when converting to visual arrow lengths:
+
     - None (default): Automatically scale so the longest arrow equals the smaller
       of the two grid spacings (prevents overlap)
     - float > 0: Manual scaling factor. Larger values = longer arrows.

@@ -318,6 +318,10 @@ interface itself, a GitHub issue works too.
    :glob:
 
    calculation/*
+   plot/*
+   broadening/_index
+   exception/_index
+   architecture/*
 
 .. currentmodule:: py4vasp
 

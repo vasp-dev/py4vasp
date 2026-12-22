@@ -488,7 +488,7 @@ class ForceConstant:
         np.ndarray
             The displacement in Å of every atom along every direction. The first index
             selects the mode, the second one the atom, and the third one the direction.
-            Each pattern is scaled to a normal coordinate of 1, i.e. the sum of m |u|²
+            Each pattern is scaled to a normal coordinate of 1, i.e. the sum of ``m |u|²``
             over all atoms and directions is 1 amu Å². Atoms frozen by selective
             dynamics do not move. The overall sign of a pattern is arbitrary, as is the
             choice of patterns within a set of degenerate modes.

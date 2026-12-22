@@ -199,7 +199,7 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         ----------
         **kwargs : Dict[str, str or pathlib.Path]
             A dictionary with the name of the calculation as key and the path to the
-            calculation as value. The last part of the path may contain the wildcard *,
+            calculation as value. The last part of the path may contain the wildcard ``*``,
             then the batch contains all matching directories.
         """
         calculations = cls(_internal=True)
@@ -223,7 +223,7 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         ----------
         **kwargs : Dict[str, str or pathlib.Path]
             A dictionary with the name of the calculation as key and the files to the
-            calculation as value. The name of the file may contain the wildcard *, then
+            calculation as value. The name of the file may contain the wildcard ``*``, then
             the batch contains all matching files.
         """
         calculations = cls(_internal=True)

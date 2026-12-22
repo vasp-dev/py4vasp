@@ -7,10 +7,12 @@ import pathlib
 import posixpath
 import re
 import shutil
+import subprocess
+import sys
 
 import pytest
 
-application = pytest.importorskip("sphinx.application")
+pytest.importorskip("sphinx")
 
 from py4vasp import _calculation
 
@@ -22,24 +24,24 @@ HEADING = re.compile(r"^#+ (.*)$", re.MULTILINE)
 
 
 @pytest.fixture(scope="module")
-def pages(tmp_path_factory):
-    "All generated pages with the part of the URL that identifies them on the website."
+def build(tmp_path_factory):
+    "Build the documentation and return the folder with the pages and the warnings."
     # Sphinx generates additional source files so we work on a copy
     tmp_path = tmp_path_factory.mktemp("documentation")
     ignore = shutil.ignore_patterns("_build", "hidden", "paper", *generated_files())
     shutil.copytree(DOCS, tmp_path / "docs", ignore=ignore)
-    app = application.Sphinx(
-        srcdir=tmp_path / "docs",
-        confdir=tmp_path / "docs",
-        outdir=tmp_path / "_build",
-        doctreedir=tmp_path / "_doctree",
-        buildername="hugo",
-        status=None,
-        warning=None,
-        freshenv=True,
-    )
-    app.build(force_all=True)
-    root = tmp_path / "_build" / "hugo"
+    # A separate process avoids warnings because other tests set up sphinx before
+    warnings = tmp_path / "warnings.txt"
+    options = ["--builder", "hugo", "--no-color", "--warning-file", warnings]
+    command = [sys.executable, "-m", "sphinx", *options, "docs", "_build"]
+    subprocess.run(command, cwd=tmp_path, check=True, capture_output=True)
+    return tmp_path / "_build" / "hugo", warnings.read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def pages(build):
+    "All generated pages with the part of the URL that identifies them on the website."
+    root, _ = build
     return {
         url_of_page(file.relative_to(root)): file.read_text(encoding="utf-8")
         for file in root.rglob("*.md")
@@ -63,6 +65,15 @@ def url_of_page(path):
     "Hugo uses lowercase URLs and the folder for the _index file."
     path = path.parent if path.stem == "_index" else path.with_suffix("")
     return path.as_posix().lower()
+
+
+def test_build_without_warnings(build):
+    _, warnings = build
+    lines = warnings.splitlines()
+    # sphinx 8.2 expects None even though the documentation describes a dictionary
+    assert not [
+        line for line in lines if "`napoleon_type_aliases' has type" not in line
+    ]
 
 
 def test_every_quantity_has_a_page(pages):
