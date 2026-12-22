@@ -171,6 +171,15 @@ def test_color_scheme(heatmap, color_scheme):
         np.testing.assert_allclose(colormap(float(position)), expected, atol=0.01)
 
 
+def test_stm_is_another_name_for_monochrome(heatmap):
+    colormaps = []
+    for heatmap.color_scheme in ("monochrome", "stm"):
+        figure = Graph(heatmap).to_matplotlib()
+        mesh = only(figure.axes[0].collections, QuadMesh)
+        colormaps.append(mesh.get_cmap()(np.linspace(0, 1, 5)))
+    np.testing.assert_allclose(colormaps[0], colormaps[1])
+
+
 def plotly_color_scale(color_scale):
     if isinstance(color_scale, str):
         colors = pytest.importorskip("plotly.colors")

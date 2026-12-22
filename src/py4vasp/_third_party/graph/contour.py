@@ -761,6 +761,7 @@ class Contour(trace.Trace):
         return {
             "default": Contour._get_fallback_colormap(),
             "monochrome": "turbid_r",
+            "stm": "turbid_r",
             "positive": "Reds",
             "negative": "Blues_r",
             "sequential": "Viridis",

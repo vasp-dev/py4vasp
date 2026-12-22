@@ -32,6 +32,7 @@ def subplot():
     "color_scheme",
     [
         "monochrome",
+        "stm",
         "auto",
         "sequential",
         "diverging",
@@ -63,6 +64,7 @@ def test_contour_color_scheme(color_scheme):
         "sequential": px.colors.sequential.Viridis,
         "diverging": px.colors.diverging.RdBu_r,
         "monochrome": px.colors.sequential.turbid_r,
+        "stm": px.colors.sequential.turbid_r,
     }
     expected_colorscale = expected_colorscales_dict.get(
         color_scheme, expected_colorscales_dict.get("default", None)
