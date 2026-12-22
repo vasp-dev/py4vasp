@@ -4,7 +4,7 @@ import posixpath
 from datetime import datetime
 from typing import Optional
 
-from docutils.nodes import NodeVisitor, SkipNode, classifier
+from docutils.nodes import NodeVisitor, SkipChildren, SkipNode, classifier
 from sphinx.util import logging
 
 from py4vasp import _calculation
@@ -403,6 +403,11 @@ date = "{current_date}"
         if not has_xref:
             self.content += "`"
         self._literal_has_xref = has_xref
+        if self._table_style == "autosummary":
+            # list the quantities by the name that the user needs to access them
+            name = node.astext()
+            self.content += _calculation.TYPE_ALIAS.get(name, name)
+            raise SkipChildren
 
     def depart_literal(self, node):
         """Add closing backtick to complete inline code markup.
@@ -410,9 +415,6 @@ date = "{current_date}"
         Matching backticks are required to properly delimit the code span.
         Skip if this literal contained a cross-reference.
         """
-        if self._table_style == "autosummary":
-            for quantity_name, alias in _calculation.GROUP_TYPE_ALIAS.items():
-                self.content = self.content.replace(quantity_name, alias)
         if not getattr(self, "_literal_has_xref", False):
             self.content += "`"
         self._literal_has_xref = False
