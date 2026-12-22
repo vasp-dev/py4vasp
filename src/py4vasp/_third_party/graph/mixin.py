@@ -169,6 +169,9 @@ class Mixin(abc.ABC):
             If the chosen backend cannot save images, e.g. "plotly" finds no web
             browser, or, for "auto", if plotly cannot export images and matplotlib is
             not installed. The message lists the ways to make the export work.
+        py4vasp.exception.NotImplemented
+            If matplotlib draws the image but cannot draw this graph, e.g. a spline
+            through x values that are not numbers.
 
         Warns
         -----

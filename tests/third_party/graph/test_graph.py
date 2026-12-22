@@ -5,6 +5,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import warnings
 from unittest.mock import patch
 
 import numpy as np
@@ -13,7 +14,6 @@ import pytest
 from py4vasp import _config, exception
 from py4vasp._third_party.graph import Contour, Graph, Marker, Mixin, Series
 from py4vasp._third_party.graph.graph import resolve_output_path
-from py4vasp._util import import_
 from py4vasp._util import import_, slicing
 
 px = import_.optional("plotly.express")
@@ -1335,6 +1335,11 @@ def browser_failed_error():
     return errors.BrowserFailedError(message)
 
 
+def browser_closed_error():
+    errors = pytest.importorskip("choreographer.errors")
+    return errors.BrowserClosedError("the browser closed")
+
+
 # the errors plotly raises when it cannot export images and the reason py4vasp reports
 PLOTLY_EXPORT_ERRORS = {
     "no Chrome": (
@@ -1346,6 +1351,8 @@ PLOTLY_EXPORT_ERRORS = {
         lambda: RuntimeError("Image export requires the Kaleido package, v1.0.0"),
         "kaleido",
     ),
+    "browser closes": (browser_closed_error, "browser.*closed"),
+    "timeout": (TimeoutError, "timed out"),
 }
 
 
@@ -1410,6 +1417,31 @@ def test_to_image_with_matplotlib_requires_it(parabola, tmp_path, without_matplo
     graph = Graph(parabola)
     with pytest.raises(exception.ModuleNotInstalled, match=r"matplotlib.*\[plot\]"):
         graph.to_image(tmp_path / "graph.png", backend="matplotlib")
+
+
+def test_fallback_names_the_browser_path(parabola, tmp_path, monkeypatch):
+    pytest.importorskip("matplotlib")
+    monkeypatch.setenv("BROWSER_PATH", "/my/chrome")
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with pytest.warns(UserWarning, match="BROWSER_PATH=/my/chrome"):
+            graph.to_image(tmp_path / "graph.png")
+
+
+def test_fallback_fails_if_matplotlib_cannot_draw_the_graph(parabola, tmp_path):
+    graph = Graph(parabola)
+    with patch.object(Graph, "to_plotly") as to_plotly:
+        to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
+        with patch.object(Graph, "to_matplotlib") as to_matplotlib:
+            to_matplotlib.side_effect = exception.NotImplemented("cannot draw x")
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                with pytest.raises(exception.NotImplemented) as error_info:
+                    graph.to_image(tmp_path / "graph.png")
+    message = str(error_info.value)
+    assert re.search("(?s)Chrome.*cannot draw x", message)
+    assert not (tmp_path / "graph.png").exists()
 
 
 def test_to_image_keeps_other_errors_of_plotly(parabola, tmp_path):

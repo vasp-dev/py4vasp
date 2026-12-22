@@ -4,6 +4,7 @@ import copy
 import importlib.abc
 import importlib.util
 import itertools
+import os
 import sys
 import uuid
 import warnings
@@ -1045,6 +1046,9 @@ class Graph(Sequence):
             If the chosen backend cannot save images, e.g. "plotly" finds no web
             browser, or, for "auto", if plotly cannot export images and matplotlib is
             not installed. The message lists the ways to make the export work.
+        py4vasp.exception.NotImplemented
+            If matplotlib draws the image but cannot draw this graph, e.g. a spline
+            through x values that are not numbers.
 
         Warns
         -----
@@ -1078,8 +1082,8 @@ class Graph(Sequence):
         >>> (path / "combined.svg").exists()
         True
 
-        Draw the image with matplotlib, e.g. in a script on a compute node, where plotly
-        would only warn that it found no browser:
+        Draw the image with matplotlib, e.g. in a script on a compute node without a
+        web browser, where the default would warn and fall back to matplotlib:
 
         >>> graph.to_image(path / "graph_matplotlib.png", backend="matplotlib")
         >>> (path / "graph_matplotlib.png").exists()
@@ -1113,6 +1117,7 @@ You can
                 return
             if not import_.is_imported(mpl):
                 raise exception.ModuleNotInstalled(_no_route_to_an_image(reason))
+            figure = self._draw_matplotlib_instead_of_plotly(reason)
             _PlotlyExport.failure = reason
             message = f"""\
 Could not save the image with plotly because {reason}.
@@ -1120,12 +1125,23 @@ py4vasp draws the image with matplotlib instead, so it may differ a little from 
 plotly figure, and does so for the rest of this Python session without trying plotly
 again. Pass backend="matplotlib" to skip trying plotly."""
             warnings.warn(message, UserWarning, stacklevel=_stacklevel_of_the_user())
-        self.to_matplotlib().savefig(path)
+        else:
+            figure = self.to_matplotlib()
+        figure.savefig(path)
+
+    def _draw_matplotlib_instead_of_plotly(self, reason):
+        try:
+            return self.to_matplotlib()
+        except exception.NotImplemented as error:
+            message = f"""\
+Could not save the image with plotly because {reason}.
+py4vasp cannot draw it with matplotlib instead: {error}"""
+            raise exception.NotImplemented(message) from error
 
     def _try_writing_with_plotly(self, path):
         try:
             self.to_plotly().write_image(path)
-        except RuntimeError as error:
+        except (RuntimeError, TimeoutError) as error:
             reason = _reason_of_failed_export(error)
             if reason is None:
                 raise
@@ -1317,9 +1333,14 @@ You can
   * {_HOW_TO_FIX_PLOTLY_EXPORT}"""
 
 
+def _browser_path():
+    browser_path = os.environ.get("BROWSER_PATH")
+    return f" (BROWSER_PATH={browser_path})" if browser_path else ""
+
+
 def _stacklevel_of_the_user():
     "Count the frames up to the first one outside of py4vasp, i.e., the user's code."
-    py4vasp_directory = str(Path(__file__).parents[2])
+    py4vasp_directory = str(Path(__file__).parents[2]) + os.sep
     frame = sys._getframe(1)
     stacklevel = 1
     while frame is not None and frame.f_code.co_filename.startswith(py4vasp_directory):
@@ -1342,13 +1363,21 @@ def _reason_plotly_cannot_export():
 def _reason_of_failed_export(error):
     "Explain why plotly failed to export an image or return None for other errors."
     error_types = {type_.__name__ for type_ in type(error).__mro__}
+    browser = _browser_path()
     if "BrowserFailedError" in error_types:
         return (
-            "the web browser it uses failed to start; on a cluster the browser often "
-            "lacks a system library such as libgbm.so.1"
+            f"the web browser it uses{browser} failed to start; on a cluster the "
+            "browser often lacks a system library such as libgbm.so.1"
         )
+    if "BrowserClosedError" in error_types:
+        return f"the web browser it uses{browser} closed while exporting the image"
+    if isinstance(error, TimeoutError):
+        return "the image export through its web browser timed out"
     if "Google Chrome" in str(error) or "ChromeNotFoundError" in error_types:
-        return "it needs a web browser such as Chrome to export images and found none"
+        return (
+            "it needs a web browser such as Chrome to export images and found "
+            f"none{browser}"
+        )
     if "Kaleido package" in str(error):
         return "the package kaleido it needs to export images is not installed"
     return None
