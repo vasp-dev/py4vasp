@@ -355,13 +355,17 @@ class Contour(trace.Trace):
 
     def _draw_matplotlib_isolevels(self, axes, lattice, data):
         x, y, z = self._interpolate_data_if_necessary(lattice, data)
-        zmin, zmax = self._get_color_range(z)
+        if min(np.shape(z)) < 2:
+            # a single line has no isolines
+            return self._draw_matplotlib_heatmap(axes, lattice, data)
+        zmin, zmax = sorted(self._get_color_range(z))
         colormap = _matplotlib_colormap(self._get_color_scale(z))
         if not zmin < zmax:
             return self._draw_matplotlib_constant(axes, x, y, z, zmin, colormap)
         levels = _plotly_contour_levels(zmin, zmax)
-        # data beyond the color limits takes the colors at the ends of the scale
-        z = np.clip(z, zmin, zmax)
+        # like plotly, leave infinite values empty; data beyond the color limits takes
+        # the colors at the ends of the scale
+        z = np.clip(np.where(np.isfinite(z), z, np.nan), zmin, zmax)
         z = np.ma.masked_invalid(_lift_values_on_levels(z, levels, zmax - zmin))
         # plotly fills each band with the color at its middle, i.e., the bands below
         # the first and above the last level get the colors at the ends of the scale
@@ -400,6 +404,8 @@ class Contour(trace.Trace):
             cmap=_matplotlib_colormap(self._get_color_scale(z)),
             vmin=zmin,
             vmax=zmax,
+            # plotly draws heatmaps below the other contours
+            zorder=0.9,
         )
         # like plotly, leave some room around the heatmap for the labels of the cell
         mesh.sticky_edges.x.clear()
@@ -857,9 +863,11 @@ def _plotly_contour_levels(zmin, zmax, number_contours=15):
     delta = 1e-5 * (zmax - zmin)
     start = np.ceil((zmin - delta) / step) * step
     end = np.floor((zmax + delta) / step) * step
-    if start == zmin:
+    # levels that differ from the limits by rounding errors only are on the limits
+    tolerance = 1e-9 * step
+    if abs(start - zmin) < tolerance:
         start += step
-    if end == zmax:
+    if abs(end - zmax) < tolerance:
         end -= step
     if start > end:
         start = end = 0.5 * (start + end)

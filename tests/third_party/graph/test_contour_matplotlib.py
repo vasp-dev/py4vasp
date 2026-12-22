@@ -443,3 +443,62 @@ def test_isolevels_colorbar_follows_color_limits(rectangle_contour, Assert):
     # colors at the ends of the scale
     Assert.allclose(axes.get_ylim(), (2, 7))
     Assert.allclose(filled.levels[[0, -1]], (2, 7))
+
+
+@pytest.mark.parametrize("limits", [(0, 1.2), (-0.3, 0.3), (0.2, 0.6), (0, 0.7)])
+def test_isolevels_with_round_limits(rectangle_contour, limits, Assert):
+    # plotly's last level may differ from the limit by rounding errors only
+    rectangle_contour.color_limits = limits
+    figure = Graph(rectangle_contour).to_matplotlib()
+    filled, lines = filled_and_lines(figure.axes[0])
+    Assert.allclose(filled.levels[[0, -1]], limits)
+    assert np.all(np.diff(filled.levels) > 0)
+    assert len(filled.get_facecolor()) == len(filled.levels) - 1
+
+
+def test_inverted_color_limits(rectangle_contour, Assert):
+    rectangle_contour.color_limits = (8, 2)
+    figure = Graph(rectangle_contour).to_matplotlib()
+    filled, _ = filled_and_lines(figure.axes[0])
+    Assert.allclose(filled.levels[[0, -1]], (2, 8))
+
+
+def test_isolevels_leave_infinite_values_empty(rectangle_contour, Assert):
+    rectangle_contour.data[3, 4] = np.inf
+    figure = Graph(rectangle_contour).to_matplotlib()
+    filled, _ = filled_and_lines(figure.axes[0])
+    Assert.allclose(filled.levels[[0, -1]], (0, 10))
+    # like plotly, no band covers the infinite value at the center of its cell
+    for band in filled.get_paths():
+        assert not band.contains_point((0.7, 0.9))
+
+
+@pytest.mark.parametrize("shape", [(1, 5), (5, 1)])
+def test_isolevels_of_a_single_line(rectangle_contour, shape):
+    rectangle_contour.data = np.linspace(0, 1, 5).reshape(shape)
+    figure = Graph(rectangle_contour).to_matplotlib()
+    figure.canvas.draw()
+
+
+def test_small_figure(heatmap, tmp_path):
+    figure = Graph(heatmap, ysize=150).to_matplotlib()
+    figure.savefig(tmp_path / "small.png")
+
+
+def test_heatmaps_below_contours(rectangle_contour, heatmap):
+    figure = Graph((rectangle_contour, heatmap)).to_matplotlib()
+    filled, _ = filled_and_lines(figure.axes[0])
+    mesh = only(figure.axes[0].collections, QuadMesh)
+    # plotly draws heatmaps below the other contours, whatever their order
+    assert mesh.get_zorder() < filled.get_zorder()
+
+
+def test_ranges_of_contours(heatmap, Assert):
+    figure = Graph(heatmap, xrange=(1, 2), yrange=(0.5, 3)).to_matplotlib()
+    figure.canvas.draw()
+    axes = figure.axes[0]
+    # the aspect ratio widens one of the ranges
+    xlow, xhigh = axes.get_xlim()
+    ylow, yhigh = axes.get_ylim()
+    assert xlow <= 1 and xhigh >= 2 and ylow <= 0.5 and yhigh >= 3
+    assert xhigh - xlow < 3 and yhigh - ylow < 3.5

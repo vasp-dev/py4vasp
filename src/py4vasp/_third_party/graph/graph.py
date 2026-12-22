@@ -568,17 +568,21 @@ class Graph(Sequence):
                 labelleft=False,
             )
             first.grid(False)
+            self._set_matplotlib_ranges(first)
             return
         if self.xticks:
             first.set_xticks(list(self.xticks), list(self.xticks.values()))
-        if self.xrange:
-            first.set_xlim(self.xrange)
-        if self.yrange:
-            first.set_ylim(self.yrange)
+        self._set_matplotlib_ranges(first)
         if self._subplot_on:
             self._set_matplotlib_subplot_labels(all_axes)
         else:
             self._set_matplotlib_single_plot_labels(all_axes)
+
+    def _set_matplotlib_ranges(self, axes):
+        if self.xrange:
+            axes.set_xlim(self.xrange)
+        if self.yrange:
+            axes.set_ylim(self.yrange)
 
     def _set_matplotlib_subplot_labels(self, all_axes):
         xlabels = np.atleast_1d(self.xlabel)
@@ -983,7 +987,7 @@ class Graph(Sequence):
 
         Export a graph with weighted data:
 
-        >>> from py4vasp._third_party.graph.series import Series, _format_plotly_number
+        >>> from py4vasp._third_party.graph.series import Series
         >>> x = np.array([1, 2, 3])
         >>> y = np.array([4, 5, 6])
         >>> weight = np.array([0.1, 0.2, 0.3])
@@ -1145,7 +1149,8 @@ def _set_plotly_number_format(axis):
 def _add_matplotlib_colorbar(figure, all_axes, mappable, contour):
     # like the colorbar of plotly's ggplot2 template: 30 px wide, as high as the plot,
     # without an outline, and short ticks inside the bar
-    plot_height = (figure.get_figheight() * figure.dpi) - 160
+    # plotly keeps margins of 80 px, but at least a short colorbar remains
+    plot_height = max((figure.get_figheight() * figure.dpi) - 160, 30)
     # the bands of a contour plot are as high as the values they span
     is_contour = isinstance(mappable, mpl.contour.ContourSet)
     spacing = "proportional" if is_contour else "uniform"
