@@ -692,6 +692,29 @@ def test_convert_contours_and_series_to_frame(
     Assert.allclose(df["parabola.y"].dropna(), parabola.y)
 
 
+def test_convert_repeated_labels_to_frame(rectangle_contour, simple_quiver, Assert):
+    pytest.importorskip("pandas")
+    simple_quiver.label = rectangle_contour.label = "same label"
+    graph = Graph([rectangle_contour, simple_quiver, rectangle_contour])
+    df = graph.to_frame()
+    assert list(df.columns) == [
+        *("same_label.x", "same_label.y", "same_label.value"),
+        *("same_label_2.x", "same_label_2.y", "same_label_2.u", "same_label_2.v"),
+        *("same_label_3.x", "same_label_3.y", "same_label_3.value"),
+    ]
+    actual = df["same_label_2.u"].dropna()
+    Assert.allclose(actual, simple_quiver.data[0].flatten())
+
+
+def test_repeated_label_does_not_replace_another_label(parabola):
+    pytest.importorskip("pandas")
+    labels = ("line", "line 2", "line")
+    lines = [dataclasses.replace(parabola, label=label) for label in labels]
+    df = Graph(lines).to_frame()
+    prefixes = [column.split(".")[0] for column in df.columns]
+    assert prefixes == 2 * ["line"] + 2 * ["line_2"] + 2 * ["line_3"]
+
+
 def test_convert_contour_without_label_to_frame(rectangle_contour):
     pytest.importorskip("pandas")
     rectangle_contour.label = ""

@@ -886,16 +886,28 @@ class Graph(Sequence):
         Every series will have at least two columns, named after the series name
         with the suffix x and y. Additionally, if weights are provided, they will
         also be written out as another column. If a series does not have a name, a
-        name will be generated based on a uuid.
+        name will be generated based on a uuid. If several series share a name, a number
+        is appended to the repeated ones, e.g. "charge.x" and "charge_2.x"; use
+        :py:meth:`label` to choose the names yourself. Shorter series are padded with NaN.
 
         A contour plot has one row for every grid point and the columns x, y, and value.
         The positions x and y are the coordinates in the plane of the plot, in Å for a
         cut through the unit cell and in 1/Å for one through the reciprocal cell. The
         values are the data of the graph at these points, neither interpolated nor
-        limited to the range of the colors. If the plot shows a supercell, the points
-        of all its cells are included. A quiver plot has the columns u and v in place of
-        value for the components of the vector along x and y. All vectors are included
-        with their original length, even if the plot shows fewer or rescaled arrows.
+        limited to the range of the colors. A quiver plot has the columns u and v in
+        place of value for the components of the vector along x and y. All vectors are
+        included with their original length, even if the plot shows fewer or rescaled
+        arrows.
+
+        The points along the second lattice vector of the plane follow each other, i.e.,
+        for a grid of n1 times n2 points ``reshape(n1, n2)`` recovers the grid from a
+        column. If the plot shows a supercell, n1 and n2 count the points in all of its
+        cells.
+
+        By default, the plot draws the data about half a grid spacing away from these
+        positions, so that the colors fill the unit cell exactly. Set
+        ``graph.series[0].traces_as_periodic = True`` to draw it at the positions of the
+        dataframe, e.g., to combine it with other data.
 
         Returns
         -------
@@ -954,7 +966,7 @@ class Graph(Sequence):
         df = pd.DataFrame()
         for series in np.atleast_1d(self.series):
             _df = self._create_and_populate_df(series)
-            df = df.join(_df, how="outer")
+            df = df.join(_number_repeated_label(_df, df.columns), how="outer")
         return df
 
     def to_csv(self, filename: str | Path) -> None:
@@ -1207,6 +1219,18 @@ py4vasp cannot draw it with matplotlib instead: {error}"""
     def _subplot_on(self):
         has_subplot = lambda series: isinstance(series, Series) and series.subplot
         return any(has_subplot(series) for series in self)
+
+
+def _number_repeated_label(df, existing_columns):
+    # e.g. a contour and the quiver of the same quantity have the same label
+    renamed = df
+    for number in itertools.count(2):
+        if existing_columns.intersection(renamed.columns).empty:
+            return renamed
+        prefix_and_key = (column.rpartition(".") for column in df.columns)
+        renamed = df.set_axis(
+            [f"{prefix}_{number}.{key}" for prefix, _, key in prefix_and_key], axis=1
+        )
 
 
 def _column_prefix(label):
