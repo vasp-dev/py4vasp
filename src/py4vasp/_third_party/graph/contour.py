@@ -362,9 +362,6 @@ class Contour(trace.Trace):
         levels = _plotly_contour_levels(zmin, zmax)
         lowest = min(zmin, np.nanmin(z))
         highest = max(zmax, np.nanmax(z))
-        x, y, z = _refine_for_smooth_contours(x, y, z)
-        # the cubic interpolation must not reach beyond the data
-        z = np.clip(z, lowest, highest)
         z = np.ma.masked_invalid(_lift_values_on_levels(z, levels, zmax - zmin))
         # plotly fills each band with the color at its middle, i.e., the bands below
         # the first and above the last level get the colors at the ends of the scale
@@ -842,39 +839,6 @@ def _named_color_scale(name):
     return zip(np.linspace(0, 1, len(colors)), colors)
 
 
-# the number of points along each direction to draw smooth contours with matplotlib
-_SMOOTH_CONTOUR_POINTS = 200
-
-
-def _refine_for_smooth_contours(x, y, z):
-    """plotly draws its contours through a spline. Interpolating the data with cubic
-    splines onto a finer grid draws similarly smooth bands and lines with matplotlib."""
-    finite = np.isfinite(z)
-    enough_points = min(len(x), len(y)) >= 4 and finite.any()
-    if not (enough_points and import_.is_imported(interpolate)):
-        return x, y, z
-    if x[0] > x[-1]:
-        x, z, finite = x[::-1], z[:, ::-1], finite[:, ::-1]
-    if y[0] > y[-1]:
-        y, z, finite = y[::-1], z[::-1], finite[::-1]
-    grid_y, grid_x = np.meshgrid(y, x, indexing="ij")
-    points = np.column_stack((grid_y[finite], grid_x[finite]))
-    nearest = interpolate.NearestNDInterpolator(points, z[finite])
-    z_filled = np.where(finite, z, nearest(grid_y, grid_x))
-    spline = interpolate.RectBivariateSpline(y, x, z_filled)
-    fine_x = _refine_line(x)
-    fine_y = _refine_line(y)
-    fine_z = spline(fine_y, fine_x)
-    # leave out the points whose closest point on the original grid has no data
-    closest = lambda fine, coarse: np.rint(
-        np.interp(fine, coarse, np.arange(len(coarse)))
-    )
-    rows = closest(fine_y, y).astype(int)
-    columns = closest(fine_x, x).astype(int)
-    fine_z[~finite[np.ix_(rows, columns)]] = np.nan
-    return fine_x, fine_y, fine_z
-
-
 def _lift_values_on_levels(z, levels, span):
     # Like plotly, count a value on a level as above it. Values that differ from a
     # level by rounding errors only are on the level, too.
@@ -882,11 +846,6 @@ def _lift_values_on_levels(z, levels, span):
     distance = z[..., np.newaxis] - levels
     on_level = np.any(np.abs(distance) <= tolerance, axis=-1)
     return np.where(on_level, z + 2 * tolerance, z)
-
-
-def _refine_line(line):
-    factor = int(np.clip(np.ceil(_SMOOTH_CONTOUR_POINTS / len(line)), 1, 10))
-    return np.linspace(line[0], line[-1], factor * (len(line) - 1) + 1)
 
 
 def _plotly_contour_levels(zmin, zmax, number_contours=15):

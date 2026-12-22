@@ -271,24 +271,6 @@ def test_isolevels_of_constant_data(rectangle_contour, value, Assert):
     Assert.allclose(visible_ticks(axes._colorbar), [value])
 
 
-def test_isolevels_are_smooth(rectangle_contour):
-    pytest.importorskip("scipy")
-    x = np.linspace(0, 2 * np.pi, 6, endpoint=False)
-    y = np.linspace(0, 2 * np.pi, 5, endpoint=False)
-    rectangle_contour.data = np.outer(np.cos(x), np.cos(y)) + 0.1
-    figure = Graph(rectangle_contour).to_matplotlib()
-    _, lines = filled_and_lines(figure.axes[0])
-    # like the splines of plotly, consecutive segments turn by small angles only
-    for path in lines.get_paths():
-        starts = np.flatnonzero(path.codes == path.MOVETO)
-        for vertices in np.split(path.vertices, starts[1:]):
-            segments = np.diff(vertices, axis=0)
-            segments = segments[np.linalg.norm(segments, axis=1) > 1e-9]
-            angles = np.arctan2(segments[:, 1], segments[:, 0])
-            turns = np.abs(np.angle(np.exp(1j * np.diff(angles))))
-            assert np.all(turns < np.radians(30))
-
-
 def test_isolevels_not_in_legend(rectangle_contour, parabola):
     figure = Graph((rectangle_contour, parabola)).to_matplotlib()
     assert legend_labels(figure) == [parabola.label]
@@ -450,14 +432,3 @@ def test_values_on_a_level_count_as_above_it(rectangle_contour):
     # rounding errors must not break the zero line into many short dashes
     length = lambda piece: np.sum(np.linalg.norm(np.diff(piece, axis=0), axis=1))
     assert min(length(piece) for piece in pieces) > 1
-
-
-def test_smoothing_keeps_the_range_of_the_data(rectangle_contour, Assert):
-    pytest.importorskip("scipy")
-    rectangle_contour.data = np.zeros((7, 6))
-    rectangle_contour.data[3, 2] = 1
-    rectangle_contour.data[1, 4] = -0.5
-    figure = Graph(rectangle_contour).to_matplotlib()
-    (axes,) = colorbar_axes(figure)
-    # the cubic interpolation overshoots near the peaks, the colorbar must not
-    Assert.allclose(axes.get_ylim(), (-0.5, 1))
