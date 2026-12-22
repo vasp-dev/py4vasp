@@ -356,14 +356,14 @@ class Contour(trace.Trace):
     def _draw_matplotlib_isolevels(self, axes, lattice, data):
         x, y, z = self._interpolate_data_if_necessary(lattice, data)
         zmin, zmax = self._get_color_range(z)
+        colormap = _matplotlib_colormap(self._get_color_scale(z))
         if not zmin < zmax:
-            # without any level, the contour plot is a single color like a heatmap
-            return self._draw_matplotlib_heatmap(axes, lattice, data)
+            return self._draw_matplotlib_constant(axes, x, y, z, zmin, colormap)
         levels = _plotly_contour_levels(zmin, zmax)
+        x, y, z = _refine_for_smooth_contours(x, y, z)
         z = np.ma.masked_invalid(z)
         # plotly fills each band with the color at its middle, i.e., the bands below
         # the first and above the last level get the colors at the ends of the scale
-        colormap = _matplotlib_colormap(self._get_color_scale(z.filled(np.nan)))
         colors = colormap(np.linspace(0, 1, len(levels) + 1))
         lowest = min(zmin, z.min())
         highest = max(zmax, z.max())
@@ -376,6 +376,19 @@ class Contour(trace.Trace):
             fontsize = 12 * _PIXEL_TO_POINT
             axes.clabel(lines, fmt=_format_plotly_number, fontsize=fontsize)
         return filled
+
+    def _draw_matplotlib_constant(self, axes, x, y, z, value, colormap):
+        # without any level, plotly fills everything with the lowest color and splits
+        # the colorbar at the value
+        half_width = abs(value) if value != 0 else 1
+        bounds = (value - half_width, value + 1e-12 * half_width, value + half_width)
+        two_colors = mpl.colors.ListedColormap(colormap([0.0, 1.0]))
+        norm = mpl.colors.BoundaryNorm(bounds, two_colors.N)
+        z = np.ma.masked_invalid(z)
+        mesh = axes.pcolormesh(x, y, z, shading="nearest", cmap=two_colors, norm=norm)
+        mesh.sticky_edges.x.clear()
+        mesh.sticky_edges.y.clear()
+        return mesh
 
     def _draw_matplotlib_heatmap(self, axes, lattice, data):
         x, y, z = self._interpolate_data_if_necessary(lattice, data)
@@ -825,6 +838,44 @@ def _named_color_scale(name):
     if reverse:
         colors = colors[::-1]
     return zip(np.linspace(0, 1, len(colors)), colors)
+
+
+# the number of points along each direction to draw smooth contours with matplotlib
+_SMOOTH_CONTOUR_POINTS = 200
+
+
+def _refine_for_smooth_contours(x, y, z):
+    """plotly draws its contours through a spline. Interpolating the data with cubic
+    splines onto a finer grid draws similarly smooth bands and lines with matplotlib."""
+    finite = np.isfinite(z)
+    enough_points = min(len(x), len(y)) >= 4 and finite.any()
+    if not (enough_points and import_.is_imported(interpolate)):
+        return x, y, z
+    if x[0] > x[-1]:
+        x, z, finite = x[::-1], z[:, ::-1], finite[:, ::-1]
+    if y[0] > y[-1]:
+        y, z, finite = y[::-1], z[::-1], finite[::-1]
+    grid_y, grid_x = np.meshgrid(y, x, indexing="ij")
+    points = np.column_stack((grid_y[finite], grid_x[finite]))
+    nearest = interpolate.NearestNDInterpolator(points, z[finite])
+    z_filled = np.where(finite, z, nearest(grid_y, grid_x))
+    spline = interpolate.RectBivariateSpline(y, x, z_filled)
+    fine_x = _refine_line(x)
+    fine_y = _refine_line(y)
+    fine_z = spline(fine_y, fine_x)
+    # leave out the points whose closest point on the original grid has no data
+    closest = lambda fine, coarse: np.rint(
+        np.interp(fine, coarse, np.arange(len(coarse)))
+    )
+    rows = closest(fine_y, y).astype(int)
+    columns = closest(fine_x, x).astype(int)
+    fine_z[~finite[np.ix_(rows, columns)]] = np.nan
+    return fine_x, fine_y, fine_z
+
+
+def _refine_line(line):
+    factor = int(np.clip(np.ceil(_SMOOTH_CONTOUR_POINTS / len(line)), 1, 10))
+    return np.linspace(line[0], line[-1], factor * (len(line) - 1) + 1)
 
 
 def _plotly_contour_levels(zmin, zmax, number_contours=15):

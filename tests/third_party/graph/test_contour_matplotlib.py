@@ -257,10 +257,36 @@ def test_isolevels_with_gaps(tilted_contour):
     assert len(filled.levels) > 2
 
 
-def test_isolevels_of_constant_data(rectangle_contour):
-    rectangle_contour.data = np.ones_like(rectangle_contour.data)
+@pytest.mark.parametrize("value", [0, 2.5])
+def test_isolevels_of_constant_data(rectangle_contour, value, Assert):
+    rectangle_contour.data = np.full_like(rectangle_contour.data, value)
     figure = Graph(rectangle_contour).to_matplotlib()
+    mesh = only(figure.axes[0].collections, QuadMesh)
+    # without any level, plotly fills everything with the lowest color
+    colormap = _matplotlib_colormap_of(rectangle_contour)
+    drawn = mesh.to_rgba(mesh.get_array())
+    Assert.allclose(drawn, np.broadcast_to(colormap(0.0), drawn.shape))
+    (axes,) = colorbar_axes(figure)
     figure.canvas.draw()
+    Assert.allclose(visible_ticks(axes._colorbar), [value])
+
+
+def test_isolevels_are_smooth(rectangle_contour):
+    pytest.importorskip("scipy")
+    x = np.linspace(0, 2 * np.pi, 6, endpoint=False)
+    y = np.linspace(0, 2 * np.pi, 5, endpoint=False)
+    rectangle_contour.data = np.outer(np.cos(x), np.cos(y)) + 0.1
+    figure = Graph(rectangle_contour).to_matplotlib()
+    _, lines = filled_and_lines(figure.axes[0])
+    # like the splines of plotly, consecutive segments turn by small angles only
+    for path in lines.get_paths():
+        starts = np.flatnonzero(path.codes == path.MOVETO)
+        for vertices in np.split(path.vertices, starts[1:]):
+            segments = np.diff(vertices, axis=0)
+            segments = segments[np.linalg.norm(segments, axis=1) > 1e-9]
+            angles = np.arctan2(segments[:, 1], segments[:, 0])
+            turns = np.abs(np.angle(np.exp(1j * np.diff(angles))))
+            assert np.all(turns < np.radians(30))
 
 
 def test_isolevels_not_in_legend(rectangle_contour, parabola):

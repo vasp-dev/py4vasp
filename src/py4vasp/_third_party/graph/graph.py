@@ -1087,6 +1087,10 @@ class Graph(Sequence):
 
 def _plotly_colorbar_locator(mappable, plot_height):
     vmin, vmax = mappable.get_clim()
+    if isinstance(mappable.norm, mpl.colors.BoundaryNorm):
+        # a contour plot of constant data shows only its value
+        low, _, high = mappable.norm.boundaries
+        return mpl.ticker.FixedLocator([0.5 * (low + high)])
     if isinstance(mappable, mpl.contour.ContourSet) and len(mappable.levels) > 3:
         # plotly labels every level, or every 2nd, 5th, 10th, ..., at most 8 of them
         size = mappable.levels[2] - mappable.levels[1]
