@@ -2,7 +2,7 @@
 name: simulate-user-py4vasp
 description: >-
   Validate a py4vasp change from the outside by dispatching a subagent to
-  role-play a user who may read only the documentation, never the source. Use
+  role-play a user who may read only the generated documentation, never the source. Use
   before pushing or opening a PR for anything that touches the user interface —
   a public method of a quantity class, a CLI command, or the docs — and whenever
   asked to "simulate a user", "test this like a user would", or "check the
@@ -63,7 +63,26 @@ capability, never the command or method names:
 Derive that sentence from the PR description, not from the diff. If you catch
 yourself writing `generate_kpath`, delete it.
 
-## Step 2 — dispatch
+## Step 2 — build the documentation the user reads
+
+A user reads the generated pages, not the files in `docs/`. Problems of the conversion --
+a missing method, a dead link, a table that falls apart -- are visible only there. Build
+the pages from this checkout and copy them to the working directory of the simulated
+user, so that no path leads the agent back into the repository:
+
+```bash
+export PATH=<path to the venv>/bin:$PATH    # sphinx-build; hugo must be available, too
+make -C docs clean                          # drops pages of removed quantities
+make doc-preview
+mkdir -p <working directory>
+cp -r docs/_build/preview <working directory>/documentation
+```
+
+The environment needs the `sphinx` extra (`uv sync --all-packages --all-extras --no-extra
+mdtraj`). **If the build fails, stop.** Do not fall back to the sources in `docs/`: fix
+the build first, it blocks the push anyway.
+
+## Step 3 — dispatch
 
 Use the **Agent** tool with `subagent_type: general-purpose` and the default
 model. Never `fork`: a fork inherits your context, which contains the
@@ -79,9 +98,12 @@ the premise from Step 1.
 
 **2. The isolation contract.** Allowed, because it is what a real user has:
 `py4vasp --help` and every subcommand's `--help`; `help(obj)` and `obj?` at the
-Python prompt (docstrings *are* user-facing documentation); the sources under
-`docs/`; `README.md`. Forbidden: any file under `src/` or `tests/`; git history,
-diffs, commit messages, branch names; `.claude/`; any plan, issue or notes file.
+Python prompt (docstrings *are* user-facing documentation); the HTML pages in
+`<working directory>/documentation`, starting at `index.html` and following the menu and
+the links like in a browser. Forbidden: any file of the checkout, i.e. `src/`, `tests/`,
+`docs/`, and `README.md`; git history, diffs, commit messages, branch names; `.claude/`;
+any plan, issue or notes file; the published documentation on the internet, which may
+describe another version.
 And the clause that matters, because this is how leaks actually happen: *if a tool
 result shows you source code — a traceback will — stop reading it and write that
 down in your report.*
@@ -99,13 +121,15 @@ export PYTHONPATH=<checkout>/src
 PY=<path to the venv>/bin/python
 $PY -m py4vasp --help          # the command line interface
 $PY -c "import py4vasp; ..."   # the Python interface
+# show a page as text; look for href in the file to follow a link
+sed -e 's/<[^>]*>//g' documentation/calculation/index.html | $PY -c "import html, sys; print(html.unescape(sys.stdin.read()))"
 ```
 
-Give it a working directory of its own (`/tmp/.../user-trial-<feature>`),
+Give it the working directory with the copy of the documentation from Step 2,
 **explicitly grant it permission to write files there**, and forbid modifying
 anything in the checkout.
 
-**5. The task.** Work out from the documentation how to use the feature and note
+**5. The task.** Find the feature starting from `documentation/index.html`. Work out from the documentation how to use the feature and note
 what had to be guessed; write your own input file and use the feature on it; do
 whatever you would normally do to convince yourself the result is right, and say
 whether you *could*; make one or two mistakes a real user plausibly makes and see
@@ -121,8 +145,9 @@ whether the message tells you what to fix; try both interfaces if both exist.
   user have noticed this at all?**
 - **C. Verdict** — can a user who only reads the documentation succeed? yes /
   partly / no, and why.
-- **D. Documentation trail** — every source consulted, in order, and whether it
-  helped.
+- **D. Documentation trail** — every page consulted, in order, how the agent got there
+  (menu, link, search), whether it helped, and every link that was dead and every part
+  that was displayed incorrectly.
 - **E. Confessions** — anything you did that a real user could not; any rule you
   broke; **any false alarm you raised and then retracted**; and every moment you
   wanted to read the source, and what question drove the urge.
@@ -135,7 +160,7 @@ would *not* have caught its own worst finding, because the only symptom was a
 space-group label nobody checks by eye. D localises the documentation gap to the
 exact channel. E is where the leaked traceback got reported.
 
-## Step 3 — verify the isolation held
+## Step 4 — verify the isolation held
 
 Trust the agent, then check. The Agent tool returns an `output_file` — the full
 JSONL transcript. **Do not read it**; it runs to hundreds of KB. Grep the tool
@@ -143,7 +168,7 @@ JSONL transcript. **Do not read it**; it runs to hundreds of KB. Grep the tool
 
 ```bash
 grep -o -E '"name":"(Bash|Read|Grep|Glob)","input":\{"[a-z_]+":"[^"]{0,120}' "$TRANSCRIPT" \
-  | grep -o -E '(src/py4vasp/[A-Za-z_./]+|tests/[A-Za-z_./]+|git (log|diff|show|blame))' \
+  | grep -o -E '(src/py4vasp/[A-Za-z_./]+|tests/[A-Za-z_./]+|docs/[A-Za-z_./]+|README|git (log|diff|show|blame))' \
   | sort | uniq -c
 ```
 
@@ -153,12 +178,12 @@ Two traps, both of which caught me while building this:
   `PYTHONPATH` you supplied yourself, which is legitimate and appears in every
   command the agent runs.
 - A source path in a tool **result** is a leak, not a violation. Only inputs
-  count. `docs/` hits are expected and fine.
+  count. The copy of the pages is in `documentation/`, so a `docs/` hit is a violation.
 
 A non-empty result invalidates the run: the findings may come from reading the
 implementation rather than the documentation. Re-dispatch a fresh agent.
 
-## Step 4 — act on the findings
+## Step 5 — act on the findings
 
 Present the report to the user and classify with them:
 
@@ -178,6 +203,8 @@ user should have known", the documentation is the thing that failed.
 
 - **Plan mode cripples it.** See Step 0. This is the single most likely way to
   waste a run.
+- **Stale pages.** Sphinx leaves the pages of a previous build. Without the `clean` in
+  Step 2 the agent may read about a quantity that does not exist anymore.
 - **`fork` defeats it.** The fork knows the implementation. Always
   `general-purpose`.
 - **Naming the API in the premise** removes the discoverability test, which is

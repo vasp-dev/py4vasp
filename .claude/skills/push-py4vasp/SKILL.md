@@ -11,10 +11,10 @@ description: >-
 
 # Push py4vasp to origin
 
-Orchestrates the last mile: review → backlog → format → push → PR. The
-deterministic prep (classify changes, decide if review is needed, list backlog
-changes, suggest a branch name, build the PR URL and draft message) is done by
-the read-only driver
+Orchestrates the last mile: review → documentation → user simulation → backlog →
+format → push → PR. The deterministic prep (classify changes, decide if review is needed
+and if the documentation has to be built, list backlog changes, suggest a branch name,
+build the PR URL and draft message) is done by the read-only driver
 `.claude/skills/push-py4vasp/push_prep.py`; the side-effecting steps (dispatch
 review, apply fixes, commit backlog changes, format, push) are orchestrated
 here. `origin` is the **main**
@@ -29,13 +29,14 @@ python .claude/skills/push-py4vasp/push_prep.py
 
 It prints: changed files split into **CODE** (`*.py` under `src/` or `tests/`) vs
 non-code (docs/CI/tooling); whether a review is required; whether a **user
-simulation** is required (and why); the backlog files the branch adds, deletes
+simulation** is required (and why); whether the **documentation** has to be built; the
+backlog files the branch adds, deletes
 or edits; a suggested branch name; the PR compare URL; and a draft PR message. Read this first — it drives every decision below.
 
 ## Step 1 — review gate (only if CODE changed)
 
-If the driver reports **no** code changes (only docs/CI/tooling), skip to Step 2 —
-a docs change still faces the user simulation gate.
+If the driver reports **no** code changes (only docs/CI/tooling), skip to the
+documentation gate — a docs change still faces that one and the user simulation.
 
 If code changed, a py4vasp review must exist for this diff:
 - If you already ran `/review-py4vasp` on this diff earlier in the session and
@@ -48,6 +49,20 @@ If code changed, a py4vasp review must exist for this diff:
 
 Then **address the findings** — fix the code, or record why a finding is a
 non-issue. Re-run the affected tests (see `/review-py4vasp` for the invocation).
+
+## Documentation gate (before the user simulation)
+
+If the driver reports `DOCUMENTATION BUILD REQUIRED: YES`, build the documentation and
+check it in an environment that has the `sphinx` extra and Hugo:
+
+```bash
+python .claude/skills/tdd-py4vasp/run_tests.py tests/sphinx -q -rs
+```
+
+It builds the documentation of this checkout (about 20 s) and fails for warnings, broken
+links, and missing pages. Tests that skip because sphinx or Hugo is missing do **not**
+satisfy the gate. The `docs` workflow runs the same tests, so a failure here blocks the
+pull request. Fix it before you push.
 
 ## Step 2 — user simulation gate (only if the user interface changed)
 
