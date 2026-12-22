@@ -432,3 +432,14 @@ def test_values_on_a_level_count_as_above_it(rectangle_contour):
     # rounding errors must not break the zero line into many short dashes
     length = lambda piece: np.sum(np.linalg.norm(np.diff(piece, axis=0), axis=1))
     assert min(length(piece) for piece in pieces) > 1
+
+
+def test_isolevels_colorbar_follows_color_limits(rectangle_contour, Assert):
+    rectangle_contour.color_limits = (2, 7)
+    figure = Graph(rectangle_contour).to_matplotlib()
+    filled, _ = filled_and_lines(figure.axes[0])
+    (axes,) = colorbar_axes(figure)
+    # like plotly, the colorbar spans the color limits; data beyond them takes the
+    # colors at the ends of the scale
+    Assert.allclose(axes.get_ylim(), (2, 7))
+    Assert.allclose(filled.levels[[0, -1]], (2, 7))

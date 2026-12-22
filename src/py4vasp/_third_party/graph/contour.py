@@ -360,13 +360,13 @@ class Contour(trace.Trace):
         if not zmin < zmax:
             return self._draw_matplotlib_constant(axes, x, y, z, zmin, colormap)
         levels = _plotly_contour_levels(zmin, zmax)
-        lowest = min(zmin, np.nanmin(z))
-        highest = max(zmax, np.nanmax(z))
+        # data beyond the color limits takes the colors at the ends of the scale
+        z = np.clip(z, zmin, zmax)
         z = np.ma.masked_invalid(_lift_values_on_levels(z, levels, zmax - zmin))
         # plotly fills each band with the color at its middle, i.e., the bands below
         # the first and above the last level get the colors at the ends of the scale
         colors = colormap(np.linspace(0, 1, len(levels) + 1))
-        bounds = [lowest, *levels, highest]
+        bounds = [zmin, *levels, zmax]
         filled = axes.contourf(x, y, z, levels=bounds, colors=colors)
         lines = axes.contour(
             x, y, z, levels=levels, colors="black", linewidths=0.5 * _PIXEL_TO_POINT
