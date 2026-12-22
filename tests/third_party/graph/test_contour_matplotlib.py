@@ -367,3 +367,44 @@ def test_quiver_has_no_colorbar_and_no_legend(simple_quiver, heatmap):
     figure = Graph((heatmap, simple_quiver)).to_matplotlib()
     assert len(colorbar_axes(figure)) == 1
     assert legend_labels(figure) == []
+
+
+def test_isolevels_keep_up_to_eight_ticks(rectangle_contour, Assert):
+    # plotly keeps the ticks on every level, if there are at most 8 of them
+    rectangle_contour.data = np.linspace(-22, 18, rectangle_contour.data.size).reshape(
+        rectangle_contour.data.shape
+    )
+    figure = Graph(rectangle_contour).to_matplotlib()
+    (axes,) = colorbar_axes(figure)
+    figure.canvas.draw()
+    Assert.allclose(visible_ticks(axes._colorbar), np.arange(-20, 16, 5))
+
+
+@pytest.mark.parametrize(
+    "scale, expected",
+    [
+        (1e-15, ["0.2f", "0.4f", "0.6f", "0.8f", "1f"]),
+        (1e-4, ["20μ", "40μ", "60μ", "80μ", "100μ"]),
+        (1e-3, ["0.0002", "0.0004", "0.0006", "0.0008", "0.001"]),
+        (1, ["0.2", "0.4", "0.6", "0.8", "1"]),
+        (1e4, ["2k", "4k", "6k", "8k", "10k"]),
+        (1e7, ["2M", "4M", "6M", "8M", "10M"]),
+        (1e10, ["2B", "4B", "6B", "8B", "10B"]),
+    ],
+)
+def test_colorbar_labels_use_prefixes_like_plotly(heatmap, scale, expected):
+    data = scale * np.linspace(0, 1, heatmap.data.size)
+    heatmap.data = data.reshape(heatmap.data.shape)
+    figure = Graph(heatmap).to_matplotlib()
+    (axes,) = colorbar_axes(figure)
+    figure.canvas.draw()
+    assert visible_labels(axes) == ["0", *expected]
+
+
+def visible_labels(axes):
+    low, high = sorted(axes.get_ylim())
+    tolerance = 1e-9 * (high - low)
+    locations = axes.yaxis.get_majorticklocs()
+    labels = [label.get_text() for label in axes.get_yticklabels()]
+    visible = lambda location: low - tolerance <= location <= high + tolerance
+    return [text for loc, text in zip(locations, labels) if visible(loc)]

@@ -1088,7 +1088,7 @@ class Graph(Sequence):
 def _plotly_colorbar_locator(mappable, plot_height):
     vmin, vmax = mappable.get_clim()
     if isinstance(mappable, mpl.contour.ContourSet) and len(mappable.levels) > 3:
-        # plotly labels every level, or every 2nd, 5th, 10th, ..., at most 7 of them
+        # plotly labels every level, or every 2nd, 5th, 10th, ..., at most 8 of them
         size = mappable.levels[2] - mappable.levels[1]
         count = lambda step: np.floor(vmax / step) - np.ceil(vmin / step) + 1
         factors = (
@@ -1096,12 +1096,36 @@ def _plotly_colorbar_locator(mappable, plot_height):
             for exponent in itertools.count()
             for factor in (1, 2, 5)
         )
-        step = next(factor * size for factor in factors if count(factor * size) <= 7)
+        step = next(factor * size for factor in factors if count(factor * size) <= 8)
     else:
         # plotly asks for one tick per 24 pixels, at least 5 and at most 10 ticks
         number_ticks = np.clip(plot_height / 24, 4, 9) + 1
         step = _plotly_step((vmax - vmin) / number_ticks)
     return mpl.ticker.MultipleLocator(step)
+
+
+# the prefixes plotly writes for powers of thousand, with B(illion) instead of G
+_SI_PREFIXES = {-15: "f", -12: "p", -9: "n", -6: "μ", -3: "m", 3: "k", 6: "M", 9: "B"}
+_SI_PREFIXES[12] = "T"
+
+
+def _plotly_colorbar_formatter(vmin, vmax):
+    # like plotly, write very small or large numbers with a prefix, e.g., 20μ or 3k
+    largest = max(abs(vmin), abs(vmax))
+    exponent = np.floor(np.log10(largest) + 0.01) if largest > 0 else 0
+    if abs(exponent) <= 3:
+        return _format_plotly_number
+    exponent = 3 * round((exponent - 1) / 3)
+    if exponent not in _SI_PREFIXES:
+        return _format_plotly_number
+
+    def format_with_prefix(value, _position=None):
+        if value == 0:
+            return "0"
+        mantissa = _format_plotly_number(value / 10.0**exponent)
+        return f"{mantissa}{_SI_PREFIXES[exponent]}"
+
+    return format_with_prefix
 
 
 def _set_plotly_number_format(axis):
@@ -1127,7 +1151,7 @@ def _add_matplotlib_colorbar(figure, all_axes, mappable, contour):
     colorbar.ax.tick_params(direction="in", length=6 * _PX, color=(237 / 255,) * 3)
     colorbar.set_label(contour.colorbar_label or "")
     colorbar.locator = _plotly_colorbar_locator(mappable, plot_height)
-    _set_plotly_number_format(colorbar.ax.yaxis)
+    colorbar.formatter = _plotly_colorbar_formatter(*mappable.get_clim())
 
 
 def _set_color_if_not_present(series, color_iterator):
