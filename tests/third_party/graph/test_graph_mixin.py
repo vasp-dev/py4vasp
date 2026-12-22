@@ -43,6 +43,13 @@ def test_converting_graph_to_plotly():
     assert fig == GRAPH.to_plotly.return_value
 
 
+def test_converting_graph_to_matplotlib():
+    example = ExampleGraph()
+    figure = example.to_matplotlib()
+    GRAPH.to_matplotlib.assert_called_once_with()
+    assert figure == GRAPH.to_matplotlib.return_value
+
+
 def test_convert_graph_to_frame():
     example = ExampleGraph()
     df = example.to_frame()
@@ -188,6 +195,16 @@ def test_arguments_passed_by_to_plotly():
     example.to_plotly("first", "second")
     assert GRAPH.arguments == {"mandatory": "first", "optional": "second"}
     example.to_plotly(optional="foo", mandatory="bar")
+    assert GRAPH.arguments == {"mandatory": "bar", "optional": "foo"}
+
+
+def test_arguments_passed_by_to_matplotlib():
+    example = WithArguments()
+    example.to_matplotlib("only mandatory")
+    assert GRAPH.arguments == {"mandatory": "only mandatory", "optional": None}
+    example.to_matplotlib("first", "second")
+    assert GRAPH.arguments == {"mandatory": "first", "optional": "second"}
+    example.to_matplotlib(optional="foo", mandatory="bar")
     assert GRAPH.arguments == {"mandatory": "bar", "optional": "foo"}
 
 

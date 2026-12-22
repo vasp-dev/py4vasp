@@ -513,6 +513,7 @@ def test_factory_methods(raw_data, check_factory_methods):
         "to_graph": {"selection": "mobility"},
         "to_frame": {"selection": "mobility"},
         "to_plotly": {"selection": "mobility"},
+        "to_matplotlib": {"selection": "mobility"},
     }
     skip_methods = ["count", "access", "index"]  # inherited from Sequence
     # selections reads the data again to offer the tokens of the plot

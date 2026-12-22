@@ -1,5 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import colorsys
+import re
 from dataclasses import dataclass, fields
 from typing import Generator, Optional, Tuple, Union
 
@@ -10,6 +12,7 @@ from py4vasp._third_party.graph import trace
 from py4vasp._util import import_
 
 go = import_.optional("plotly.graph_objects")
+mcolors = import_.optional("matplotlib.colors")
 
 # Map py4vasp's friendly marker names onto plotly symbols so that the plotly vocabulary
 # does not leak into the public interface. Unknown names are passed through unchanged.
@@ -23,6 +26,36 @@ _SYMBOL_ALIASES = {
     "d": "diamond",
     "+": "cross",
 }
+
+# The same symbols in matplotlib; keys are the plotly names after applying the aliases.
+_MATPLOTLIB_MARKERS = {
+    "circle": "o",
+    "star": "*",
+    "square": "s",
+    "triangle-up": "^",
+    "triangle-down": "v",
+    "x": "X",
+    "diamond": "D",
+    "cross": "P",
+    "hexagon": "h",
+    "pentagon": "p",
+    "triangle-left": "<",
+    "triangle-right": ">",
+}
+# plotly draws these symbols larger or smaller than the nominal size of the marker;
+# measured by comparing images of both backends
+_MATPLOTLIB_MARKER_SCALE = {"diamond": 0.93, "star": 1.4, "x": 1.16, "cross": 1.2}
+# plotly measures sizes in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
+_PIXEL_TO_POINT = 72 / 100
+_PLOTLY_DEFAULT_MARKER_SIZE = 6
+# plotly.js draws lines with fewer points than this with markers
+_PLOTLY_LINES_ONLY = 20
+# plotly draws the area of a fatband half transparent
+_AREA_OPACITY = 0.5
+# plotly draws markers scaled by weight (bubbles) slightly transparent
+_BUBBLE_OPACITY = 0.7
+# the sequential color scale of plotly's ggplot2 template used for weight_mode="color"
+_SEQUENTIAL_COLORS = ((20, 44, 66), (90, 179, 244))
 
 # Map py4vasp's interpolation names onto plotly line shapes for the same reason.
 _LINE_SHAPES = {"linear": "linear", "spline": "spline"}
@@ -329,6 +362,260 @@ class Series(trace.Trace):
 
     def _generate_shapes(self):
         return ()
+
+    def _draw_matplotlib(self, axes):
+        # the counterpart of to_plotly used by Graph.to_matplotlib
+        self._raise_error_if_markers_are_interpolated()
+        for index, y in enumerate(np.atleast_2d(self.y)):
+            label = self._matplotlib_label(first_trace=index == 0)
+            weight = self._get_weight(index)
+            if self._is_line():
+                self._draw_matplotlib_line(axes, y, label)
+            elif self._is_area():
+                self._draw_matplotlib_area(axes, y, weight, label)
+            elif self.weight_mode == "size":
+                self._draw_matplotlib_scaled_points(axes, y, weight, label)
+            else:
+                self._draw_matplotlib_colored_points(axes, y, weight, label)
+
+    def _draw_matplotlib_line(self, axes, y, label):
+        style = self._matplotlib_line_style()
+        x, y, data_points = self._interpolate_matplotlib(axes, self.x, y)
+        if "marker" in style:
+            style["markevery"] = data_points
+        axes.plot(x, y, color=_matplotlib_color(self.color), label=label, **style)
+
+    def _draw_matplotlib_area(self, axes, y, weight, label):
+        red, green, blue, alpha = mcolors.to_rgba(_matplotlib_color(self.color))
+        color = (red, green, blue, alpha * _AREA_OPACITY)
+        lower = y - weight
+        upper = y + weight
+        if self._line_shape() == "linear":
+            axes.fill_between(
+                self.x, lower, upper, color=color, linewidth=0, label=label
+            )
+            return
+        # Same outline as for plotly: the points at the last data point are repeated so
+        # that the spline keeps the edge there straight.
+        x, lower, upper = (
+            np.append(edge, edge[-1:]) for edge in (self.x, lower, upper)
+        )
+        outline_x = np.concatenate((x, x[::-1]))
+        outline_y = np.concatenate((lower, upper[::-1]))
+        outline_x, outline_y, _ = self._interpolate_matplotlib(
+            axes, outline_x, outline_y
+        )
+        axes.fill(outline_x, outline_y, color=color, linewidth=0, label=label)
+
+    def _interpolate_matplotlib(self, axes, x, y):
+        # returns the drawn curve and the indices of the data points on it
+        if self._line_shape() == "linear":
+            return x, y, None
+        if not np.issubdtype(np.asarray(x).dtype, np.number):
+            message = f"The interpolation '{self.interpolation}' requires numerical x values to be drawn with matplotlib. Please convert x to numbers or use to_plotly."
+            raise exception.NotImplemented(message)
+        # plotly computes the spline in pixels, i.e., after the scale of the axes (e.g.
+        # a logarithm) and in proportion to the size of the axes
+        transforms = (axes.xaxis.get_transform(), axes.yaxis.get_transform())
+        points = np.array(
+            [
+                transform.transform(np.asarray(values, dtype=float))
+                for transform, values in zip(transforms, (x, y))
+            ]
+        ).T
+        runs = _finite_runs(points)
+        if not runs:
+            return x, y, None
+        span = _span(*np.concatenate([points[run] for run in runs]).T)
+        scale = np.array((axes.bbox.width, axes.bbox.height)) / span
+        curve, data_points = _plotly_spline_with_gaps(points, runs, scale)
+        x, y = (
+            transform.inverted().transform(values)
+            for transform, values in zip(transforms, curve.T)
+        )
+        return x, y, data_points
+
+    def _draw_matplotlib_scaled_points(self, axes, y, weight, label):
+        if weight is None:
+            self._draw_matplotlib_line(axes, y, label)
+            return
+        # plotly scales the area of the marker: its diameter is sqrt(2 weight) pixels
+        marker, diameter = self._matplotlib_marker(size=np.sqrt(2 * weight))
+        size = diameter**2
+        color = _matplotlib_color(self.color)
+        axes.scatter(
+            self.x,
+            y,
+            s=size,
+            marker=marker,
+            color=color,
+            alpha=_BUBBLE_OPACITY,
+            linewidths=0,
+            label=label,
+        )
+
+    def _draw_matplotlib_colored_points(self, axes, y, weight, label):
+        if weight is None:
+            # nothing to color, so draw the markers in the color of the series
+            self._draw_matplotlib_line(axes, y, label)
+            return
+        # like plotly, use the default size, because the color shows the weight
+        marker, diameter = self._matplotlib_marker(size=_PLOTLY_DEFAULT_MARKER_SIZE)
+        size = diameter**2
+        colormap = mcolors.LinearSegmentedColormap.from_list(
+            "sequential", [np.array(color) / 255 for color in _SEQUENTIAL_COLORS]
+        )
+        axes.scatter(
+            self.x,
+            y,
+            s=size,
+            marker=marker,
+            c=weight,
+            cmap=colormap,
+            linewidths=0,
+            label=label,
+        )
+
+    def _matplotlib_line_style(self):
+        if self.marker is not None:
+            marker, size = self._matplotlib_marker()
+            return {"linestyle": "none", "marker": marker, "markersize": size}
+        if self._shows_markers():
+            return {
+                "marker": "o",
+                "markersize": _PLOTLY_DEFAULT_MARKER_SIZE * _PIXEL_TO_POINT,
+            }
+        return {}
+
+    def _shows_markers(self):
+        if self.marker is not None:
+            return True
+        # plotly.js adds markers to a line with few points, e.g., a single point
+        return self._is_line() and len(self.x) < _PLOTLY_LINES_ONLY
+
+    def _matplotlib_marker(self, size=None):
+        # returns the matplotlib marker and its diameter in points; the size is given
+        # in pixels and defaults to the one of the marker
+        symbol, nominal_size = self._marker_symbol_and_size()
+        if size is None:
+            size = nominal_size or _PLOTLY_DEFAULT_MARKER_SIZE
+        if symbol not in _MATPLOTLIB_MARKERS:
+            known = ", ".join(f"'{name}'" for name in _SYMBOL_ALIASES)
+            message = f"The marker '{symbol}' cannot be drawn with matplotlib. Please use one of {known} or use to_plotly."
+            raise exception.NotImplemented(message)
+        scale = _PIXEL_TO_POINT * _MATPLOTLIB_MARKER_SCALE.get(symbol, 1)
+        return _MATPLOTLIB_MARKERS[symbol], size * scale
+
+    def _matplotlib_label(self, first_trace):
+        # matplotlib leaves labels starting with an underscore out of the legend
+        if first_trace and self.show_legend and self.label:
+            return self.label
+        return "_nolegend_"
+
+
+# the number of points drawn between two data points of a spline
+_SPLINE_SAMPLES = 16
+# plotly uses a centripetal Catmull-Rom spline with a smoothing of 1
+_CATMULL_ROM_EXPONENT = 0.5
+
+
+def _finite_runs(points):
+    # indices of the consecutive points without a missing value
+    finite = np.isfinite(points).all(axis=1)
+    edges = np.diff(np.concatenate(([0], finite.astype(int), [0])))
+    starts = np.flatnonzero(edges == 1)
+    ends = np.flatnonzero(edges == -1)
+    return [np.arange(start, end) for start, end in zip(starts, ends)]
+
+
+def _plotly_spline_with_gaps(points, runs, scale):
+    # like plotly, a missing value interrupts the curve and each part is smooth
+    pieces = []
+    data_points = []
+    offset = 0
+    gap = np.full((1, 2), np.nan)
+    for run in runs:
+        piece = _plotly_spline(points[run] * scale) / scale
+        step = _SPLINE_SAMPLES if len(run) >= 3 else 1
+        data_points.extend(offset + step * np.arange(len(run)))
+        pieces += [piece, gap]
+        offset += len(piece) + 1
+    return np.concatenate(pieces[:-1]), data_points
+
+
+def _span(x, y):
+    span = np.array((np.ptp(x), np.ptp(y)))
+    return np.where(span > 0, span, 1)
+
+
+def _plotly_spline(points):
+    """Sample the spline that plotly draws through the points (in pixels).
+
+    This follows smoothopen of plotly.js: quadratic Bézier curves to the first and from
+    the last interior point and cubic ones in between, with control points from the
+    tangents at the interior points."""
+    if len(points) < 3:
+        return points
+    tangents = [
+        _plotly_tangent(*points[index - 1 : index + 2])
+        for index in range(1, len(points) - 1)
+    ]
+    segments = [(points[0], tangents[0][0], points[1])]
+    for index in range(2, len(points) - 1):
+        control = (tangents[index - 2][1], tangents[index - 1][0])
+        segments.append((points[index - 1], *control, points[index]))
+    segments.append((points[-2], tangents[-1][1], points[-1]))
+    curve = [points[:1]]
+    for segment in segments:
+        curve.append(_sample_bezier(segment)[1:])
+    return np.concatenate(curve)
+
+
+def _plotly_tangent(previous, current, next_):
+    before = previous - current
+    after = next_ - current
+    length_before = np.linalg.norm(before) ** _CATMULL_ROM_EXPONENT
+    length_after = np.linalg.norm(after) ** _CATMULL_ROM_EXPONENT
+    numerator = length_after**2 * before - length_before**2 * after
+    denominator_before = 3 * length_after * (length_before + length_after)
+    denominator_after = 3 * length_before * (length_before + length_after)
+    shift_before = numerator / denominator_before if denominator_before else 0
+    shift_after = numerator / denominator_after if denominator_after else 0
+    return current + shift_before, current - shift_after
+
+
+def _sample_bezier(control_points):
+    t = np.linspace(0, 1, _SPLINE_SAMPLES + 1)[:, np.newaxis]
+    degree = len(control_points) - 1
+    binomial = {2: (1, 2, 1), 3: (1, 3, 3, 1)}[degree]
+    return sum(
+        coefficient * (1 - t) ** (degree - index) * t**index * point
+        for index, (coefficient, point) in enumerate(zip(binomial, control_points))
+    )
+
+
+_CSS_RGB = re.compile(r"rgba?\(([^)]*)\)")
+_CSS_HSL = re.compile(r"hsla?\(([^)]*)\)")
+
+
+def _matplotlib_color(color):
+    """Translate a plotly (CSS) color into one matplotlib understands. Names and hex
+    codes are shared, only the functional notations rgb(...) and hsl(...) differ."""
+    if color is None:
+        return None
+    color_without_spaces = color.replace(" ", "")
+    if match := _CSS_RGB.fullmatch(color_without_spaces):
+        red, green, blue, *alpha = (float(value) for value in match.group(1).split(","))
+        return (red / 255, green / 255, blue / 255, *alpha)
+    if match := _CSS_HSL.fullmatch(color_without_spaces):
+        hue, saturation, lightness, *alpha = match.group(1).split(",")
+        rgb = colorsys.hls_to_rgb(
+            float(hue) / 360,
+            float(lightness.rstrip("%")) / 100,
+            float(saturation.rstrip("%")) / 100,
+        )
+        return (*rgb, *(float(value) for value in alpha))
+    return color
 
 
 Series._fields = tuple(field.name for field in fields(Series))

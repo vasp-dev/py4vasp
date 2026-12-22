@@ -24,9 +24,52 @@ from py4vasp._util import convert, import_, merge
 go = import_.optional("plotly.graph_objects")
 pio = import_.optional("plotly.io")
 subplots = import_.optional("plotly.subplots")
+mpl = import_.optional("matplotlib")
+mpl_figure = import_.optional("matplotlib.figure")
 pd = import_.optional("pandas")
 
 _vasp_template_registered = False
+# plotly draws a figure without a width this wide
+_PLOTLY_DEFAULT_WIDTH = 700
+_PLOTLY_DEFAULT_HEIGHT = 450
+# plotly measures in pixels, matplotlib in points (1/72 inch) of a 100 dpi figure
+_PX = 72 / 100
+_PLOTLY_TEXT_COLOR = (51 / 255,) * 3
+# the size in pixels of the markers in the legend of plotly
+_LEGEND_MARKER_SIZE = 10
+# The ggplot2 template of plotly translated to matplotlib, so that both figures look
+# alike: gray background, white grid, no frame, and the same sizes.
+_PLOTLY_LOOK = {
+    "font.size": 12 * _PX,
+    "text.color": _PLOTLY_TEXT_COLOR,
+    "axes.facecolor": (237 / 255,) * 3,
+    "axes.grid": True,
+    "axes.axisbelow": True,
+    "axes.labelsize": 14 * _PX,
+    "axes.labelcolor": _PLOTLY_TEXT_COLOR,
+    "axes.titlesize": 17 * _PX,
+    "axes.titlecolor": _PLOTLY_TEXT_COLOR,
+    "axes.spines.left": False,
+    "axes.spines.right": False,
+    "axes.spines.top": False,
+    "axes.spines.bottom": False,
+    "grid.color": "white",
+    "grid.linewidth": 1 * _PX,
+    "xtick.color": _PLOTLY_TEXT_COLOR,
+    "ytick.color": _PLOTLY_TEXT_COLOR,
+    "xtick.labelsize": 12 * _PX,
+    "ytick.labelsize": 12 * _PX,
+    "xtick.major.size": 5 * _PX,
+    "ytick.major.size": 5 * _PX,
+    "xtick.major.width": 1 * _PX,
+    "ytick.major.width": 1 * _PX,
+    "legend.frameon": False,
+    "legend.fontsize": 12 * _PX,
+    "legend.labelspacing": 1.0,
+    "legend.handlelength": 2.5,
+    "lines.linewidth": 2 * _PX,
+    "lines.markeredgewidth": 0,
+}
 
 IMAGE_FORMATS = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf")
 
@@ -388,6 +431,209 @@ class Graph(Sequence):
         self._set_legend(figure)
         return figure
 
+    def to_matplotlib(self) -> "mpl_figure.Figure":
+        """Convert the graph to a matplotlib figure.
+
+        This draws the same graph as :py:meth:`to_plotly` with matplotlib instead of
+        plotly. Use it if you want to refine the figure with the matplotlib tools you
+        already know, for example for a publication. Saving a matplotlib figure as an
+        image does not require a web browser, unlike the image export of plotly. The
+        size of the figure in pixels is the same as for plotly, i.e., set
+        :py:attr:`xsize` and :py:attr:`ysize` to change it.
+
+        The figure is not managed by ``matplotlib.pyplot``, so it does not accumulate
+        in its list of open figures. For the same reason ``plt.savefig`` and
+        ``plt.show`` do not see it: save it with ``figure.savefig``. In a Jupyter
+        notebook, run ``%matplotlib inline`` once; then the figure is displayed when it
+        is the result of a cell. The legend belongs to the figure, not to the axes, so
+        remove it with ``figure.legends[0].remove()`` before you add your own with
+        ``axes.legend()``. Lines and labels that you add later use your own matplotlib
+        settings rather than the look of plotly.
+
+        Only line plots can be drawn with matplotlib so far, not contour, heatmap, or
+        quiver plots.
+
+        Returns
+        -------
+        matplotlib.figure.Figure
+            A matplotlib figure with the data and the settings of the graph.
+
+        Raises
+        ------
+        py4vasp.exception.NotImplemented
+            If the graph contains a contour, a marker symbol that matplotlib lacks, or a
+            spline through x values that are not numbers.
+
+        Examples
+        --------
+        Convert a graph to matplotlib and adjust it with the methods of matplotlib
+
+        >>> graph = py4vasp.plot(x=[1, 2, 3], y=[4, 5, 6], label="my data")
+        >>> figure = graph.to_matplotlib()
+        >>> axes = figure.axes[0]
+        >>> axes.set_ylabel("energy (eV)")
+        Text(...)
+
+        Save the figure as an image in a new temporary directory
+
+        >>> import pathlib, tempfile
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> figure.savefig(path / "my_graph.png")
+        >>> (path / "my_graph.png").exists()
+        True
+        """
+        self._raise_error_if_contours_are_drawn_with_matplotlib()
+        with mpl.rc_context(_PLOTLY_LOOK):
+            figure = self._make_matplotlib_figure()
+            all_axes = self._make_matplotlib_axes(figure)
+            self._set_matplotlib_scales(all_axes)
+            for series in self._series_with_colors():
+                series._draw_matplotlib(self._select_matplotlib_axes(series, all_axes))
+            self._set_matplotlib_margins(all_axes)
+            self._set_matplotlib_axes_options(all_axes)
+            self._set_matplotlib_color_axis(figure, all_axes)
+            self._set_matplotlib_legend(figure, all_axes)
+            self._set_matplotlib_number_format(all_axes)
+        return figure
+
+    def _set_matplotlib_number_format(self, all_axes):
+        for axes in all_axes:
+            _set_plotly_number_format(axes.yaxis)
+            # a secondary y axis shares the x axis and its custom ticks
+            custom_xticks = self.xticks and (
+                not self._subplot_on or axes is all_axes[0]
+            )
+            if not custom_xticks:
+                _set_plotly_number_format(axes.xaxis)
+
+    def _set_matplotlib_margins(self, all_axes):
+        # like plotly, lines reach the edge of the x axis, markers keep a distance
+        if not any(
+            isinstance(series, Series) and series._shows_markers() for series in self
+        ):
+            for axes in all_axes:
+                axes.margins(x=0)
+
+    def _raise_error_if_contours_are_drawn_with_matplotlib(self):
+        if not self._any_are_contour():
+            return
+        message = "Contour, heatmap, and quiver plots cannot be drawn with matplotlib yet; only line plots can. Please use to_plotly or to_image to look at or save this graph."
+        raise exception.NotImplemented(message)
+
+    def _make_matplotlib_figure(self):
+        dpi = 100
+        width = self.xsize or _PLOTLY_DEFAULT_WIDTH
+        height = self.ysize or _PLOTLY_DEFAULT_HEIGHT
+        figure = mpl_figure.Figure(
+            figsize=(width / dpi, height / dpi), dpi=dpi, layout="constrained"
+        )
+        # plotly leaves more space around the plot than matplotlib
+        padding = 25 / dpi
+        figure.get_layout_engine().set(w_pad=padding, h_pad=padding)
+        return figure
+
+    def _make_matplotlib_axes(self, figure):
+        if self._subplot_on:
+            rows = max(series.subplot for series in self)
+            return list(figure.subplots(rows, 1, squeeze=False)[:, 0])
+        axes = figure.add_subplot()
+        if self._any_have_secondary_y_axis():
+            return [axes, axes.twinx()]
+        return [axes]
+
+    def _select_matplotlib_axes(self, series, all_axes):
+        if self._subplot_on:
+            return all_axes[series.subplot - 1]
+        if isinstance(series, Series) and series.y2:
+            return all_axes[1]
+        return all_axes[0]
+
+    def _set_matplotlib_axes_options(self, all_axes):
+        # like plotly, the title, ticks, and ranges apply to the first axes
+        first = all_axes[0]
+        first.set_title(self.title or "")
+        if self.xticks:
+            first.set_xticks(list(self.xticks), list(self.xticks.values()))
+        if self.xrange:
+            first.set_xlim(self.xrange)
+        if self.yrange:
+            first.set_ylim(self.yrange)
+        if self._subplot_on:
+            self._set_matplotlib_subplot_labels(all_axes)
+        else:
+            self._set_matplotlib_single_plot_labels(all_axes)
+
+    def _set_matplotlib_subplot_labels(self, all_axes):
+        xlabels = np.atleast_1d(self.xlabel)
+        ylabels = np.atleast_1d(self.ylabel)
+        for axes, xlabel in zip(all_axes, xlabels):
+            axes.set_xlabel(xlabel or "")
+        for axes, ylabel in zip(all_axes, ylabels):
+            axes.set_ylabel(ylabel or "")
+
+    def _set_matplotlib_single_plot_labels(self, all_axes):
+        first, *secondary = all_axes
+        first.set_xlabel(self.xlabel or "")
+        first.set_ylabel(self.ylabel or "")
+        for axes in secondary:
+            axes.set_ylabel(self.y2label or "")
+
+    def _set_matplotlib_scales(self, all_axes):
+        # set before drawing, because splines are computed on the scaled axes
+        first, *others = all_axes
+        if self.xscale:
+            first.set_xscale(self.xscale)
+        if self._subplot_on:
+            return
+        if self.yscale:
+            first.set_yscale(self.yscale)
+        for axes in others:
+            if self.y2scale:
+                axes.set_yscale(self.y2scale)
+
+    def _set_matplotlib_color_axis(self, figure, all_axes):
+        # like the coloraxis of plotly, all series colored by weight share one scale
+        colored = [
+            item
+            for axes in all_axes
+            for item in axes.collections
+            if item.get_array() is not None
+        ]
+        if not colored:
+            return
+        weights = np.concatenate([item.get_array() for item in colored])
+        weights = weights[np.isfinite(weights)]
+        if weights.size == 0:
+            return
+        for item in colored:
+            item.set_clim(weights.min(), weights.max())
+        colorbar = figure.colorbar(colored[0], ax=all_axes)
+        colorbar.outline.set_visible(False)
+
+    def _set_matplotlib_legend(self, figure, all_axes):
+        if self._subplot_on:
+            # plotly shows no legend for subplots
+            return
+        handles, labels = [], []
+        for axes in all_axes:
+            more_handles, more_labels = axes.get_legend_handles_labels()
+            handles += more_handles
+            labels += more_labels
+        # py4vasp asks plotly to show every labeled series, even a single one
+        if not handles:
+            return
+        legend = figure.legend(handles, labels, loc="outside right upper")
+        for handle in legend.legend_handles:
+            if (
+                isinstance(handle, mpl.lines.Line2D)
+                and handle.get_linestyle() != "None"
+            ):
+                # plotly draws the line in the legend thicker than in the plot
+                handle.set_linewidth(4 * _PX)
+            if isinstance(handle, mpl.collections.PathCollection):
+                # like itemsizing="constant" in plotly, show one size for all markers
+                handle.set_sizes([(_LEGEND_MARKER_SIZE * _PX) ** 2])
+
     def show(self):
         """Display the graph in an interactive viewer.
 
@@ -475,13 +721,16 @@ class Graph(Sequence):
         self.to_plotly()._ipython_display_()
 
     def _generate_plotly_traces(self):
+        for series in self._series_with_colors():
+            yield from series.to_plotly()
+
+    def _series_with_colors(self):
         colors_without_dark = (
             color for name, color in VASP_COLORS.items() if name != "dark"
         )
         colors = itertools.cycle(colors_without_dark)
         for series in self:
-            series = _set_color_if_not_present(series, colors)
-            yield from series.to_plotly()
+            yield _set_color_if_not_present(series, colors)
 
     def _make_plotly_figure(self):
         figure = self._figure_with_one_or_two_y_axes()
@@ -816,6 +1065,23 @@ class Graph(Sequence):
     def _subplot_on(self):
         has_subplot = lambda series: isinstance(series, Series) and series.subplot
         return any(has_subplot(series) for series in self)
+
+
+def _set_plotly_number_format(axis):
+    # dates and text bring their own formatter, keep it
+    is_number = isinstance(axis.get_major_formatter(), mpl.ticker.ScalarFormatter)
+    if axis.get_scale() == "linear" and is_number:
+        axis.set_major_formatter(_format_plotly_number)
+    elif axis.get_scale() == "log":
+        # within a decade plotly labels the ticks 2, 3, ... instead of 2 x 10^0
+        axis.set_minor_formatter(mpl.ticker.LogFormatter(labelOnlyBase=False))
+
+
+def _format_plotly_number(value, _position=None):
+    # like plotly, no trailing zeros and a proper minus sign
+    if value == 0:
+        return "0"
+    return f"{value:g}".replace("-", "\N{MINUS SIGN}")
 
 
 def _set_color_if_not_present(series, color_iterator):
