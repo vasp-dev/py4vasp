@@ -20,7 +20,7 @@ Installation
 .. _PyPI: https://pypi.org/project/py4vasp
 
 While this is not required to be able to run *py4vasp*, you may want to consider
-creating a separate :ref:`environment <environment_>` for installation to avoid
+creating a separate :ref:`environment <environment>` for installation to avoid
 interference with other installed packages. *py4vasp* requires Python 3.11 or newer.
 You can then install *py4vasp* from PyPI_ using the pip package installer
 

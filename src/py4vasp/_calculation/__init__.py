@@ -44,9 +44,8 @@ _SUPPRESSED_DB_EXCEPTIONS = (
 )
 
 
-# QUANTITIES, GROUPS, GROUP_TYPE_ALIAS, AUTOSUMMARY_QUANTITIES, AUTOSUMMARY_GROUPS,
-# AUTOSUMMARIES, and __all__ are derived from the dispatcher _REGISTRY by
-# _rebuild_public_registry_views() at the bottom of this module.
+# QUANTITIES, GROUPS, TYPE_ALIAS, AUTOSUMMARIES, and __all__ are derived from the
+# dispatcher _REGISTRY by _rebuild_public_registry_views() at the bottom of this module.
 
 
 class Calculation:
@@ -587,8 +586,7 @@ def _rebuild_public_registry_views():
     every public dispatcher quantity is exposed without a separate hardcoded list.
     Private quantities (leading-underscore registry keys) are excluded.
     """
-    global QUANTITIES, GROUPS, GROUP_TYPE_ALIAS
-    global AUTOSUMMARY_QUANTITIES, AUTOSUMMARY_GROUPS, AUTOSUMMARIES, __all__
+    global QUANTITIES, GROUPS, TYPE_ALIAS, AUTOSUMMARIES, __all__
     _ensure_all_quantities_imported()
     QUANTITIES = tuple(
         sorted(
@@ -602,23 +600,15 @@ def _rebuild_public_registry_views():
         for group, members in _REGISTRY.items()
         if isinstance(members, dict) and not group.startswith("_")
     }
-    GROUP_TYPE_ALIAS = {
-        convert.to_camelcase(f"{group}_{member}"): f"{group}.{member}"
-        for group, members in GROUPS.items()
-        for member in members
-    }
-    AUTOSUMMARY_QUANTITIES = [
-        (quantity, f"~py4vasp.Calculation.{quantity}") for quantity in QUANTITIES
-    ]
-    AUTOSUMMARY_GROUPS = [
-        (
-            f"{group}.{member}",
-            f"~py4vasp._calculation.{group}_{member}.{convert.to_camelcase(f'{group}_{member}')}",
-        )
-        for group, members in GROUPS.items()
-        for member in members
-    ]
-    AUTOSUMMARIES = sorted(AUTOSUMMARY_QUANTITIES + AUTOSUMMARY_GROUPS)
+    names = {quantity: quantity for quantity in QUANTITIES}
+    for group, members in GROUPS.items():
+        names.update({f"{group}_{member}": f"{group}.{member}" for member in members})
+    TYPE_ALIAS = {convert.to_camelcase(module): name for module, name in names.items()}
+    # Calculation creates the quantities on access, so Sphinx can only import the class
+    AUTOSUMMARIES = sorted(
+        (name, f"~py4vasp._calculation.{module}.{convert.to_camelcase(module)}")
+        for module, name in names.items()
+    )
     __all__ = QUANTITIES
 
 

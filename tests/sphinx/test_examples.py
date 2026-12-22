@@ -1,6 +1,5 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import sys
 import types
 import typing
 
@@ -11,8 +10,6 @@ application = pytest.importorskip("sphinx.application")
 
 @pytest.fixture(scope="module")
 def sphinx_app(tmp_path_factory):
-    if sys.version_info < (3, 12):
-        pytest.skip("Sphinx example tests require Python 3.12 or higher.")
     tmp_path = tmp_path_factory.mktemp("sphinx")
     srcdir = "tests/sphinx/examples"
     confdir = "tests/sphinx/examples"
@@ -593,7 +590,7 @@ projection.
 
     *   To select a **source** other than the default mesh specified in the KPOINTS
         file, choose e.g. “kpoints_opt” if you used a KPOINTS_OPT file, or “qp” after a
-        GW calculation; [`selections()`](Dos/selections) lists every source. Nest a projection
+        GW calculation; [`selections()`](.#Dos-selections) lists every source. Nest a projection
         inside the source, e.g. *kpoints_opt(Sr(d))*, if VASP wrote projections for it.
 
 
@@ -613,7 +610,7 @@ projection.
     an orbital raises an error, but you can still select atoms and spins.
 
     If you are unsure about the specific projections that are available,
-    [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
+    [`selections()`](.#Dos-selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
 
 
@@ -726,7 +723,7 @@ corresponding to the selected projections.
 
     *   To select a **source** other than the default mesh specified in the KPOINTS
         file, choose e.g. “kpoints_opt” if you used a KPOINTS_OPT file, or “qp” after a
-        GW calculation; [`selections()`](Dos/selections) lists every source. Nest a projection
+        GW calculation; [`selections()`](.#Dos-selections) lists every source. Nest a projection
         inside the source, e.g. *kpoints_opt(Sr(d))*, if VASP wrote projections for it.
 
 
@@ -746,7 +743,7 @@ corresponding to the selected projections.
     an orbital raises an error, but you can still select atoms and spins.
 
     If you are unsure about the specific projections that are available,
-    [`selections()`](Dos/selections) lists them under the keys “atom”, “orbital”, and “spin”.
+    [`selections()`](.#Dos-selections) lists them under the keys “atom”, “orbital”, and “spin”.
 
 
 

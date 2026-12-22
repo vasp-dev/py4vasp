@@ -1,10 +1,16 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import logging
 from datetime import datetime
 
 import pytest
 
 application = pytest.importorskip("sphinx.application")
+
+from docutils import nodes
+from docutils.utils import new_document
+
+from py4vasp._sphinx.translator import HugoTranslator
 
 
 @pytest.fixture(scope="module")
@@ -319,3 +325,129 @@ title
 
         second paragraph"""
     assert list_with_nested_list in content
+
+
+def test_convert_table(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_with_header = r"""
+**Caption with *emphasis***
+
+| first | second |
+| --- | --- |
+| `code` | text that continues on the next line |
+| `int \| None` | first paragraph second paragraph |
+
+Text between the tables.
+"""
+    assert table_with_header in content
+
+
+def test_convert_table_without_header(sphinx_app):
+    # Markdown has no tables without header so the header is left empty
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_without_header = """
+|  |  |
+| --- | --- |
+| left | right |
+| one | two |
+"""
+    assert table_without_header in content
+
+
+def test_convert_table_with_cell_spanning_columns(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_with_span = """
+| --- | --- |
+| spans two columns |  |
+| a | b |
+"""
+    assert table_with_span in content
+
+
+def test_convert_table_in_list(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table_in_list = """
+    | a | b |
+    | --- | --- |
+    | c | d |
+"""
+    assert table_in_list in content
+    assert "\nText after the tables.\n" in content
+
+
+def test_convert_seealso(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "seealso.md")
+    seealso = """
+Text before the block.
+
+
+## See also
+
+term
+: <!---->
+    Description of the related term.
+"""
+    assert seealso in content
+    assert "\nText after the block.\n" in content
+
+
+def test_convert_classifier(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "classifier.md")
+    definitions = """
+config (dict)
+: <!---->
+    Description of the config.
+
+plain
+: <!---->
+    Description without classifier.
+"""
+    assert definitions in content
+
+
+def test_unknown_node_warns(caplog):
+    # sphinx prevents the propagation of its messages to the root logger
+    logger = logging.getLogger("sphinx.py4vasp._sphinx.translator")
+    logger.addHandler(caplog.handler)
+    document = new_document("source_file")
+    document += nodes.sidebar("", nodes.paragraph(text="content"))
+    translator = HugoTranslator(document)
+    try:
+        document.walkabout(translator)
+    finally:
+        logger.removeHandler(caplog.handler)
+    assert "sidebar" in caplog.text
+    assert "content" in str(translator)
+
+
+@pytest.mark.parametrize(
+    "annotation, expected",
+    [
+        ("int or None", "`int | None`"),
+        ("[Class](url)", "[Class](url)"),
+        ("[Class](url) or None", "[Class](url) | `None`"),
+        ("int or [Class](url)", "`int` | [Class](url)"),
+    ],
+)
+def test_link_in_type_of_parameter(annotation, expected):
+    translator = HugoTranslator(new_document("source_file"))
+    actual = translator._get_formatted_param("name", annotation, "None")
+    assert actual == f"*name*: {expected} = None"
+
+
+def test_convert_table_as_first_element_of_list(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table = """
+*   | e | f |
+    | --- | --- |
+    | g | h |
+"""
+    assert table in content
+
+
+def test_convert_nested_table(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "nested_table.md")
+    assert "Text before the table." in content
+    assert "| outer |" in content
+    assert "inner" in content
+    assert "\nText after the table.\n" in content

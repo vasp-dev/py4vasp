@@ -1,10 +1,19 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import pathlib
+import posixpath
 from datetime import datetime
 from typing import Optional
 
-from docutils.nodes import NodeVisitor, SkipNode
+from docutils.nodes import (
+    NodeVisitor,
+    SkipChildren,
+    SkipNode,
+    classifier,
+    row,
+    thead,
+    title,
+)
+from sphinx.util import logging
 
 from py4vasp import _calculation
 from py4vasp._sphinx.anchors_finder import AnchorsFinder
@@ -16,10 +25,29 @@ from py4vasp._sphinx.parameters_info_finder import (
 )
 from py4vasp._sphinx.return_type_finder import ReturnTypeFinder
 
+logger = logging.getLogger(__name__)
+
 
 def _construct_hugo_shortcode(text: str) -> str:
     """Wrap text in Hugo shortcode delimiters."""
     return f"{{{{< {text} >}}}}"
+
+
+def _get_url(docname: str) -> str:
+    """Hugo uses lowercase URLs and represents index files by the name of the folder."""
+    folder, name = posixpath.split(docname)
+    url = folder if name in ("_index", "index") else docname
+    return url.lower() or "."
+
+
+def _get_breadcrumbs_from_name(name: str) -> list[str]:
+    """Split the name of an object omitting the parts that are the same for all."""
+    breadcrumbs = name.split(".")
+    if breadcrumbs and breadcrumbs[0] == "py4vasp":
+        breadcrumbs.pop(0)
+    if breadcrumbs and breadcrumbs[0] == "_calculation":
+        breadcrumbs[0] = "calculation"
+    return breadcrumbs
 
 
 class Indentation:
@@ -72,8 +100,11 @@ class HugoTranslator(NodeVisitor):
     method is defined.
     """
 
-    def __init__(self, document):
+    def __init__(self, document, python_objects=None):
         """Initialize the translator with tracking state for Hugo conversion.
+
+        The python_objects are the ones that Sphinx found in all of the documentation,
+        they are necessary to link to the page that describes them.
 
         We track has_title to ensure Hugo front matter is only added once at the document start.
         Section level tracking is necessary because Markdown headers are flat (# ## ###) while
@@ -81,6 +112,7 @@ class HugoTranslator(NodeVisitor):
         appropriate number of hash symbols.
         """
         self.document = document
+        self.python_objects = python_objects or {}
         self.frontmatter_created = False
         self.section_level = 0
         self.indentation_stack = [Indentation(0)]
@@ -107,6 +139,7 @@ class HugoTranslator(NodeVisitor):
         self._in_returns_section = False
         self._returns_has_definition_list = False
         self._returns_paragraph_content = []
+        self._table_style = ""
 
     def __str__(self):
         return "\n".join(self.lines) + "\n"
@@ -158,17 +191,12 @@ class HugoTranslator(NodeVisitor):
         self.content = ""
 
     def unknown_visit(self, node):
-        """Handle unknown node types by logging them for debugging."""
-        # print(f"DEBUG: Unknown node type: {node.__class__.__name__}")
-        # print(f"DEBUG: Node attributes: {node.attributes}")
-        # print(
-        #     f"DEBUG: Node children: {[child.__class__.__name__ for child in node.children]}"
-        # )
-        # Don't raise error, just skip for now
-        return
-        raise NotImplementedError(
-            f"Unknown node type {node.__class__.__name__} encountered.\nNode attributes: {node.attributes}\nNode children: {[child.__class__.__name__ for child in node.children]}"
-        )
+        """Warn about unknown node types so that no markup is lost unnoticed.
+
+        The text inside of the node is still part of the output.
+        """
+        name = node.__class__.__name__
+        logger.warning("HugoTranslator does not support the node %s", name)
 
     def unknown_departure(self, node):
         """Handle departure from nodes that don't have specific depart methods.
@@ -399,6 +427,11 @@ date = "{current_date}"
         if not has_xref:
             self.content += "`"
         self._literal_has_xref = has_xref
+        if self._table_style == "autosummary" and self._entry_count == 1:
+            # list the quantities by the name that the user needs to access them
+            name = node.astext()
+            self.content += _calculation.TYPE_ALIAS.get(name, name)
+            raise SkipChildren
 
     def depart_literal(self, node):
         """Add closing backtick to complete inline code markup.
@@ -406,9 +439,6 @@ date = "{current_date}"
         Matching backticks are required to properly delimit the code span.
         Skip if this literal contained a cross-reference.
         """
-        if getattr(self, "_table_style", "") == "autosummary":
-            for quantity_name, alias in _calculation.GROUP_TYPE_ALIAS.items():
-                self.content = self.content.replace(quantity_name, alias)
         if not getattr(self, "_literal_has_xref", False):
             self.content += "`"
         self._literal_has_xref = False
@@ -513,9 +543,16 @@ date = "{current_date}"
         """Add newline after term to separate it from the definition.
 
         This creates the line break that Markdown definition list syntax requires
-        between the term and the definition that follows.
+        between the term and the definition that follows. The classifiers follow the
+        term in the document but belong to the same line.
         """
+        for sibling in node.parent.children:
+            if isinstance(sibling, classifier):
+                self.content += f" ({sibling.astext()})"
         self._move_content_to_lines()
+
+    def visit_classifier(self, node):
+        raise SkipNode  # already part of the term
 
     def visit_definition(self, node):
         """Add colon prefix to mark the beginning of a definition.
@@ -576,41 +613,35 @@ date = "{current_date}"
         so we can now close the link with the URI that was stored in visit.
         We clean up the temporary state to avoid interference with other links.
         """
-        reference = node.get("reftitle", "")
-        anchor = ""
-        if not reference:
-            link = node.get("refuri", "")
-            self.content += f"]({link})"
-            return
-        if reference == "py4vasp.Calculation":
-            reference = "calculation/calculation"
-        elif reference.startswith("py4vasp.Calculation"):
-            parts = reference.split(".")
-            assert len(parts) == 3, f"Invalid reference format: {reference}"
-            if parts[2] in _calculation.QUANTITIES:
-                reference = f"calculation/{parts[2]}"
-            else:
-                reference = f"calculation/calculation"
-                anchor = f"Calculation-{parts[2]}"
-        elif reference.startswith("py4vasp._calculation"):
-            parts = reference.split(".")
-            assert len(parts) >= 3, f"Invalid reference format: {reference}"
-            reference = f"calculation/{parts[2]}"
-            if len(parts) >= 5:
-                anchor = f"{parts[3]}-{parts[4]}"
+        self.content += f"]({self._get_link(node)})"
+
+    def _get_link(self, node):
+        name = node.get("reftitle", "")
+        if name in self.python_objects:
+            return self._get_link_to_python_object(name)
+        if refid := node.get("refid"):
+            return f"#{refid}"
+        return node.get("refuri", "")
+
+    def _get_link_to_python_object(self, name):
+        """Construct the link from the page that Sphinx assigned to the object.
+
+        The anchors have to agree with the ones that the shortcodes define.
+        """
+        target = self.python_objects[name]
+        # The website does not include the hidden pages. They duplicate the class that
+        # is documented in the page with the same name.
+        page = _get_url(target.docname.removeprefix("hidden/"))
+        link = posixpath.relpath(page, _get_url(self.document.source))
+        *breadcrumbs, name = _get_breadcrumbs_from_name(name)
+        if target.objtype in ("method", "property", "attribute"):
+            return f"{link}#{breadcrumbs[-1]}-{name}"
+        elif target.objtype == "module":
+            return link
+        elif target.objtype in ("class", "data"):
+            return f"{link}#{self._get_module_name(breadcrumbs)}-{name}"
         else:
-            reference = reference.removeprefix("py4vasp.")
-            reference = reference.replace(".", "/")
-        reference = pathlib.Path(reference)
-        # index files are represented by folder names in Hugo
-        source = self.document.source
-        source = source.removesuffix("_index").removesuffix("index")
-        source = pathlib.Path(source)
-        relative_path = reference.relative_to(source, walk_up=True).as_posix()
-        if anchor:
-            self.content += f"]({relative_path}#{anchor})"
-        else:
-            self.content += f"]({relative_path})"
+            return f"{link}#{name}"
 
     def visit_target(self, node):
         """Create HTML anchor tags for internal reference targets.
@@ -652,7 +683,8 @@ date = "{current_date}"
         """
         # Check if this is a cross-reference (std-ref)
         classes = node.get("classes", [])
-        if "std-ref" in classes:
+        is_resolved = node.parent.__class__.__name__ == "reference"
+        if "std-ref" in classes and not is_resolved:
             # This is an internal cross-reference, create a link
             # We need to get the target from somewhere - let's use the text content
             # as the anchor since that's what Sphinx typically does
@@ -773,6 +805,12 @@ date = "{current_date}"
             self._needs_reopen_docstring = False
         self._move_content_to_lines()
 
+    def visit_seealso(self, node):
+        """Sphinx uses an admonition but it reads like the other sections."""
+        self.visit_rubric(node)
+        self.content += "See also"
+        self.depart_rubric(node)
+
     # Footnote handling methods
 
     def visit_footnote_reference(self, node):
@@ -879,11 +917,7 @@ date = "{current_date}"
     def visit_desc(self, node):
         self._construct_new_anchor_id(node)
         self.section_level += 1
-        breadcrumbs = self._get_breadcrumbs()
-        if breadcrumbs and breadcrumbs[0] == "py4vasp":
-            breadcrumbs.pop(0)
-        if breadcrumbs and breadcrumbs[0] == "_calculation":
-            breadcrumbs[0] = "calculation"
+        breadcrumbs = _get_breadcrumbs_from_name(".".join(self._get_breadcrumbs()))
         objtype = self._get_latest_objtype()
         name = self._get_latest_name()
 
@@ -898,11 +932,13 @@ date = "{current_date}"
             assert breadcrumbs, "breadcrumbs should contain at least the class name"
             class_name = breadcrumbs.pop()
             should_skip = (
-                class_name != "Calculation"
+                class_name not in ("Calculation", "Batch")
                 and objtype == "method"
                 and name in ("from_path", "from_file", "from_data")
             )
             if should_skip:
+                # SkipNode prevents the call of depart_desc, so clean up here
+                self.anchor_id_stack.pop()
                 self.section_level -= 1
                 raise SkipNode
             module_name = self._get_module_name(breadcrumbs)
@@ -961,11 +997,14 @@ date = "{current_date}"
             formatted_annotation = annotation.replace("` or `", " or ").replace(
                 " or ", " | "
             )
-            formatted_annotation = f"`{formatted_annotation}`"
-            # now make sure Markdown links are formatted correctly
-            formatted_annotation = formatted_annotation.replace("`[", "[").replace(
-                ")`", ")"
-            )
+            # Markdown does not interpret links inside of code
+            if "](" in formatted_annotation:
+                formatted_annotation = " | ".join(
+                    part if "](" in part else f"`{part}`"
+                    for part in formatted_annotation.replace("`", "").split(" | ")
+                )
+            else:
+                formatted_annotation = f"`{formatted_annotation}`"
             param += formatted_annotation
         if default:
             formatted_default = (
@@ -1253,6 +1292,12 @@ date = "{current_date}"
             self._move_content_to_lines()
             return
 
+        if field_name == "raises":
+            self.content += self._get_formatted_field_header("Raises")
+            self._in_parameters_field = False
+            self._move_content_to_lines()
+            return
+
         if field_name == "examples":
             self.content += self._get_formatted_field_header("Examples")
             self._move_content_to_lines()
@@ -1476,6 +1521,14 @@ date = "{current_date}"
     def depart_literal_strong(self, node):
         self.content += "**"
 
+    def visit_literal_emphasis(self, node):
+        """Add no markup because the types of the parameters are formatted later."""
+        pass
+
+    def visit_problematic(self, node):
+        """Keep the text as it is, docutils already warned about it."""
+        pass
+
     def visit_title_reference(self, node):
         self.content += "*"  # TODO insert link
 
@@ -1495,7 +1548,48 @@ date = "{current_date}"
         self._table_style = ""
 
     def visit_table(self, node):
-        pass
+        """Convert the whole table at once because Markdown needs it row by row.
+
+        Sphinx also uses tables for autosummary, which we format as definition list.
+        """
+        if self._table_style == "autosummary":
+            return
+        rows = []
+        has_header = False
+        for child in node.children:
+            if isinstance(child, title):
+                self.content += f"**{self._convert_to_single_line(child)}**\n\n"
+                continue
+            for section in child.children:  # colspec, thead, or tbody
+                has_header = has_header or isinstance(section, thead)
+                rows_of_section = filter(lambda x: isinstance(x, row), section.children)
+                rows.extend(self._get_table_cells(item) for item in rows_of_section)
+        if not has_header:  # Markdown tables always have a header
+            rows.insert(0, [])
+        number_columns = max(map(len, rows))
+        rows.insert(1, ["---"] * number_columns)
+        for cells in rows:
+            padded_cells = cells + [""] * (number_columns - len(cells))
+            self.content += f"| {' | '.join(padded_cells)} |\n"
+        self._move_content_to_lines()
+        self._add_new_line()
+        raise SkipNode
+
+    def _get_table_cells(self, table_row):
+        cells = []
+        for cell in table_row.children:
+            # a pipe would start the next cell
+            text = self._convert_to_single_line(cell).replace("|", r"\|")
+            cells.extend([text, *([""] * cell.get("morecols", 0))])
+        return cells
+
+    def _convert_to_single_line(self, node):
+        """Use a separate translator so that the state of this one is not affected."""
+        translator = HugoTranslator(self.document, self.python_objects)
+        for child in node.children:
+            child.walkabout(translator)
+        translator._move_content_to_lines()
+        return " ".join(str(translator).split())
 
     def depart_table(self, node):
         pass
@@ -1532,8 +1626,7 @@ date = "{current_date}"
 
     def visit_entry(self, node):
         self._entry_count += 1
-        table_style = getattr(self, "_table_style", "")
-        if table_style == "autosummary":
+        if self._table_style == "autosummary":
             if self._entry_count == 2:
                 while not self.lines[-1]:
                     self.lines.pop()

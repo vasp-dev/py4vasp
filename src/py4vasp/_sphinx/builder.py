@@ -69,7 +69,8 @@ class HugoBuilder(Builder):
         Returns:
             str: The generated Markdown content as a string.
         """
-        visitor = HugoTranslator(doctree)
+        python_objects = self.env.get_domain("py").objects
+        visitor = HugoTranslator(doctree, python_objects)
         doctree.walkabout(visitor)
         return str(visitor)
 
