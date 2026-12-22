@@ -335,7 +335,7 @@ def test_convert_table(sphinx_app):
 | first | second |
 | --- | --- |
 | `code` | text that continues on the next line |
-| `int \| None` | first paragraph<br>second paragraph |
+| `int \| None` | first paragraph second paragraph |
 
 Text between the tables.
 """
@@ -433,3 +433,21 @@ def test_link_in_type_of_parameter(annotation, expected):
     translator = HugoTranslator(new_document("source_file"))
     actual = translator._get_formatted_param("name", annotation, "None")
     assert actual == f"*name*: {expected} = None"
+
+
+def test_convert_table_as_first_element_of_list(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "table.md")
+    table = """
+*   | e | f |
+    | --- | --- |
+    | g | h |
+"""
+    assert table in content
+
+
+def test_convert_nested_table(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "nested_table.md")
+    assert "Text before the table." in content
+    assert "| outer |" in content
+    assert "inner" in content
+    assert "\nText after the table.\n" in content

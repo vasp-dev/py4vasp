@@ -38,3 +38,9 @@ one    two
   =====  =====
 
 Text after the tables.
+
+* =====  =====
+  e      f
+  =====  =====
+  g      h
+  =====  =====

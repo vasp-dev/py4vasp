@@ -273,11 +273,11 @@ An inner class for testing nested class documentation.
 def test_autosummary(sphinx_app):
     content = read_file_content(sphinx_app.outdir, "index.md")
     expected_content = """\
-[`ExampleClass`](example_class)
+[`ExampleClass`](example_class#example_class-ExampleClass)
 : <!---->
     This is an example class for testing Sphinx autodoc.
 
-[`ExampleModule`](example_module)
+[`ExampleModule`](example_module#example_module-ExampleModule)
 : <!---->
     A simple example module to demonstrate Sphinx autodoc capabilities.
 
@@ -285,11 +285,11 @@ def test_autosummary(sphinx_app):
 : <!---->
     An example data class for testing Sphinx autodoc.
 
-[`InnerClass`](inner_class)
+[`InnerClass`](inner_class#inner_class-InnerClass)
 : <!---->
     An inner class for testing nested class documentation.
 
-[`inner_data`](inner_data)
+[`inner_data`](inner_data#inner_data-inner_data)
 : <!---->
     An inner class for testing nested class documentation."""
     assert expected_content in content
@@ -301,13 +301,13 @@ def test_multiple_autosummary(sphinx_app):
 {{< docstring >}}
 This tests whether multiple autosummary directives are correctly processed.
 
-[`ExampleClass`](../example_class)
+[`ExampleClass`](../example_class#example_class-ExampleClass)
 : <!---->
     This is an example class for testing Sphinx autodoc.
 
 Text in between.
 
-[`ExampleModule`](../example_module)
+[`ExampleModule`](../example_module#example_module-ExampleModule)
 : <!---->
     A simple example module to demonstrate Sphinx autodoc capabilities.
 
@@ -365,3 +365,32 @@ def test_constructor_of_batch_is_documented(sphinx_app):
     batch = 'class="Batch" module="skipped_constructor" breadcrumbs=""'
     assert f'{{{{< method name="from_file" {batch} >}}}}' in content
     assert "The documentation includes this constructor." in content
+
+
+def test_table_in_parameter(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "sections.md")
+    parameter = """
+*selection*: `str`
+: <!---->
+    Choose one of
+
+    | name | meaning |
+    | --- | --- |
+    | up | spin up |
+
+    Text after the table.
+"""
+    assert parameter in content
+
+
+def test_raises_has_heading(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "sections.md")
+    _, raises = content.split("Description of the value.")
+    heading, error = raises.split("**ValueError**")
+    assert heading.strip() == "### Raises"
+    assert error.startswith(" – If the value is wrong.")
+
+
+def test_summary_mentioning_a_quantity_is_not_changed(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "sections.md")
+    assert "    This summary contains `Band`." in content

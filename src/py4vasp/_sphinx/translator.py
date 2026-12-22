@@ -4,7 +4,15 @@ import posixpath
 from datetime import datetime
 from typing import Optional
 
-from docutils.nodes import NodeVisitor, SkipChildren, SkipNode, classifier
+from docutils.nodes import (
+    NodeVisitor,
+    SkipChildren,
+    SkipNode,
+    classifier,
+    row,
+    thead,
+    title,
+)
 from sphinx.util import logging
 
 from py4vasp import _calculation
@@ -221,9 +229,6 @@ class HugoTranslator(NodeVisitor):
         titles become Markdown headers with the appropriate nesting level based on
         the current section depth.
         """
-        if self._table_style == "markdown":  # caption of the table
-            self.content += "**"
-            return
         self._create_hugo_front_matter(node)
         self._shortcode_sphinx()
         self._shortcode_docstring()
@@ -234,8 +239,6 @@ class HugoTranslator(NodeVisitor):
             raise SkipNode
 
     def depart_title(self, node):
-        if self._table_style == "markdown":
-            self.content += "**"
         self._move_content_to_lines()
 
     def _create_hugo_front_matter(self, node):
@@ -424,7 +427,7 @@ date = "{current_date}"
         if not has_xref:
             self.content += "`"
         self._literal_has_xref = has_xref
-        if self._table_style == "autosummary":
+        if self._table_style == "autosummary" and self._entry_count == 1:
             # list the quantities by the name that the user needs to access them
             name = node.astext()
             self.content += _calculation.TYPE_ALIAS.get(name, name)
@@ -631,12 +634,9 @@ date = "{current_date}"
         page = _get_url(target.docname.removeprefix("hidden/"))
         link = posixpath.relpath(page, _get_url(self.document.source))
         *breadcrumbs, name = _get_breadcrumbs_from_name(name)
-        is_topic_of_page = posixpath.basename(page).replace(
-            "_", ""
-        ) == name.lower().replace("_", "")
         if target.objtype in ("method", "property", "attribute"):
             return f"{link}#{breadcrumbs[-1]}-{name}"
-        elif target.objtype == "module" or is_topic_of_page:
+        elif target.objtype == "module":
             return link
         elif target.objtype in ("class", "data"):
             return f"{link}#{self._get_module_name(breadcrumbs)}-{name}"
@@ -1292,6 +1292,12 @@ date = "{current_date}"
             self._move_content_to_lines()
             return
 
+        if field_name == "raises":
+            self.content += self._get_formatted_field_header("Raises")
+            self._in_parameters_field = False
+            self._move_content_to_lines()
+            return
+
         if field_name == "examples":
             self.content += self._get_formatted_field_header("Examples")
             self._move_content_to_lines()
@@ -1542,32 +1548,51 @@ date = "{current_date}"
         self._table_style = ""
 
     def visit_table(self, node):
-        """Collect the cells of the table because Markdown needs them row by row.
+        """Convert the whole table at once because Markdown needs it row by row.
 
         Sphinx also uses tables for autosummary, which we format as definition list.
         """
         if self._table_style == "autosummary":
             return
-        self._table_style = "markdown"
-        self._table_header = []
-        self._table_body = []
-        self._table_rows = self._table_body
-
-    def depart_table(self, node):
-        if self._table_style == "autosummary":
-            return
-        self._table_style = ""
-        number_columns = max(map(len, self._table_header + self._table_body), default=0)
-        # Markdown tables have exactly one header row
-        header, *remaining_header = self._table_header or [[]]
-        separator = ["---"] * number_columns
-        self._strip_blank_lines()
-        self._add_new_line()
-        for row in (header, separator, *remaining_header, *self._table_body):
-            padded_row = row + [""] * (number_columns - len(row))
-            self.content += f"| {' | '.join(padded_row)} |\n"
+        rows = []
+        has_header = False
+        for child in node.children:
+            if isinstance(child, title):
+                self.content += f"**{self._convert_to_single_line(child)}**\n\n"
+                continue
+            for section in child.children:  # colspec, thead, or tbody
+                has_header = has_header or isinstance(section, thead)
+                rows_of_section = filter(lambda x: isinstance(x, row), section.children)
+                rows.extend(self._get_table_cells(item) for item in rows_of_section)
+        if not has_header:  # Markdown tables always have a header
+            rows.insert(0, [])
+        number_columns = max(map(len, rows))
+        rows.insert(1, ["---"] * number_columns)
+        for cells in rows:
+            padded_cells = cells + [""] * (number_columns - len(cells))
+            self.content += f"| {' | '.join(padded_cells)} |\n"
         self._move_content_to_lines()
         self._add_new_line()
+        raise SkipNode
+
+    def _get_table_cells(self, table_row):
+        cells = []
+        for cell in table_row.children:
+            # a pipe would start the next cell
+            text = self._convert_to_single_line(cell).replace("|", r"\|")
+            cells.extend([text, *([""] * cell.get("morecols", 0))])
+        return cells
+
+    def _convert_to_single_line(self, node):
+        """Use a separate translator so that the state of this one is not affected."""
+        translator = HugoTranslator(self.document, self.python_objects)
+        for child in node.children:
+            child.walkabout(translator)
+        translator._move_content_to_lines()
+        return " ".join(str(translator).split())
+
+    def depart_table(self, node):
+        pass
 
     def visit_tgroup(self, node):
         pass
@@ -1581,12 +1606,6 @@ date = "{current_date}"
     def depart_colspec(self, node):
         pass
 
-    def visit_thead(self, node):
-        self._table_rows = self._table_header
-
-    def depart_thead(self, node):
-        self._table_rows = self._table_body
-
     def visit_tbody(self, node):
         pass
 
@@ -1595,8 +1614,6 @@ date = "{current_date}"
 
     def visit_row(self, node):
         self._entry_count = 0
-        if self._table_style == "markdown":
-            self._table_rows.append([])
 
     def depart_row(self, node):
         pass
@@ -1614,23 +1631,9 @@ date = "{current_date}"
                 while not self.lines[-1]:
                     self.lines.pop()
                 self.content += ": <!---->\n    "
-        elif self._table_style == "markdown":
-            self._move_content_to_lines()
-            self._lines_outside_of_cell = self.lines
-            self.lines = []
-            self.indentation_stack.append(Indentation(0))
 
     def depart_entry(self, node):
-        if self._table_style != "markdown":
-            return
-        self._move_content_to_lines()
-        self.indentation_stack.pop()
-        paragraphs = "\n".join(self.lines).strip().split("\n\n")
-        self.lines = self._lines_outside_of_cell
-        # a cell must fit in a single line and a pipe would start the next cell
-        cell = "<br>".join(" ".join(text.split()) for text in paragraphs)
-        cells_spanned = [""] * node.get("morecols", 0)
-        self._table_rows[-1].extend([cell.replace("|", r"\|"), *cells_spanned])
+        pass
 
     def visit_block_quote(self, node):
         pass
