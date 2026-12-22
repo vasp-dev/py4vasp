@@ -698,8 +698,42 @@ class Contour(trace.Trace):
             }
 
 
+# The named color scales of plotly used by the color schemes, so that matplotlib draws
+# the same colors without asking plotly. The colors are spaced evenly.
+_PLOTLY_COLOR_SCALES = {
+    "Reds": (
+        *("#fff5f0", "#fee0d2", "#fcbba1", "#fc9272", "#fb6a4a"),
+        *("#ef3b2c", "#cb181d", "#a50f15", "#67000d"),
+    ),
+    "Blues": (
+        *("#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6"),
+        *("#4292c6", "#2171b5", "#08519c", "#08306b"),
+    ),
+    "Viridis": (
+        *("#440154", "#482878", "#3e4989", "#31688e", "#26828e"),
+        *("#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#fde725"),
+    ),
+    "RdBu": (
+        *("#67001f", "#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7"),
+        *("#d1e5f0", "#92c5de", "#4393c3", "#2166ac", "#053061"),
+    ),
+    "turbid": (
+        *("#e8f5ab", "#dcdb89", "#d1c16b", "#c7a853", "#ba8f42", "#aa793c"),
+        *("#97673a", "#815738", "#684835", "#503b2e", "#392d25", "#221e1b"),
+    ),
+}
+
+
 def _matplotlib_colormap(color_scale):
     if isinstance(color_scale, str):
-        return mpl.colormaps[color_scale]
+        color_scale = _named_color_scale(color_scale)
     stops = [(position, _matplotlib_color(color)) for position, color in color_scale]
     return mpl.colors.LinearSegmentedColormap.from_list("py4vasp", stops)
+
+
+def _named_color_scale(name):
+    reverse = name.endswith("_r")
+    colors = _PLOTLY_COLOR_SCALES[name.removesuffix("_r")]
+    if reverse:
+        colors = colors[::-1]
+    return zip(np.linspace(0, 1, len(colors)), colors)

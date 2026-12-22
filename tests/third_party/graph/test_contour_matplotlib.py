@@ -149,3 +149,33 @@ def test_not_implemented_yet(kind, request):
     contour = request.getfixturevalue(kind)
     with pytest.raises(exception.NotImplemented, match="to_image"):
         Graph(contour).to_matplotlib()
+
+
+SCHEMES = ("auto", "monochrome", "stm", "positive", "negative", "sequential")
+SCHEMES += ("diverging", "default", "unknown")
+
+
+@pytest.mark.parametrize("color_scheme", SCHEMES)
+def test_color_scheme(heatmap, color_scheme):
+    heatmap.color_scheme = color_scheme
+    heatmap.data = heatmap.data - 3
+    figure = Graph(heatmap).to_matplotlib()
+    colormap = only(figure.axes[0].collections, QuadMesh).get_cmap()
+    color_scale = plotly_color_scale(heatmap._get_color_scale(heatmap.data))
+    for position, color in color_scale:
+        # matplotlib looks the colors up in a table of 256 entries
+        expected = mpl.colors.to_rgba(color)
+        np.testing.assert_allclose(colormap(float(position)), expected, atol=0.01)
+
+
+def plotly_color_scale(color_scale):
+    if isinstance(color_scale, str):
+        colors = pytest.importorskip("plotly.colors")
+        color_scale = colors.get_colorscale(color_scale)
+    return [(position, css_to_matplotlib(color)) for position, color in color_scale]
+
+
+def css_to_matplotlib(color):
+    if color.startswith("rgb("):
+        return tuple(float(value) / 255 for value in color[4:-1].split(","))
+    return color
