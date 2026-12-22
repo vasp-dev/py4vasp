@@ -2,9 +2,16 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 from datetime import datetime
 
+import logging
+
 import pytest
 
 application = pytest.importorskip("sphinx.application")
+
+from docutils import nodes
+from docutils.utils import new_document
+
+from py4vasp._sphinx.translator import HugoTranslator
 
 
 @pytest.fixture(scope="module")
@@ -367,3 +374,63 @@ def test_convert_table_in_list(sphinx_app):
 """
     assert table_in_list in content
     assert "\nText after the tables.\n" in content
+
+
+def test_convert_seealso(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "seealso.md")
+    seealso = """
+Text before the block.
+
+
+## See also
+
+term
+: <!---->
+    Description of the related term.
+"""
+    assert seealso in content
+    assert "\nText after the block.\n" in content
+
+
+def test_convert_classifier(sphinx_app):
+    content = read_file_content(sphinx_app.outdir, "classifier.md")
+    definitions = """
+config (dict)
+: <!---->
+    Description of the config.
+
+plain
+: <!---->
+    Description without classifier.
+"""
+    assert definitions in content
+
+
+def test_unknown_node_warns(caplog):
+    # sphinx prevents the propagation of its messages to the root logger
+    logger = logging.getLogger("sphinx.py4vasp._sphinx.translator")
+    logger.addHandler(caplog.handler)
+    document = new_document("source_file")
+    document += nodes.sidebar("", nodes.paragraph(text="content"))
+    translator = HugoTranslator(document)
+    try:
+        document.walkabout(translator)
+    finally:
+        logger.removeHandler(caplog.handler)
+    assert "sidebar" in caplog.text
+    assert "content" in str(translator)
+
+
+@pytest.mark.parametrize(
+    "annotation, expected",
+    [
+        ("int or None", "`int | None`"),
+        ("[Class](url)", "[Class](url)"),
+        ("[Class](url) or None", "[Class](url) | `None`"),
+        ("int or [Class](url)", "`int` | [Class](url)"),
+    ],
+)
+def test_link_in_type_of_parameter(annotation, expected):
+    translator = HugoTranslator(new_document("source_file"))
+    actual = translator._get_formatted_param("name", annotation, "None")
+    assert actual == f"*name*: {expected} = None"

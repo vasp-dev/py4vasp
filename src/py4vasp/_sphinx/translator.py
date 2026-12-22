@@ -4,7 +4,8 @@ import posixpath
 from datetime import datetime
 from typing import Optional
 
-from docutils.nodes import NodeVisitor, SkipNode
+from docutils.nodes import NodeVisitor, SkipNode, classifier
+from sphinx.util import logging
 
 from py4vasp import _calculation
 from py4vasp._sphinx.anchors_finder import AnchorsFinder
@@ -15,6 +16,8 @@ from py4vasp._sphinx.parameters_info_finder import (
     _get_param_raw_info_from_left_string,
 )
 from py4vasp._sphinx.return_type_finder import ReturnTypeFinder
+
+logger = logging.getLogger(__name__)
 
 
 def _construct_hugo_shortcode(text: str) -> str:
@@ -159,17 +162,12 @@ class HugoTranslator(NodeVisitor):
         self.content = ""
 
     def unknown_visit(self, node):
-        """Handle unknown node types by logging them for debugging."""
-        # print(f"DEBUG: Unknown node type: {node.__class__.__name__}")
-        # print(f"DEBUG: Node attributes: {node.attributes}")
-        # print(
-        #     f"DEBUG: Node children: {[child.__class__.__name__ for child in node.children]}"
-        # )
-        # Don't raise error, just skip for now
-        return
-        raise NotImplementedError(
-            f"Unknown node type {node.__class__.__name__} encountered.\nNode attributes: {node.attributes}\nNode children: {[child.__class__.__name__ for child in node.children]}"
-        )
+        """Warn about unknown node types so that no markup is lost unnoticed.
+
+        The text inside of the node is still part of the output.
+        """
+        name = node.__class__.__name__
+        logger.warning("HugoTranslator does not support the node %s", name)
 
     def unknown_departure(self, node):
         """Handle departure from nodes that don't have specific depart methods.
@@ -519,9 +517,16 @@ date = "{current_date}"
         """Add newline after term to separate it from the definition.
 
         This creates the line break that Markdown definition list syntax requires
-        between the term and the definition that follows.
+        between the term and the definition that follows. The classifiers follow the
+        term in the document but belong to the same line.
         """
+        for sibling in node.parent.children:
+            if isinstance(sibling, classifier):
+                self.content += f" ({sibling.astext()})"
         self._move_content_to_lines()
+
+    def visit_classifier(self, node):
+        raise SkipNode  # already part of the term
 
     def visit_definition(self, node):
         """Add colon prefix to mark the beginning of a definition.
@@ -777,6 +782,12 @@ date = "{current_date}"
             self._needs_reopen_docstring = False
         self._move_content_to_lines()
 
+    def visit_seealso(self, node):
+        """Sphinx uses an admonition but it reads like the other sections."""
+        self.visit_rubric(node)
+        self.content += "See also"
+        self.depart_rubric(node)
+
     # Footnote handling methods
 
     def visit_footnote_reference(self, node):
@@ -967,11 +978,14 @@ date = "{current_date}"
             formatted_annotation = annotation.replace("` or `", " or ").replace(
                 " or ", " | "
             )
-            formatted_annotation = f"`{formatted_annotation}`"
-            # now make sure Markdown links are formatted correctly
-            formatted_annotation = formatted_annotation.replace("`[", "[").replace(
-                ")`", ")"
-            )
+            # Markdown does not interpret links inside of code
+            if "](" in formatted_annotation:
+                formatted_annotation = " | ".join(
+                    part if "](" in part else f"`{part}`"
+                    for part in formatted_annotation.replace("`", "").split(" | ")
+                )
+            else:
+                formatted_annotation = f"`{formatted_annotation}`"
             param += formatted_annotation
         if default:
             formatted_default = (
@@ -1481,6 +1495,14 @@ date = "{current_date}"
 
     def depart_literal_strong(self, node):
         self.content += "**"
+
+    def visit_literal_emphasis(self, node):
+        """Add no markup because the types of the parameters are formatted later."""
+        pass
+
+    def visit_problematic(self, node):
+        """Keep the text as it is, docutils already warned about it."""
+        pass
 
     def visit_title_reference(self, node):
         self.content += "*"  # TODO insert link
