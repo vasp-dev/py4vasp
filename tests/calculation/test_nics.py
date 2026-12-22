@@ -491,6 +491,12 @@ def test_to_contour_supercell(nics_on_a_grid, Assert):
     Assert.allclose(graph.series[0].supercell, (2, 1))
 
 
+@pytest.mark.parametrize("supercell", [(1, 2, 3), "foo", (2.5, 2), 0])
+def test_to_contour_not_a_supercell(nics_on_a_grid, supercell):
+    with pytest.raises(exception.IncorrectUsage, match="supercell"):
+        nics_on_a_grid.to_contour(b=0, supercell=supercell)
+
+
 def test_to_contour_normal(nics_on_a_grid, normal_vector, Assert):
     graph = nics_on_a_grid.to_contour(c=0.5, normal=normal_vector.normal)
     rotation = normal_vector.expected_rotation

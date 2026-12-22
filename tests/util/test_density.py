@@ -159,6 +159,22 @@ def test_contour_supercell(visualizer, supercell, Assert):
     _check_contour_supercell(graph, visualizer, index, supercell, Assert)
 
 
+@pytest.mark.parametrize("supercell", [(1, 2, 3), "foo", (2.5, 2), 0])
+def test_contour_not_a_supercell(visualizer, supercell):
+    data = {"label": np.zeros((3, 4, 5))}
+    slice_args = density.SliceArguments(c=1.3, supercell=supercell)
+    with pytest.raises(IncorrectUsage, match="supercell"):
+        visualizer.to_contour(data, slice_args)
+
+
+@pytest.mark.parametrize("supercell", [(1, 2, 3), "foo", (2.5, 2), 0])
+def test_quiver_not_a_supercell(visualizer, supercell):
+    data = {"label": np.zeros((3, 4, 5, 6))}
+    slice_args = density.SliceArguments(c=1.3, supercell=supercell)
+    with pytest.raises(IncorrectUsage, match="supercell"):
+        visualizer.to_quiver(data, slice_args)
+
+
 def _check_contour_supercell(graph, visualizer, index, supercell, Assert):
     assert len(graph) == len(visualizer.ref.selections)
     for series in graph.series:
