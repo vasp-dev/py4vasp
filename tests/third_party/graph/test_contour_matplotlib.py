@@ -5,12 +5,13 @@ import dataclasses
 import numpy as np
 import pytest
 
-from py4vasp import exception
+from py4vasp import _config, exception
 from py4vasp._third_party.graph import Graph
 
 mpl = pytest.importorskip("matplotlib")
 from matplotlib.collections import PathCollection, QuadMesh  # noqa: E402
 from matplotlib.contour import ContourSet  # noqa: E402
+from matplotlib.patches import Polygon  # noqa: E402
 
 
 @pytest.fixture
@@ -268,3 +269,48 @@ def test_isolevels_of_constant_data(rectangle_contour):
 def test_isolevels_not_in_legend(rectangle_contour, parabola):
     figure = Graph((rectangle_contour, parabola)).to_matplotlib()
     assert legend_labels(figure) == [parabola.label]
+
+
+@pytest.mark.parametrize("kind", ["heatmap", "rectangle_contour"])
+def test_unit_cell(kind, request, Assert):
+    contour = request.getfixturevalue(kind)
+    contour.supercell = (2, 3)
+    figure = Graph(contour).to_matplotlib()
+    axes = figure.axes[0]
+    cell = only(axes.patches, Polygon)
+    # like plotly, outline the unit cell, not the supercell
+    a, b = contour.lattice.vectors
+    Assert.allclose(cell.get_xy()[:4], [(0, 0), a, a + b, b])
+    assert cell.get_closed()
+    assert not cell.get_fill()
+    assert mpl.colors.same_color(cell.get_edgecolor(), _config.VASP_COLORS["dark"])
+    Assert.allclose(cell.get_linewidth(), 2 * 0.72)
+    # plotly draws shapes above the data
+    assert all(cell.get_zorder() > item.get_zorder() for item in axes.collections)
+
+
+def test_unit_cell_hidden(heatmap):
+    heatmap.show_cell = False
+    figure = Graph(heatmap).to_matplotlib()
+    assert len(figure.axes[0].patches) == 0
+
+
+def test_labels_of_lattice_vectors(tilted_contour, Assert):
+    pytest.importorskip("scipy")
+    figure = Graph(tilted_contour).to_matplotlib()
+    texts = figure.axes[0].texts
+    expected = tilted_contour._label_unit_cell_vectors()
+    assert [text.get_text() for text in texts] == ["a", "c"]
+    for text, annotation in zip(texts, expected):
+        Assert.allclose(text.xy, (annotation["x"], annotation["y"]))
+        # plotly shifts the labels by pixels, matplotlib by points
+        shift = 0.72 * np.array((annotation["xshift"], annotation["yshift"]))
+        Assert.allclose(text.xyann, shift)
+        assert text.get_ha() == "center"
+        assert text.get_va() == "center"
+
+
+def test_no_labels_without_cut(heatmap):
+    heatmap.lattice.cut = None
+    figure = Graph(heatmap).to_matplotlib()
+    assert len(figure.axes[0].texts) == 0

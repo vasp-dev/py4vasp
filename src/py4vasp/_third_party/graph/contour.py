@@ -295,8 +295,40 @@ class Contour(trace.Trace):
     def _draw_matplotlib(self, axes):
         lattice_supercell, data = self._lattice_and_data_of_supercell()
         if self._is_contour():
-            return self._draw_matplotlib_isolevels(axes, lattice_supercell, data)
-        return self._draw_matplotlib_heatmap(axes, lattice_supercell, data)
+            mappable = self._draw_matplotlib_isolevels(axes, lattice_supercell, data)
+        else:
+            mappable = self._draw_matplotlib_heatmap(axes, lattice_supercell, data)
+        self._draw_matplotlib_unit_cell(axes)
+        self._label_matplotlib_unit_cell_vectors(axes)
+        return mappable
+
+    def _draw_matplotlib_unit_cell(self, axes):
+        if not self.show_cell:
+            return
+        a, b = self.lattice.vectors
+        corners = (np.zeros(2), a, a + b, b)
+        # like the shapes of plotly, the cell is drawn above the data
+        cell = mpl.patches.Polygon(
+            corners,
+            closed=True,
+            fill=False,
+            edgecolor=_config.VASP_COLORS["dark"],
+            linewidth=2 * _PIXEL_TO_POINT,
+            zorder=3,
+        )
+        axes.add_patch(cell)
+
+    def _label_matplotlib_unit_cell_vectors(self, axes):
+        for annotation in self._label_unit_cell_vectors():
+            shift = (annotation["xshift"], annotation["yshift"])
+            axes.annotate(
+                annotation["text"],
+                (annotation["x"], annotation["y"]),
+                xytext=np.multiply(shift, _PIXEL_TO_POINT),
+                textcoords="offset points",
+                ha="center",
+                va="center",
+            )
 
     def _draw_matplotlib_isolevels(self, axes, lattice, data):
         x, y, z = self._interpolate_data_if_necessary(lattice, data)
