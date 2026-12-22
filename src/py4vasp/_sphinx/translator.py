@@ -1,6 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import pathlib
+import posixpath
 from datetime import datetime
 from typing import Optional
 
@@ -601,12 +601,10 @@ date = "{current_date}"
         else:
             reference = reference.removeprefix("py4vasp.")
             reference = reference.replace(".", "/")
-        reference = pathlib.Path(reference)
         # index files are represented by folder names in Hugo
         source = self.document.source
         source = source.removesuffix("_index").removesuffix("index")
-        source = pathlib.Path(source)
-        relative_path = reference.relative_to(source, walk_up=True).as_posix()
+        relative_path = posixpath.relpath(reference, source or ".")
         if anchor:
             self.content += f"]({relative_path}#{anchor})"
         else:

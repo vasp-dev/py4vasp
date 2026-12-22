@@ -1,6 +1,5 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import sys
 import types
 import typing
 
@@ -11,8 +10,6 @@ application = pytest.importorskip("sphinx.application")
 
 @pytest.fixture(scope="module")
 def sphinx_app(tmp_path_factory):
-    if sys.version_info < (3, 12):
-        pytest.skip("Sphinx example tests require Python 3.12 or higher.")
     tmp_path = tmp_path_factory.mktemp("sphinx")
     srcdir = "tests/sphinx/examples"
     confdir = "tests/sphinx/examples"
