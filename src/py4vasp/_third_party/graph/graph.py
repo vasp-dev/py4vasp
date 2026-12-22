@@ -450,8 +450,8 @@ class Graph(Sequence):
         ``axes.legend()``. Lines and labels that you add later use your own matplotlib
         settings rather than the look of plotly.
 
-        Only line plots can be drawn with matplotlib so far, not contour, heatmap, or
-        quiver plots.
+        Contour, heatmap, and quiver plots keep the shape of the unit cell. Their plot is
+        the first axes of the figure, followed by one colorbar per contour or heatmap.
 
         Returns
         -------
@@ -461,8 +461,8 @@ class Graph(Sequence):
         Raises
         ------
         py4vasp.exception.NotImplemented
-            If the graph contains a contour, a marker symbol that matplotlib lacks, or a
-            spline through x values that are not numbers.
+            If the graph contains a marker symbol that matplotlib lacks or a spline
+            through x values that are not numbers.
 
         Examples
         --------

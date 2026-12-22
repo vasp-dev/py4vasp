@@ -248,8 +248,9 @@ can refine it with the usual matplotlib methods
 >>> figure.savefig("comparison.png")
 
 `to_matplotlib` exists for every quantity that has a *plot* function, e.g.
-``calc.dos.to_matplotlib()``. Contour plots, e.g. of the density, cannot be drawn
-with matplotlib yet.
+``calc.dos.to_matplotlib()``. It also converts the graphs of contour and quiver plots,
+e.g. ``calc.density.to_contour(c=0.5).to_matplotlib()``. The first axes of such a
+figure is the plot, the following ones are the colorbars.
 
 If your calculation is not in the root directory, you can create your own
 instance
