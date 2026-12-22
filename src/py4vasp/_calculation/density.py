@@ -559,7 +559,7 @@ class Density(view.Mixin):
 
         Parameters
         ----------
-        selection : str | None = None
+        selection : str | None
             Can be either *charge* or *magnetization*, depending on which quantity
             should be visualized.  For a noncollinear calculation, the density has
             4 components which can be represented in a 2x2 matrix. Specify the
@@ -568,7 +568,7 @@ class Density(view.Mixin):
             computed, e.g. ``"kinetic_energy"``, or both at once like
             ``"kinetic_energy(3)"``.
 
-        supercell : int | ArrayLike | None = None
+        supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
             direction: one integer for all three lattice vectors or three integers,
             one for each.
@@ -631,7 +631,7 @@ class Density(view.Mixin):
 
         Parameters
         ----------
-        selection : str | None = None
+        selection : str | None
             Select which component of the density you want to visualize, the source,
             i.e. which density VASP computed, e.g. ``"kinetic_energy"``, or both at
             once like ``"kinetic_energy(3)"``. Please use the `selections` method to
@@ -694,7 +694,7 @@ class Density(view.Mixin):
 
         Parameters
         ----------
-        selection : str | None = None
+        selection : str | None
             Select which density VASP computed is shown, e.g. ``"kinetic_energy"``.
             It takes precedence over a source chosen by indexing like ``density["tau"]``.
 

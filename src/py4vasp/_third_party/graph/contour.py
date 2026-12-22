@@ -38,7 +38,8 @@ class Contour(trace.Trace):
     --------
     Create a simple heatmap:
 
-    >>> from py4vasp.graph import Lattice, Graph
+    >>> import numpy as np
+    >>> from py4vasp.graph import Contour, Graph, Lattice
     >>> lattice = Lattice(vectors=np.array([[3.0, 0.0], [0.0, 3.0]]))
     >>> data = np.random.rand(50, 50)
     >>> contour = Contour(
@@ -48,6 +49,16 @@ class Contour(trace.Trace):
     ...     colorbar_label="e/Å³",
     ... )
     >>> Graph(contour).show()
+
+    The first index of the data runs along the first lattice vector and the second index
+    along the second one. Here the maximum is at the center of the first vector:
+
+    >>> oblique = Lattice(vectors=np.array([[4.0, 0.0], [-1.0, 2.5]]))
+    >>> a, b = np.meshgrid(np.arange(48) / 48, np.arange(30) / 30, indexing="ij")
+    >>> wave = np.cos(2 * np.pi * (a - 0.5)) + np.cos(2 * np.pi * b)
+    >>> wave.shape
+    (48, 30)
+    >>> Graph(Contour(data=wave, lattice=oblique, label="Wave")).show()
 
     Create a contour plot with isolevels:
 
@@ -95,10 +106,15 @@ class Contour(trace.Trace):
     data: np.array
     """Grid data representing values in the plane spanned by the lattice vectors.
 
-    - For scalar data (2D array): Shape should match the grid dimensions (ny, nx).
-      Used for heatmaps and contour plots.
-    - For vector data (3D array): Shape should be (2, ny, nx) where the first dimension
-      contains the x and y components of vectors in the plane. Used for quiver plots.
+    - For scalar data (2D array): Shape should be (n1, n2) with n1 points along the first
+      lattice vector and n2 points along the second one. Used for heatmaps and contour
+      plots.
+    - For vector data (3D array): Shape should be (2, n1, n2) where the first dimension
+      contains the Cartesian x and y components of vectors in the plane. Used for quiver
+      plots.
+
+    The element [i, j] is the value at i / n1 * vectors[0] + j / n2 * vectors[1] where
+    vectors are the ones of the lattice.
     """
 
     lattice: "Lattice"
