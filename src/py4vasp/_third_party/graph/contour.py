@@ -296,16 +296,39 @@ class Contour(trace.Trace):
         lattice_supercell, data = self._lattice_and_data_of_supercell()
         if self._is_contour():
             mappable = self._draw_matplotlib_isolevels(axes, lattice_supercell, data)
-        else:
+        elif self._is_heatmap():
             mappable = self._draw_matplotlib_heatmap(axes, lattice_supercell, data)
+        else:
+            mappable = self._draw_matplotlib_quiver(axes, lattice_supercell, data)
         self._draw_matplotlib_unit_cell(axes)
         self._label_matplotlib_unit_cell_vectors(axes)
         return mappable
 
+    def _draw_matplotlib_quiver(self, axes, lattice, data):
+        x, y, u, v = self._quiver_arrows(lattice, data)
+        start = np.column_stack((x, y))
+        end = start + np.column_stack((u, v))
+        # the head of the arrow like plotly's create_quiver: two lines at an angle of
+        # 20 degrees to the arrow and 0.3 times as long
+        length = 0.3 * np.hypot(u, v)
+        angle = np.arctan2(v, u)
+        head = lambda turn: end - length[:, np.newaxis] * np.column_stack(
+            (np.cos(angle + turn), np.sin(angle + turn))
+        )
+        barbs = np.stack((start, end), axis=1)
+        heads = np.stack((head(np.pi / 9), end, head(-np.pi / 9)), axis=1)
+        arrows = mpl.collections.LineCollection(
+            [*barbs, *heads],
+            colors=_config.VASP_COLORS["dark"],
+            linewidths=2 * _PIXEL_TO_POINT,
+        )
+        axes.add_collection(arrows)
+        # plotly shows no colorbar for arrows
+
     def _draw_matplotlib_unit_cell(self, axes):
         if not self.show_cell:
             return
-        a, b = self.lattice.vectors
+        a, b = np.asarray(self.lattice.vectors)
         corners = (np.zeros(2), a, a + b, b)
         # like the shapes of plotly, the cell is drawn above the data
         cell = mpl.patches.Polygon(
@@ -415,6 +438,12 @@ class Contour(trace.Trace):
         return x, y, z
 
     def _make_quiver(self, lattice, data):
+        fig = ff.create_quiver(*self._quiver_arrows(lattice, data), scale=1)
+        fig.data[0].line.color = _config.VASP_COLORS["dark"]
+        return fig.data[0]
+
+    def _quiver_arrows(self, lattice, data):
+        # the start and the length of each arrow along x and y
         subsamples = self._limit_number_of_arrows(data.size)
         # remember that b and a axis are swapped
         vectors = reversed(lattice)
@@ -445,15 +474,12 @@ class Contour(trace.Trace):
         x, y = np.array([sum(points) for points in itertools.product(*meshes)]).T
         u = scale * subsampled_data[:, :, 0].flatten()
         v = scale * subsampled_data[:, :, 1].flatten()
-        fig = ff.create_quiver(
+        return (
             x - 0.5 * u + ((0.5 * dy) if not (self.traces_as_periodic) else 0.0),
             y - 0.5 * v + ((0.5 * dx) if not (self.traces_as_periodic) else 0.0),
             u,
             v,
-            scale=1,
         )
-        fig.data[0].line.color = _config.VASP_COLORS["dark"]
-        return fig.data[0]
 
     def _subsample_data_quiver(self, data, subsamples):
         xdim, ydim, _ = data.shape

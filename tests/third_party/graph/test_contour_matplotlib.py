@@ -9,7 +9,11 @@ from py4vasp import _config, exception
 from py4vasp._third_party.graph import Graph
 
 mpl = pytest.importorskip("matplotlib")
-from matplotlib.collections import PathCollection, QuadMesh  # noqa: E402
+from matplotlib.collections import (  # noqa: E402
+    LineCollection,
+    PathCollection,
+    QuadMesh,
+)
 from matplotlib.contour import ContourSet  # noqa: E402
 from matplotlib.patches import Polygon  # noqa: E402
 
@@ -148,13 +152,6 @@ def test_contour_with_secondary_yaxis(heatmap, sine):
     figure = Graph((heatmap, sine)).to_matplotlib()
     figure.canvas.draw()
     assert len(figure.axes) == 3
-
-
-@pytest.mark.parametrize("kind", ["simple_quiver"])
-def test_not_implemented_yet(kind, request):
-    contour = request.getfixturevalue(kind)
-    with pytest.raises(exception.NotImplemented, match="to_image"):
-        Graph(contour).to_matplotlib()
 
 
 SCHEMES = ("auto", "monochrome", "stm", "positive", "negative", "sequential")
@@ -331,3 +328,42 @@ def test_several_contours(heatmap, rectangle_contour, tilted_contour):
     order = np.argsort(positions)
     assert [labels[index] for index in order] == ["", "second", "third"]
     assert positions[order[0]] > axes.get_position().x1
+
+
+QUIVERS = ("simple_quiver", "dense_quiver", "complex_quiver")
+
+
+@pytest.mark.parametrize("kind", QUIVERS)
+@pytest.mark.parametrize("periodic", [False, True])
+def test_quiver(kind, periodic, request, Assert):
+    quiver = request.getfixturevalue(kind)
+    quiver.traces_as_periodic = periodic
+    quiver.max_number_arrows = 100 if kind == "dense_quiver" else None
+    figure = Graph(quiver).to_matplotlib()
+    arrows = only(figure.axes[0].collections, LineCollection)
+    segments = arrows.get_segments()
+    expected = plotly_arrows(quiver)
+    assert len(segments) == len(expected)
+    for segment, polyline in zip(segments, expected):
+        Assert.allclose(segment, polyline)
+    assert mpl.colors.same_color(arrows.get_color(), _config.VASP_COLORS["dark"])
+    Assert.allclose(arrows.get_linewidth(), 2 * 0.72)
+
+
+def plotly_arrows(quiver):
+    pytest.importorskip("plotly")
+    (trace,) = Graph(quiver).to_plotly().data
+    points = np.array([trace.x, trace.y], dtype=float).T
+    # plotly separates the lines by None, i.e., NaN
+    breaks = np.flatnonzero(np.isnan(points[:, 0]))
+    lines = [line[~np.isnan(line[:, 0])] for line in np.split(points, breaks)]
+    return [line for line in lines if len(line) > 0]
+
+
+def test_quiver_has_no_colorbar_and_no_legend(simple_quiver, heatmap):
+    figure = Graph(simple_quiver).to_matplotlib()
+    assert colorbar_axes(figure) == []
+    assert legend_labels(figure) == []
+    figure = Graph((heatmap, simple_quiver)).to_matplotlib()
+    assert len(colorbar_axes(figure)) == 1
+    assert legend_labels(figure) == []
