@@ -8,6 +8,7 @@ from py4vasp import exception
 from py4vasp._third_party.graph.graph import (
     IMAGE_FORMATS,
     Graph,
+    check_image_backend,
     check_image_format,
     expand_home,
     resolve_output_path,
@@ -118,7 +119,13 @@ class Mixin(abc.ABC):
         """
         return self.to_graph(*args, **kwargs).to_matplotlib()
 
-    def to_image(self, *args, filename: Optional[str | Path] = None, **kwargs) -> None:
+    def to_image(
+        self,
+        *args,
+        filename: Optional[str | Path] = None,
+        backend: str = "auto",
+        **kwargs,
+    ) -> None:
         """Save the plot as an image file next to the calculation.
 
         The filetype is automatically deduced from the filename; possible formats
@@ -189,8 +196,9 @@ class Mixin(abc.ABC):
         classname = convert.quantity_name(self.__class__.__name__).strip("_")
         filename = filename if filename is not None else f"{classname}.png"
         check_image_format(filename)
+        check_image_backend(backend)
         path = self._output_path(filename)
-        self.plot(*args, **kwargs).to_image(path)
+        self.plot(*args, **kwargs).to_image(path, backend=backend)
 
     def to_frame(self, *args, **kwargs) -> "pd.DataFrame":
         """Convert data to pandas DataFrame.

@@ -84,7 +84,7 @@ def test_converting_graph_to_csv_rejects_missing_directory():
 def test_converting_graph_to_image():
     example = ExampleGraph()
     example.to_image()
-    GRAPH.to_image.assert_called_once_with(example._path / "example_graph.png")
+    GRAPH.to_image.assert_called_once_with(example._path / "example_graph.png", backend="auto")
 
 
 def test_converting_graph_to_csv_with_relative_filename():
@@ -109,7 +109,22 @@ def test_converting_graph_to_csv_with_absolute_filename():
 def test_converting_graph_to_image_with_filename():
     example = ExampleGraph()
     example.to_image(filename="example.jpg")
-    GRAPH.to_image.assert_called_once_with(example._path / "example.jpg")
+    GRAPH.to_image.assert_called_once_with(example._path / "example.jpg", backend="auto")
+
+
+def test_converting_graph_to_image_with_backend():
+    example = ExampleGraph()
+    example.to_image(filename="example.png", backend="matplotlib")
+    path = example._path / "example.png"
+    GRAPH.to_image.assert_called_once_with(path, backend="matplotlib")
+
+
+def test_converting_graph_to_image_rejects_unknown_backend():
+    example = ExampleGraph()
+    GRAPH.reset_mock()
+    with pytest.raises(exception.IncorrectUsage):
+        example.to_image(filename="example.png", backend="bokeh")
+    GRAPH.to_image.assert_not_called()
 
 
 def test_converting_graph_to_image_with_absolute_filename(tmp_path):
@@ -117,13 +132,13 @@ def test_converting_graph_to_image_with_absolute_filename(tmp_path):
     full_path = tmp_path / "elsewhere" / "example.jpg"
     full_path.parent.mkdir()
     example.to_image(filename=full_path)
-    GRAPH.to_image.assert_called_once_with(full_path)
+    GRAPH.to_image.assert_called_once_with(full_path, backend="auto")
 
 
 def test_converting_graph_to_image_expands_home(fake_home):
     example = ExampleGraph()
     example.to_image(filename="~/example.png")
-    GRAPH.to_image.assert_called_once_with(fake_home / "example.png")
+    GRAPH.to_image.assert_called_once_with(fake_home / "example.png", backend="auto")
 
 
 @pytest.mark.parametrize("method", ["to_image", "to_csv"])
