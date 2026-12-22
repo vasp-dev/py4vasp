@@ -83,6 +83,14 @@ def test_every_page_has_a_weight(pages):
     assert not [url for url, page in pages.items() if "HUGO_WEIGHT" in page]
 
 
+def test_every_example_is_in_a_code_block(pages):
+    outside = {
+        url: re.findall("^.*>>>.*$", CODE_BLOCK.sub("", page), re.MULTILINE)
+        for url, page in pages.items()
+    }
+    assert not {url: lines for url, lines in outside.items() if lines}
+
+
 def test_every_internal_link_has_a_target(pages):
     anchors = {url: set(find_anchors(page)) for url, page in pages.items()}
     broken = collections.defaultdict(set)

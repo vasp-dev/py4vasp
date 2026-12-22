@@ -588,6 +588,8 @@ class Dos(graph.Mixin):
         >>> noncollinear_calculation = demo.calculation(selection="noncollinear")
 
         {selections_example}
+        For the total DOS, you do not need any arguments
+
         >>> calculation.dos.to_frame()
            energies  total
         0  ...
