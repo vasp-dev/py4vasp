@@ -267,7 +267,8 @@ of the graph and are set before converting it
 >>> graph.to_matplotlib().savefig("density.png")
 
 `to_frame` and `to_csv` export the data behind such a plot with one row for every grid
-point: its position in the plane and the value there
+point: its position in the plane and the value there, or the two components of the
+arrow for a quiver plot
 
 >>> graph.to_csv("density.csv")
 

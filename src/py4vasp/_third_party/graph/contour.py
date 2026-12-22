@@ -296,7 +296,10 @@ class Contour(trace.Trace):
     def _to_columns(self):
         x, y = self._grid_positions()
         data = np.tile(self.data, self.supercell)
-        return {"x": x, "y": y, "value": data.flatten()}
+        if self.data.ndim == 2:
+            return {"x": x, "y": y, "value": data.flatten()}
+        u, v = data
+        return {"x": x, "y": y, "u": u.flatten(), "v": v.flatten()}
 
     def _grid_positions(self):
         number_points = self.data.shape[-2:]

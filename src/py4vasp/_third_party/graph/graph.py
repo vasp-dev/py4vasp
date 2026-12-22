@@ -893,7 +893,9 @@ class Graph(Sequence):
         cut through the unit cell and in 1/Å for one through the reciprocal cell. The
         values are the data of the graph at these points, neither interpolated nor
         limited to the range of the colors. If the plot shows a supercell, the points
-        of all its cells are included.
+        of all its cells are included. A quiver plot has the columns u and v in place of
+        value for the components of the vector along x and y. All vectors are included
+        with their original length, even if the plot shows fewer or rescaled arrows.
 
         Returns
         -------

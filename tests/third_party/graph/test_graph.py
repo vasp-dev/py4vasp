@@ -699,6 +699,33 @@ def test_convert_contour_without_label_to_frame(rectangle_contour):
     assert suffixes == 2 * ["x", "y", "value"]
 
 
+@pytest.mark.parametrize("name", ["simple_quiver", "dense_quiver", "complex_quiver"])
+def test_convert_quiver_to_frame(name, request, Assert):
+    pytest.importorskip("pandas")
+    quiver = request.getfixturevalue(name)
+    # these change only which arrows are drawn and how long they are
+    quiver.max_number_arrows = 5
+    quiver.scale_arrows = 0.1
+    df = Graph(quiver).to_frame()
+    assert list(df.columns) == [f"quiver_plot.{key}" for key in ("x", "y", "u", "v")]
+    x, y = grid_positions(quiver)
+    Assert.allclose(df["quiver_plot.x"], x)
+    Assert.allclose(df["quiver_plot.y"], y)
+    u, v = quiver.data
+    Assert.allclose(df["quiver_plot.u"], np.tile(u, quiver.supercell).flatten())
+    Assert.allclose(df["quiver_plot.v"], np.tile(v, quiver.supercell).flatten())
+
+
+def test_write_csv_of_contour(tmp_path, tilted_contour, simple_quiver, Assert):
+    pd = pytest.importorskip("pandas")
+    graph = Graph([tilted_contour, simple_quiver])
+    graph.to_csv(tmp_path / "contour.csv")
+    actual = pd.read_csv(tmp_path / "contour.csv")
+    expected = graph.to_frame()
+    assert list(actual.columns) == list(expected.columns)
+    Assert.allclose(actual.values, expected.values)
+
+
 def test_convert_different_length_series_to_frame(parabola, two_lines, Assert):
     pytest.importorskip("pandas")
     sequence = [two_lines, parabola]
