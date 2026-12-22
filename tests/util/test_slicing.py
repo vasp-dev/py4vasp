@@ -228,7 +228,7 @@ def test_marker_is_brief_in_a_signature(marker, text):
 
 
 @pytest.mark.parametrize("dimension", [2, 3])
-@pytest.mark.parametrize("supercell", [None, 2, 2.0, np.int64(3), np.array(2)])
+@pytest.mark.parametrize("supercell", [None, 2, 2.0, np.int64(3), np.array(2), [2]])
 def test_parse_supercell_scalar(supercell, dimension, Assert):
     actual = slicing.parse_supercell(supercell, dimension)
     assert actual.dtype == np.int_
@@ -254,7 +254,7 @@ def test_parse_supercell_vector(supercell, Assert):
         (np.nan, "noninteger"),
         (np.inf, "noninteger"),
         ((1, 2, 3), "one or two integers"),
-        ([2], "one or two integers"),
+        ([], "one or two integers"),
         (np.eye(2), "one or two integers|noninteger"),
         (0, "at least once"),
         ((-1, 2), "at least once"),

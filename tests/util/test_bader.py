@@ -246,6 +246,19 @@ def test_to_view_threshold_is_fraction_of_maximum():
     assert hidden.sum() != np.count_nonzero(charge < 0.5)
 
 
+def test_to_view_supercell(two_atom_bader, Assert):
+    bader_ = two_atom_bader.bader
+    Assert.allclose(bader_.to_view(supercell=2).supercell, (2, 2, 2))
+    Assert.allclose(bader_.to_view(supercell=(1, 2, 3)).supercell, (1, 2, 3))
+
+
+@pytest.mark.parametrize("supercell", ["foo", 0, (2.5, 1, 1), (1, 2)])
+def test_to_view_not_a_supercell(two_atom_bader, supercell):
+    bader_ = two_atom_bader.bader
+    with pytest.raises(exception.IncorrectUsage, match="supercell"):
+        bader_.to_view(supercell=supercell)
+
+
 def test_repr_pretty_renders_string(two_atom_bader):
     printer = unittest.mock.MagicMock()
 

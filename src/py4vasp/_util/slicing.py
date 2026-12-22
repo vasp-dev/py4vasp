@@ -151,18 +151,21 @@ def parse_supercell(supercell, dimension):
         rounded_supercell = np.round(supercell)
         is_integer = np.isfinite(supercell) & np.isclose(supercell, rounded_supercell)
     except (TypeError, ValueError, AttributeError):
-        message = f"Could not convert supercell='{supercell}' to an integer numpy array."
+        message = f"supercell={supercell!r} could not be converted to integers."
         raise exception.IncorrectUsage(message) from None
     if not np.all(is_integer):
-        message = f"supercell='{supercell}' contains noninteger values."
+        message = f"supercell={supercell!r} contains noninteger values."
         raise exception.IncorrectUsage(message)
-    if np.shape(supercell) not in ((), (dimension,)):
-        number = {2: "two", 3: "three"}[dimension]
-        message = f"supercell='{supercell}' must be one or {number} integers: a single \
-number for all lattice vectors or one number for each of them."
+    if np.shape(supercell) not in ((), (1,), (dimension,)):
+        number, vectors = {
+            2: ("two", "the two lattice vectors of the plane"),
+            3: ("three", "the three lattice vectors"),
+        }[dimension]
+        message = f"supercell={supercell!r} must be one or {number} integers: a single \
+number for all or one number for each of {vectors}."
         raise exception.IncorrectUsage(message)
     if np.any(rounded_supercell < 1):
-        message = f"supercell='{supercell}' must repeat the cell at least once along \
+        message = f"supercell={supercell!r} must repeat the cell at least once along \
 every direction."
         raise exception.IncorrectUsage(message)
     return np.full(dimension, rounded_supercell, dtype=np.int_)
