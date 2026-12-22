@@ -31,6 +31,7 @@ class SliceArguments:
     normal (how the plane should be aligned), and supercell (expanding the lattice).
 
     Define like so:
+
     >>> slice_args = SliceArguments(a=1.3)
 
     Note that exactly one of a, b, c must be given and not None, otherwise,
