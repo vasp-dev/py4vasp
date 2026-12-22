@@ -1283,6 +1283,7 @@ def test_merging_numeric_range_ignores_rounding(parabola):
 
 
 @pytest.mark.parametrize("filename", ["graph.png", pathlib.Path("graph.svg")])
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image(parabola, filename):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
@@ -1329,6 +1330,16 @@ def test_to_image_rejects_unknown_backend(parabola):
         to_plotly.assert_not_called()
 
 
+@pytest.fixture
+def plotly_is_installed():
+    # the tests replace plotly by a mock, so they also run where plotly is missing
+    with patch(
+        "py4vasp._third_party.graph.graph._reason_plotly_cannot_export"
+    ) as check:
+        check.return_value = None
+        yield
+
+
 def browser_failed_error():
     errors = pytest.importorskip("choreographer.errors")
     message = "libgbm.so.1: cannot open shared object file"
@@ -1357,6 +1368,7 @@ PLOTLY_EXPORT_ERRORS = {
 
 
 @pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_falls_back_to_matplotlib(parabola, tmp_path, error):
     pytest.importorskip("matplotlib")
     make_error, reason = PLOTLY_EXPORT_ERRORS[error]
@@ -1389,6 +1401,7 @@ def without_matplotlib():
 
 
 @pytest.mark.parametrize("error", PLOTLY_EXPORT_ERRORS.keys())
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_without_any_backend(parabola, tmp_path, error, without_matplotlib):
     make_error, reason = PLOTLY_EXPORT_ERRORS[error]
     graph = Graph(parabola)
@@ -1421,6 +1434,7 @@ def test_to_image_with_matplotlib_requires_it(parabola, tmp_path, without_matplo
         graph.to_image(tmp_path / "graph.png", backend="matplotlib")
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_fallback_names_the_browser_path(parabola, tmp_path, monkeypatch):
     pytest.importorskip("matplotlib")
     monkeypatch.setenv("BROWSER_PATH", "/my/chrome")
@@ -1431,7 +1445,9 @@ def test_fallback_names_the_browser_path(parabola, tmp_path, monkeypatch):
             graph.to_image(tmp_path / "graph.png")
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_fallback_fails_if_matplotlib_cannot_draw_the_graph(parabola, tmp_path):
+    pytest.importorskip("matplotlib")
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
         to_plotly.return_value.write_image.side_effect = RuntimeError("Google Chrome")
@@ -1446,6 +1462,7 @@ def test_fallback_fails_if_matplotlib_cannot_draw_the_graph(parabola, tmp_path):
     assert not (tmp_path / "graph.png").exists()
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_keeps_other_errors_of_plotly(parabola, tmp_path):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
@@ -1479,6 +1496,7 @@ class ParabolaQuantity(Mixin):
 
 
 @pytest.mark.parametrize("via", ["graph", "quantity"])
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_fallback_warns_at_the_line_of_the_user(parabola, tmp_path, via):
     pytest.importorskip("matplotlib")
     graph = Graph(parabola)
@@ -1493,6 +1511,7 @@ def test_fallback_warns_at_the_line_of_the_user(parabola, tmp_path, via):
     assert [warning.filename for warning in record] == [__file__]
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_fallback_warns_once_and_skips_plotly_afterwards(parabola, tmp_path):
     pytest.importorskip("matplotlib")
     graph = Graph(parabola)
@@ -1525,6 +1544,7 @@ def test_to_image_rejects_unsupported_extension(parabola, filename):
         to_plotly.assert_not_called()
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_accepts_uppercase_extension(parabola):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
@@ -1533,6 +1553,7 @@ def test_to_image_accepts_uppercase_extension(parabola):
         to_plotly.return_value.write_image.assert_called_once_with(expected)
 
 
+@pytest.mark.usefixtures("plotly_is_installed")
 def test_to_image_expands_home(parabola, fake_home):
     graph = Graph(parabola)
     with patch.object(Graph, "to_plotly") as to_plotly:
