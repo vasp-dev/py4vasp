@@ -138,6 +138,96 @@ def test_read_instance(transport, Assert):
         assert d["metadata"] == instance.read_metadata()
 
 
+def test_instance_from_file(raw_transport, write_calculation, Assert):
+    calculation = write_calculation(default=raw_transport)
+    transport = calculation.electron_phonon.transport
+    expected = ElectronPhononTransport.from_data(raw_transport)
+    assert len(list(transport)) == len(expected)
+    for actual_instance, expected_instance in zip(transport, expected):
+        assert_instances_agree(actual_instance, expected_instance, Assert)
+    (selected,) = transport.select(f"nbands_sum={raw_transport.nbands_sum[2]}")
+    assert_instances_agree(selected, expected[2], Assert)
+
+
+def test_select_chemical_potential_from_file(raw_transport, write_calculation):
+    calculation = write_calculation(default=raw_transport)
+    carrier_den = raw_transport.chemical_potential.carrier_den[0]
+    selection = f"selfen_carrier_den={carrier_den}"
+    selected = calculation.electron_phonon.transport.select(selection)
+    assert len(selected) > 0
+    for instance in selected:
+        assert instance.read_metadata()["selfen_carrier_den"] == carrier_den
+
+
+def assert_instances_agree(actual, expected, Assert):
+    assert str(actual) == str(expected)
+    actual_data = actual.to_dict()
+    expected_data = expected.to_dict()
+    assert actual_data.pop("metadata") == expected_data.pop("metadata")
+    assert actual_data.keys() == expected_data.keys()
+    for key, value in expected_data.items():
+        Assert.allclose(actual_data[key], value)
+    methods = (
+        "temperatures",
+        "electronic_conductivity",
+        "mobility",
+        "seebeck",
+        "peltier",
+        "electronic_thermal_conductivity",
+        "figure_of_merit",
+    )
+    for method in methods:
+        Assert.allclose(getattr(actual, method)(), getattr(expected, method)())
+    Assert.allclose(actual.mobility("xx"), expected.mobility("xx"))
+    actual_series = actual.to_graph("mobility").series[0]
+    expected_series = expected.to_graph("mobility").series[0]
+    Assert.allclose(actual_series.x, expected_series.x)
+    Assert.allclose(actual_series.y, expected_series.y)
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        str,
+        TransportInstance.to_dict,
+        TransportInstance.read_metadata,
+        TransportInstance.mobility,
+        TransportInstance.figure_of_merit,
+        lambda instance: instance.to_graph("mobility(xx, yy)"),
+    ],
+)
+def test_instance_opens_file_once(raw_transport, write_calculation, count_access, read):
+    calculation = write_calculation(default=raw_transport)
+    quantity = calculation.electron_phonon.transport
+    instance = quantity[0]
+    assert count_access(quantity, lambda: read(instance)) == 1
+
+
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        (lambda instance: instance.read("default"), 1),
+        (lambda instance: instance.mobility("up, down"), 1),
+        # the metadata and the temperatures come from the default source
+        (lambda instance: instance.read("spin"), 2),
+        (lambda instance: instance.to_graph("mobility(up, down)"), 2),
+    ],
+)
+def test_instance_opens_every_source_once(
+    raw_transport, raw_transport_spin, write_calculation, count_access, read, expected
+):
+    calculation = write_calculation(default=raw_transport, spin=raw_transport_spin)
+    transport = calculation.electron_phonon.transport
+    instance = transport[0]
+    assert count_access(transport, lambda: read(instance)) == expected
+
+
+def test_instance_reads_unknown_source(raw_transport, write_calculation):
+    calculation = write_calculation(default=raw_transport)
+    with pytest.raises(exception.IncorrectUsage, match="not a source"):
+        calculation.electron_phonon.transport[0].read("mobility")
+
+
 def test_read_instance_metadata(transport):
     for i, instance in enumerate(transport):
         assert instance.read_metadata() == {
@@ -580,6 +670,45 @@ def test_read_instance_source_selection_forwarded(transport_spin):
         exception.IncorrectUsage, match="does not allow to select a source"
     ):
         transport_spin[0].read("spin")
+
+
+def test_spin_instance_from_file(
+    raw_transport, raw_transport_spin, write_calculation, Assert
+):
+    calculation = write_calculation(default=raw_transport, spin=raw_transport_spin)
+    instance = calculation.electron_phonon.transport[1]
+    expected = ElectronPhononTransport.from_data(raw_transport_spin)[1]
+    Assert.allclose(instance.mobility("up"), expected.mobility("up"))
+    Assert.allclose(instance.seebeck("xx(down)"), expected.seebeck("xx(down)"))
+    actual_series = instance.to_graph("spin(mobility(up))").series[0]
+    expected_series = expected.to_graph("mobility(up)").series[0]
+    Assert.allclose(actual_series.y, expected_series.y)
+    for source in ("spin", "Spin"):
+        mobility = instance.read(source)["mobility"]
+        Assert.allclose(mobility, raw_transport_spin.mobility[1])
+    # without a spin in the selection, the data comes from the default source
+    Assert.allclose(instance.read()["mobility"], raw_transport.mobility[1])
+
+
+def test_spin_selection_does_not_change_other_selections(
+    raw_transport, raw_transport_spin, write_calculation, Assert
+):
+    # the sum of the Seebeck coefficients of both spins is not the total coefficient
+    calculation = write_calculation(default=raw_transport, spin=raw_transport_spin)
+    instance = calculation.electron_phonon.transport[0]
+    actual = instance.seebeck("up, xx")
+    Assert.allclose(actual["up"], instance.seebeck("up"))
+    Assert.allclose(actual["xx"], instance.seebeck("xx"))
+
+
+def test_spin_selection_without_spin_data_from_file(raw_transport, write_calculation):
+    calculation = write_calculation(default=raw_transport)
+    instance = calculation.electron_phonon.transport[0]
+    message = "Spin selection is not available for data without spin resolution"
+    with pytest.raises(exception.IncorrectUsage, match=message):
+        instance.mobility("up")
+    with pytest.raises(exception.IncorrectUsage, match=message):
+        instance.to_graph("spin(mobility(up))")
 
 
 def test_selections_spin(transport_spin):

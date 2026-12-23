@@ -9,3 +9,8 @@ that the data always comes from the default source.
 
 Route both through `merge_default` like the other routines, so that a source in the
 selection is honored, and test with spin-resolved transport data.
+
+The same is missing for a single instance if the selection has no `up` or `down`:
+`transport[0].to_graph("spin(seebeck(xx))")` silently plots the default source and
+`transport[0].seebeck("spin")` raises an error. Decide what the spin source without a
+spin means, i.e., both spins or an error, and treat it the same in all methods.

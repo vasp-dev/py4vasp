@@ -287,6 +287,64 @@ def test_sparse_tensor_self_energy(self_energy, contribution, Assert):
                     sparse_tensor[spin, kpoint, band + first_band]
 
 
+def test_instance_from_file(raw_self_energy, write_calculation, Assert):
+    calculation = write_calculation(default=raw_self_energy)
+    self_energy = calculation.electron_phonon.self_energy
+    expected = ElectronPhononSelfEnergy.from_data(raw_self_energy)
+    assert len(list(self_energy)) == len(expected)
+    for actual_instance, expected_instance in zip(self_energy, expected):
+        assert_instances_agree(actual_instance, expected_instance, Assert)
+    selection = f"nbands_sum={raw_self_energy.nbands_sum[2]}"
+    (selected,) = self_energy.select(selection)
+    assert_instances_agree(selected, expected[2], Assert)
+
+
+def test_select_chemical_potential_from_file(raw_self_energy, write_calculation):
+    calculation = write_calculation(default=raw_self_energy)
+    carrier_den = raw_self_energy.chemical_potential.carrier_den[0]
+    selection = f"selfen_carrier_den={carrier_den}"
+    selected = calculation.electron_phonon.self_energy.select(selection)
+    assert len(selected) > 0
+    for instance in selected:
+        assert instance.read_metadata()["selfen_carrier_den"] == carrier_den
+
+
+def assert_instances_agree(actual, expected, Assert):
+    assert str(actual) == str(expected)
+    actual_data = actual.to_dict()
+    expected_data = expected.to_dict()
+    assert actual_data.pop("metadata") == expected_data.pop("metadata")
+    assert actual_data.keys() == expected_data.keys()
+    for key, value in expected_data.items():
+        Assert.allclose(actual_data[key], value)
+    for contribution in ("fan", "debye_waller", "self_energy", "energies"):
+        actual_tensor = getattr(actual, contribution)()
+        expected_tensor = getattr(expected, contribution)()
+        assert actual_tensor.valid_bands == expected_tensor.valid_bands
+        Assert.allclose(actual_tensor[0, 0, 2], expected_tensor[0, 0, 2])
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        str,
+        SelfEnergyInstance.to_dict,
+        SelfEnergyInstance.read_metadata,
+        SelfEnergyInstance.fan,
+        SelfEnergyInstance.debye_waller,
+        SelfEnergyInstance.self_energy,
+        SelfEnergyInstance.energies,
+    ],
+)
+def test_instance_opens_file_once(
+    raw_self_energy, write_calculation, count_access, read
+):
+    calculation = write_calculation(default=raw_self_energy)
+    quantity = calculation.electron_phonon.self_energy
+    instance = quantity[0]
+    assert count_access(quantity, lambda: read(instance)) == 1
+
+
 def test_eigenvalues(self_energy, Assert):
     Assert.allclose(self_energy.eigenvalues(), self_energy.ref.eigenvalues)
 

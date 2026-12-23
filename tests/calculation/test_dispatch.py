@@ -74,6 +74,28 @@ class TestDataSource:
         with source.access("band", selection="up") as data:
             assert data is raw_data
 
+    def test_data_is_closed_after_access(self, raw_data):
+        # tests/conftest.py makes the data in memory behave like the one of an HDF5 file
+        raw_dos = raw_data.dos("Sr2TiO4")
+        with DataSource(raw_dos).access("dos") as raw:
+            energies = raw.energies
+            assert np.array_equal(energies, raw_dos.energies)
+            loaded = energies[:]
+        assert np.array_equal(loaded, raw_dos.energies)
+        for read in (np.array, len, lambda data: data[0], lambda data: data.shape):
+            with pytest.raises(RuntimeError, match="closed"):
+                read(energies)
+
+    def test_nested_data_is_closed_after_access(self, raw_data):
+        raw_self_energy = raw_data.electron_phonon_self_energy("default")
+        with DataSource(raw_self_energy).access("electron_phonon_self_energy") as raw:
+            in_list = raw.fan[0]
+            in_link = raw.chemical_potential.carrier_den
+        for data in (in_list, in_link):
+            with pytest.raises(RuntimeError, match="closed"):
+                data[0]
+        raw_self_energy.fan[0][0]  # the data of the test itself remains readable
+
 
 class TestDictSource:
     def test_access_by_quantity_name(self):

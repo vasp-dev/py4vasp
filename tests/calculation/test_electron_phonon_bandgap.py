@@ -184,6 +184,60 @@ def test_read_instance_metadata(band_gap):
         }
 
 
+def test_instance_from_file(raw_band_gap, write_calculation, Assert):
+    calculation = write_calculation(default=raw_band_gap)
+    band_gap = calculation.electron_phonon.bandgap
+    expected = ElectronPhononBandgap.from_data(raw_band_gap)
+    assert len(list(band_gap)) == len(expected)
+    for actual_instance, expected_instance in zip(band_gap, expected):
+        assert_instances_agree(actual_instance, expected_instance, Assert)
+    # the third instance does not use SERTA, so the indices differ from the position
+    index = 3
+    (selected,) = band_gap.select(f"nbands_sum={raw_band_gap.nbands_sum[index]}")
+    assert selected.index == band_gap[2].index == index
+    assert_instances_agree(selected, expected[2], Assert)
+
+
+def test_select_chemical_potential_from_file(raw_band_gap, write_calculation):
+    calculation = write_calculation(default=raw_band_gap)
+    carrier_den = raw_band_gap.chemical_potential.carrier_den[0]
+    selection = f"selfen_carrier_den={carrier_den}"
+    selected = calculation.electron_phonon.bandgap.select(selection)
+    assert len(selected) > 0
+    for instance in selected:
+        assert instance.read_metadata()["selfen_carrier_den"] == carrier_den
+
+
+def assert_instances_agree(actual, expected, Assert):
+    assert str(actual) == str(expected)
+    actual_data = actual.to_dict()
+    expected_data = expected.to_dict()
+    assert actual_data.pop("metadata") == expected_data.pop("metadata")
+    assert actual_data.keys() == expected_data.keys()
+    for key, value in expected_data.items():
+        Assert.allclose(actual_data[key], value)
+    actual_series = actual.to_graph("direct").series[0]
+    expected_series = expected.to_graph("direct").series[0]
+    Assert.allclose(actual_series.x, expected_series.x)
+    Assert.allclose(actual_series.y, expected_series.y)
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        str,
+        BandgapInstance.to_dict,
+        BandgapInstance.read_metadata,
+        lambda instance: instance.to_graph("direct"),
+    ],
+)
+def test_instance_opens_file_once(raw_band_gap, write_calculation, count_access, read):
+    calculation = write_calculation(default=raw_band_gap)
+    quantity = calculation.electron_phonon.bandgap
+    instance = quantity[0]
+    assert count_access(quantity, lambda: read(instance)) == 1
+
+
 def test_plot_instance(band_gap, Assert):
     # Plotting should not raise an error and return a graph object
     graph = band_gap[0].plot("direct_renorm")

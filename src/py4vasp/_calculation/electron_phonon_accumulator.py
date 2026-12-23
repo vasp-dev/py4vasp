@@ -113,7 +113,7 @@ The selection {assignment} is not formatted correctly. It should be formatted li
         if dataset is None:
             mu_tag, mu_val = self.chemical_potential_mu_tag()
             self._raise_error_if_not_present(name, expected_name=mu_tag)
-            return mu_val[self._raw_data.id_index[index, 2] - 1]
+            return mu_val[self._raw_data.id_index[index][2] - 1]
         data = dataset[index]
         return np.array(data) if not check.is_none(data) else None
 

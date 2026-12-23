@@ -13,7 +13,12 @@ from py4vasp._calculation.dispatch import (
     quantity,
 )
 from py4vasp._calculation.electron_phonon_accumulator import ElectronPhononAccumulator
-from py4vasp._calculation.electron_phonon_instance import ElectronPhononInstance
+from py4vasp._calculation.electron_phonon_instance import (
+    ElectronPhononInstance,
+    InstancesOfHandler,
+    InstancesOfSource,
+    open_once,
+)
 from py4vasp._third_party import graph
 from py4vasp._util import check, convert, index, select
 
@@ -31,10 +36,6 @@ class BandgapInstance(ElectronPhononInstance, graph.Mixin):
         parent: Reference to the parent calculation object containing the data.
         index: Index specifying which dataset to access from the parent.
     """
-
-    def __init__(self, parent, index):
-        self.parent = parent
-        self.index = index
 
     def __str__(self):
         """
@@ -104,6 +105,7 @@ class BandgapInstance(ElectronPhononInstance, graph.Mixin):
         ]
         return graph.Graph(series, ylabel="Energy (eV)", xlabel="Temperature (K)")
 
+    @open_once
     def to_dict(self):
         """Convert the electron-phonon bandgap calculation results to a dictionary.
 
@@ -133,7 +135,7 @@ class BandgapInstance(ElectronPhononInstance, graph.Mixin):
         }
 
 
-class ElectronPhononBandgapHandler(abc.Sequence):
+class ElectronPhononBandgapHandler(InstancesOfHandler, abc.Sequence):
     """Handler for electron-phonon bandgap data."""
 
     def __init__(self, raw_data: raw.ElectronPhononBandgap):
@@ -200,7 +202,7 @@ class ElectronPhononBandgapHandler(abc.Sequence):
 
 
 @quantity("bandgap", group="electron_phonon")
-class ElectronPhononBandgap(abc.Sequence):
+class ElectronPhononBandgap(InstancesOfSource, abc.Sequence):
     """
     ElectronPhononBandgap provides access to the electron-phonon bandgap renormalization
     data and selection utilities.
@@ -324,15 +326,8 @@ class ElectronPhononBandgap(abc.Sequence):
             Instances that match the selection criteria.
         """
         with self._source.access(self._quantity_name) as raw:
-            return self._handler_factory(raw).select(selection)
-
-    def __getitem__(self, key):
-        with self._source.access(self._quantity_name) as raw:
-            return self._handler_factory(raw)[key]
-
-    def __len__(self):
-        with self._source.access(self._quantity_name) as raw:
-            return len(self._handler_factory(raw))
+            instances = self._handler_factory(raw).select(selection)
+        return [self._attach(instance) for instance in instances]
 
     def _is_available(self, raw_data, selection=None, method=None) -> bool:
         if not is_available_raw(self._quantity_name, raw_data, selection=selection):

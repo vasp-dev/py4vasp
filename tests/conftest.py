@@ -1,5 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import contextlib
+import copy
 import dataclasses
 import json
 
@@ -9,7 +11,10 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from py4vasp import _demo, exception
+from py4vasp import Calculation, _demo, exception, raw
+from py4vasp._calculation.dispatch import DataSource
+from py4vasp._raw.definition import DEFAULT_FILE
+from py4vasp._raw.write import write
 from py4vasp._util import check, database
 
 # Hypothesis measures how long the first example of a test takes, fails the test if that
@@ -535,6 +540,113 @@ class RawDataFactory:
 @pytest.fixture(scope="session")
 def raw_data():
     return RawDataFactory
+
+
+class _ClosableData:
+    """Array in memory that cannot be read anymore after its source is closed.
+
+    An HDF5 dataset behaves in the same way when its file is closed."""
+
+    def __init__(self, data, is_closed):
+        self._data = data
+        self._is_closed = is_closed
+
+    def _open_data(self):
+        if self._is_closed():
+            raise RuntimeError(
+                "The data is read after its source is closed. This fails for the data "
+                "of an HDF5 file, so load it before or access the source again."
+            )
+        return self._data
+
+    def __array__(self, *args, **kwargs):
+        return np.array(self._open_data(), *args, **kwargs)
+
+    def __getitem__(self, key):
+        return self._open_data()[key]
+
+    def __len__(self):
+        return len(self._open_data())
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._open_data(), name)
+
+
+def _make_closable(data, is_closed):
+    "Copy raw data such that all its arrays, including linked ones, can be closed."
+    if isinstance(data, np.ndarray):
+        data = raw.VaspData(data)  # what py4vasp reads from a file
+    if isinstance(data, raw.VaspData):
+        if data.is_none() or data.ndim == 0:
+            return data  # py4vasp loads scalars when it opens the file
+        closable = copy.copy(data)
+        closable._data = _ClosableData(data.data, is_closed)
+        return closable
+    if isinstance(data, list):
+        return [_make_closable(item, is_closed) for item in data]
+    if dataclasses.is_dataclass(data):
+        closable = copy.copy(data)
+        for field in dataclasses.fields(data):
+            value = _make_closable(getattr(data, field.name), is_closed)
+            object.__setattr__(closable, field.name, value)  # may be frozen
+        return closable
+    return data
+
+
+@pytest.fixture(autouse=True)
+def close_data_after_access(monkeypatch):
+    """Data in memory becomes unreadable when its source is closed.
+
+    Without it, a quantity that returns lazy data passes all tests using from_data and
+    fails only for the user, who reads the data from a file."""
+
+    @contextlib.contextmanager
+    def access(self, quantity, selection=None):
+        closed = False
+        try:
+            yield _make_closable(self._raw_data, lambda: closed)
+        finally:
+            closed = True
+
+    monkeypatch.setattr(DataSource, "access", access)
+
+
+@pytest.fixture
+def write_calculation(tmp_path):
+    """Write raw data to an HDF5 file and return the calculation reading it.
+
+    The keys are the sources the data is written for."""
+
+    def write_to_file(**raw_data_of_source):
+        with h5py.File(tmp_path / DEFAULT_FILE, "w") as h5f:
+            write(h5f, raw.Version(99, 99, 99))
+            for source, data in raw_data_of_source.items():
+                write(h5f, data, selection=source)
+        return Calculation.from_path(tmp_path)
+
+    return write_to_file
+
+
+@pytest.fixture
+def count_access(monkeypatch):
+    "Count how often a function opens the source of a quantity."
+
+    def count(quantity, function):
+        original = quantity._source.access
+        calls = []
+
+        def access(*args, **kwargs):
+            calls.append((args, kwargs))
+            return original(*args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(quantity._source, "access", access)
+            function()
+        return len(calls)
+
+    return count
 
 
 @pytest.fixture
