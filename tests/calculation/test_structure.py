@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import dataclasses
+import pathlib
 import re
 import types
 
@@ -257,6 +258,36 @@ def test_from_poscar(Sr2TiO4, Assert):
     Assert.allclose(actual["positions"], Sr2TiO4.ref.positions[-1])
     assert actual["elements"] == ["Ba", "Ba", "Zr", "S", "S", "S", "S"]
     assert actual["names"] == ["Ba_1", "Ba_2", "Zr_1", "S_1", "S_2", "S_3", "S_4"]
+
+
+@pytest.mark.parametrize("elements", [None, ["Sr", "Ti", "O"]])
+@pytest.mark.parametrize(
+    "filename",
+    ["POSCAR", "run/CONTCAR\n", r"C:\Users\POSCAR", pathlib.Path("run") / "POSCAR"],
+)
+def test_from_poscar_with_filename(filename, elements):
+    with pytest.raises(exception.IncorrectUsage) as error:
+        Structure.from_POSCAR(filename, elements=elements)
+    is_path = isinstance(filename, pathlib.Path)
+    path = filename.as_posix() if is_path else filename.strip()
+    assert f"Path({path!r}).read_text()" in str(error.value)
+
+
+def test_from_poscar_with_single_line_mentions_incomplete_file():
+    # the command line passes the text of a file, which may be truncated
+    with pytest.raises(exception.IncorrectUsage, match="file is complete"):
+        Structure.from_POSCAR("comment line")
+
+
+def test_from_poscar_with_carriage_returns(Sr2TiO4, Assert):
+    structure = Structure.from_POSCAR(REF_POSCAR.replace("\n", "\r"))
+    check_Sr2TiO4_structure(structure.read(), Sr2TiO4.ref, -1, Assert)
+
+
+@pytest.mark.parametrize("poscar", ["", "\n", "comment\n1.0\n1 0 0"])
+def test_from_poscar_with_incomplete_text(poscar):
+    with pytest.raises(exception.IncorrectUsage, match="ended before"):
+        Structure.from_POSCAR(poscar)
 
 
 def test_from_poscar_without_elements(Sr2TiO4, Assert):

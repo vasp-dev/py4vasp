@@ -3,6 +3,8 @@
 import copy
 import itertools
 import math
+import os
+import pathlib
 from collections import Counter
 from contextlib import suppress
 from dataclasses import dataclass
@@ -845,17 +847,25 @@ class Structure(view.Mixin):
         """Generate a structure from string in POSCAR format.
 
         The POSCAR format is the standard format to represent crystal structures in
-        VASP. This method allows to create a structure from a POSCAR string.
+        VASP. This method allows to create a structure from a POSCAR string. It does not
+        open a file, so if you have one, pass the text it contains.
         To read more about the POSCAR format, please refer to the `VASP manual <https://vasp.at/wiki/POSCAR>`_.
 
         Parameters
         ----------
+        poscar : str
+            The content of a POSCAR file and not the name of the file.
         elements : list[str]
             Name of the elements in the order they appear in the POSCAR file. If the
             elements are specified in the POSCAR file, this argument is optional and
             if set it will overwrite the choice in the POSCAR file. Old POSCAR files
             do not specify the name of the elements; in that case this argument is
             required.
+
+        Returns
+        -------
+        Structure
+            The structure described by the POSCAR.
 
         Examples
         --------
@@ -884,7 +894,18 @@ class Structure(view.Mixin):
         Direct
         0.00... 0.00... 0.00...
         0.25... 0.25... 0.25...
+
+        If the structure is in a file, read the text of the file first. Here, we write
+        the file ourselves so that you can follow along.
+
+        >>> import pathlib, tempfile
+        >>> file = pathlib.Path(tempfile.mkdtemp()) / "POSCAR"
+        >>> _ = file.write_text(structure.to_POSCAR())
+        >>> structure = py4vasp.calculation.structure.from_POSCAR(file.read_text())
+        >>> structure.read()["elements"]
+        ['Ga', 'As']
         """
+        _raise_error_if_filename(poscar)
         poscar = _replace_or_set_elements(str(poscar), elements)
         poscar = parse.POSCAR(poscar)
         return cls.from_data(poscar.structure)
@@ -2320,6 +2341,24 @@ def _wyckoff_sequence(elements, orbits, letters):
             )
         )
     return "_".join(parts)
+
+
+def _raise_error_if_filename(poscar):
+    if isinstance(poscar, os.PathLike):
+        path = pathlib.Path(poscar).as_posix()
+        reason = f"from_POSCAR needs the content of a POSCAR but got the path {path}."
+        hint = ""
+    elif isinstance(poscar, str) and len(poscar.strip().splitlines()) == 1:
+        path = poscar.strip()
+        reason = f'"{path}" is a single line and not the content of a POSCAR.'
+        # the command line passes the content of a file, so this may not be a name
+        hint = "\nIf this is the content of your file, please check that the file is complete."
+    else:
+        return
+    message = f"""\
+{reason} To use the structure in a file, please pass the text of the file, e.g.
+from_POSCAR(Path({path!r}).read_text()) with Path imported from pathlib.{hint}"""
+    raise exception.IncorrectUsage(message)
 
 
 def _replace_or_set_elements(poscar, elements):

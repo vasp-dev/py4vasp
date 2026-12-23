@@ -58,8 +58,15 @@ class DosHandler:
             label = "Dos"
         return f"""\
 {label}:
-    energies: [{energies[0]:0.2f}, {energies[-1]:0.2f}] {len(energies)} points
-{str(self._projector())}"""
+    energies: [{energies[0]:0.2f}, {energies[-1]:0.2f}] eV, {len(energies)} points
+{self._fermi_energy_line()}{str(self._projector())}"""
+
+    def _fermi_energy_line(self):
+        fermi_energy = self._raw_dos.fermi_energy
+        if check.is_none(fermi_energy):
+            return ""
+        note = "not subtracted from the energies above"
+        return f"    Fermi energy: {fermi_energy:0.2f} eV ({note})\n"
 
     def to_dict(self, selection=None, fermi_energy=None) -> dict:
         data = self._read_data(selection, fermi_energy)
@@ -223,6 +230,17 @@ class Dos(graph.Mixin):
 
     >>> calculation.dos.read()
     {'energies': array(...), 'total': array(...), 'fermi_energy': np.float64(1.3)}
+
+    Print the DOS to get an overview of the data. It shows the energies as VASP wrote
+    them, whereas `read` and `plot` shift the Fermi energy to 0
+
+    >>> print(calculation.dos)
+    Dos:
+        energies: [-7.00, 7.33] eV, 301 points
+        Fermi energy: 1.30 eV (not subtracted from the energies above)
+    projectors:
+        atoms: Sr, Ti, O
+        orbitals: ...
 
     These methods also accept selections for specific orbitals if you used VASP with
     :tag:`LORBIT`. You can get a list of the allowed choices with

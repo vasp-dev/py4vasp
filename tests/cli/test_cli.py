@@ -14,6 +14,7 @@ import pytest
 click_testing = pytest.importorskip("click.testing")
 CliRunner = click_testing.CliRunner
 
+import py4vasp
 from py4vasp import demo, exception
 from py4vasp._calculation.symmetry import _SYMPREC
 from py4vasp.cli import cli
@@ -51,6 +52,12 @@ def mock_structure():
         structure.generate_kmesh.return_value = _KMESH_TEXT
         structure.generate_kpath.return_value = _KPATH_TEXT
         yield mock
+
+
+def test_version():
+    result = CliRunner().invoke(cli, ["--version"])
+    assert result.exit_code == 0
+    assert result.output == f"py4vasp, version {py4vasp.__version__}\n"
 
 
 # a slab, so that the three axes are told apart in the report

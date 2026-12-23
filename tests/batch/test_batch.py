@@ -703,6 +703,32 @@ def test_wildcard_without_match_raises_error(tmp_path):
     assert batch.paths() == {"good": [tmp_path], "bad": []}
 
 
+def test_wildcard_ignores_files(separate_runs, tmp_path):
+    (tmp_path / "run_1").symlink_to(separate_runs / "run_1", target_is_directory=True)
+    (tmp_path / "batch.h5").touch()
+    batch = Batch.from_many_paths(scan=tmp_path / "*")
+    assert batch.selections() == ["scan/run_1"]
+    assert batch.paths() == {"scan": [tmp_path / "run_1"]}
+    assert batch.number_of_calculations() == {"scan": 1}
+    assert list(batch.energy.read()) == ["scan/run_1"]
+
+
+def test_wildcard_matching_only_files_raises_error(tmp_path):
+    (tmp_path / "batch.h5").touch()
+    batch = Batch.from_many_paths(scan=tmp_path / "*")
+    with pytest.raises(exception.IncorrectUsage, match="no directory matches"):
+        batch.selections()
+    with pytest.warns(FutureWarning), pytest.raises(exception.IncorrectUsage):
+        batch.energies.read()
+
+
+def test_wildcard_keeps_broken_link(tmp_path):
+    # ignoring it would hide that the calculation is missing
+    (tmp_path / "run_1").symlink_to(tmp_path / "missing")
+    batch = Batch.from_many_paths(scan=tmp_path / "run_*")
+    assert batch.selections() == ["scan/run_1"]
+
+
 def test_wildcard_in_directory_explains_limitation(separate_runs):
     batch = Batch.from_many_files(name=separate_runs / "run_*" / "vaspout*.h5")
     with pytest.raises(exception.IncorrectUsage, match="last part"):

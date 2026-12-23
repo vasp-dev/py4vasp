@@ -378,7 +378,8 @@ def test_Sr2TiO4_print(Sr2TiO4, format_):
     actual, _ = format_(Sr2TiO4)
     reference = """\
 Dos:
-    energies: [-1.00, 3.00] 50 points
+    energies: [-1.00, 3.00] eV, 50 points
+    Fermi energy: 1.37 eV (not subtracted from the energies above)
 no projectors"""
     assert actual == {"text/plain": reference}
 
@@ -387,7 +388,8 @@ def test_Fe3O4_print(Fe3O4, format_):
     actual, _ = format_(Fe3O4)
     reference = """\
 collinear Dos:
-    energies: [-2.00, 2.00] 50 points
+    energies: [-2.00, 2.00] eV, 50 points
+    Fermi energy: -0.14 eV (not subtracted from the energies above)
 no projectors"""
     assert actual == {"text/plain": reference}
 
@@ -396,7 +398,8 @@ def test_Sr2TiO4_projectors_print(Sr2TiO4_projectors, format_):
     actual, _ = format_(Sr2TiO4_projectors)
     reference = f"""\
 Dos:
-    energies: [-1.00, 3.00] 50 points
+    energies: [-1.00, 3.00] eV, 50 points
+    Fermi energy: 1.37 eV (not subtracted from the energies above)
 projectors:
     atoms: Sr, Ti, O
     orbitals: s, py, pz, px, dxy, dyz, dz2, dxz, dx2y2, fy3x2, fxyz, fyz2, fz3, fxz2, fzx2, fx3"""
@@ -407,12 +410,23 @@ def test_Ba2PbO4_print(Ba2PbO4, format_):
     actual, _ = format_(Ba2PbO4)
     reference = """\
 noncollinear Dos:
-    energies: [-4.00, 1.00] 50 points
+    energies: [-4.00, 1.00] eV, 50 points
+    Fermi energy: -1.30 eV (not subtracted from the energies above)
 projectors:
     atoms: Ba, Pb, O
     orbitals: s, p, d, f
     spin: total, sigma_x, sigma_y, sigma_z"""
     assert actual == {"text/plain": reference}
+
+
+def test_print_without_fermi_energy(raw_data):
+    raw_dos = raw_data.dos("Sr2TiO4")
+    raw_dos.fermi_energy = raw.VaspData(None)
+    reference = """\
+Dos:
+    energies: [-1.00, 3.00] eV, 50 points
+no projectors"""
+    assert str(Dos.from_data(raw_dos)) == reference
 
 
 def test_print_without_projector_data(raw_data):

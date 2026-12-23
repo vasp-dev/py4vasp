@@ -830,7 +830,9 @@ class Band(graph.Mixin):
         plane is defined by the two reciprocal lattice vectors that are sampled by the
         **k**-point mesh. The normal of this plane can be rotated to align with a
         Cartesian axis if desired. The arrows represent the spin expectation value
-        at each **k** point. You can select which components of the spin are shown
+        at each **k** point. They show the projection of the selected components onto
+        this plane, so an arrow is shorter than the values in `read` if the spin points
+        out of the plane. You can select which components of the spin are shown
         and which bands are included. You can also select particular atoms and orbitals.
 
         Parameters
@@ -1052,7 +1054,7 @@ class _ToQuiverReduction(index.Reduction):
             )
         if not (keys[4]):
             raise exception.IncorrectUsage(
-                "A band must be chosen, but none are given. Please adapt your `selection` argument to include, e.g., `band[1]`. You can combine arguments by `arg1(arg2(arg3(...)))`."
+                "A band must be chosen, but none are given. Please adapt your `selection` argument to include, e.g., `x~y(band=1)`. You can combine arguments by `arg1(arg2(arg3(...)))`."
             )
         super().__init__(keys)
 

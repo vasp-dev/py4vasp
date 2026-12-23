@@ -49,6 +49,8 @@ installation complete. To remove *py4vasp* again, uninstall both
 
   pip uninstall py4vasp py4vasp-core
 
+To check which version is installed, run ``py4vasp --version``.
+
 For a minimalistic setup where you use py4vasp as a library, you can install the
 core package on its own
 
