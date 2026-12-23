@@ -519,12 +519,15 @@ class Density(view.Mixin):
         >>> calculation.density.selections()
         {{'component': ['0'], 'density': [...]}}
 
-        A nonpolarized calculation has only one component. With a noncollinear one, you
-        can also select the components of the magnetization
+        A nonpolarized calculation has only one component. A noncollinear one also
+        contains the magnetization. Select the charge density to read both
 
         >>> noncollinear_calculation = demo.calculation(selection="noncollinear")
         >>> noncollinear_calculation.density.to_dict("n")
         {{'structure': {{...}}, 'charge': array([[[...]]]...), 'magnetization': array([[[[...]]]]...)}}
+
+        or plot one component of the magnetization
+
         >>> noncollinear_calculation.density.plot("magnetization(3)")
         View(...)
 

@@ -1,7 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import ast
 import builtins
+import dis
 import doctest
 import importlib
 import inspect
@@ -271,6 +271,7 @@ def get_graph_examples():
         + find_examples(py4vasp.graph.Contour)
         + find_examples(py4vasp.graph.Graph)
         + find_examples(py4vasp.graph.Series)
+        + _with_examples(find_examples(py4vasp.view.View))
         + _with_examples(find_examples(py4vasp._third_party.graph.mixin.Mixin))
     )
 
@@ -294,29 +295,27 @@ def _undefined_names(example):
     defined = set(dir(builtins))
     undefined = set()
     for line in example.examples:
-        nodes = list(ast.walk(ast.parse(line.source)))
-        names = [node for node in nodes if isinstance(node, ast.Name)]
-        defined_here = {node.arg for node in nodes if isinstance(node, ast.arg)}
-        for node in nodes:
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                imported = (alias.asname or alias.name for alias in node.names)
-                defined_here.update(name.partition(".")[0] for name in imported)
-            elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-                defined_here.add(node.name)
-        stored = {node.id for node in names if not isinstance(node.ctx, ast.Load)}
-        loaded = {node.id for node in names if isinstance(node.ctx, ast.Load)}
-        # an assignment evaluates the right-hand side first, e.g. x = x + 1
-        targets = {
-            node.id
-            for statement in ast.parse(line.source).body
-            if isinstance(statement, ast.Assign)
-            for target in statement.targets
-            for node in ast.walk(target)
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-        }
-        undefined |= loaded - defined - defined_here - (stored - targets)
-        defined |= defined_here | stored
+        code = compile(line.source, example.name, "exec")
+        for instruction in dis.get_instructions(code):
+            name = instruction.argval
+            if instruction.opname == "STORE_NAME":
+                defined.add(name)
+            elif instruction.opname == "DELETE_NAME":
+                defined.discard(name)
+            elif instruction.opname == "LOAD_NAME" and name not in defined:
+                undefined.add(name)
+        undefined |= _globals_of_nested_code(code) - defined
     return undefined
+
+
+def _globals_of_nested_code(code):
+    "The names that functions, lambdas, and comprehensions read from the example."
+    names = set()
+    for nested in filter(inspect.iscode, code.co_consts):
+        instructions = dis.get_instructions(nested)
+        names |= {i.argval for i in instructions if i.opname == "LOAD_GLOBAL"}
+        names |= _globals_of_nested_code(nested)
+    return names
 
 
 @pytest.mark.parametrize(
@@ -333,6 +332,13 @@ def _undefined_names(example):
         (">>> y = [x for x in range(3)]\n", set()),
         (">>> with open('file') as file:\n...     file.read()\n", set()),
         (">>> def f(x):\n...     return x\n>>> f(1)\n", set()),
+        (">>> def f():\n...     return np.pi\n", {"np"}),
+        (">>> x += 1\n", {"x"}),
+        (">>> for x in x:\n...     pass\n", {"x"}),
+        (">>> y = [x for x in range(3)]\n>>> x\n", {"x"}),
+        (">>> [np for np in np.arange(3)]\n", {"np"}),
+        (">>> f = lambda np: 1\n>>> np.pi\n", {"np"}),
+        (">>> try:\n...     1\n... except OSError as err:\n...     err\n", set()),
     ),
 )
 def test_undefined_names(source, expected):
@@ -351,6 +357,7 @@ def _every_module_with_examples():
     yield from (third_party.graph.series, third_party.graph.plot)
     yield from (third_party.graph.mixin, third_party.view.view, _numeric)
     yield from (demo, broadening, _util_color, _batch, _batch_quantity)
+    yield importlib.import_module("py4vasp._analysis.mlff")
 
 
 def test_every_example_defines_the_names_it_uses():
@@ -398,3 +405,20 @@ def test_every_self_contained_example_is_collected():
     assert candidates, "no module builds its own data, so the search above is broken"
     forgotten = sorted(candidates - collected)
     assert not forgotten, f"examples of {forgotten} are never executed"
+
+
+def test_only_known_examples_are_not_executed():
+    # demo.calculation writes no electron-phonon data, so their examples need the
+    # calculation of the user. Do not add a module without a good reason.
+    directory = pathlib.Path(_calculation.__file__).parent
+    names = [
+        f"py4vasp._calculation.{path.stem}" for path in directory.glob("[a-z]*.py")
+    ]
+    with_examples = {
+        name.rpartition(".")[-1]
+        for name in names
+        if _with_examples(find_examples(importlib.import_module(name)))
+    }
+    executed = {example.name.split(".")[2] for example in _all_calculation_examples()}
+    expected = {"electron_phonon_self_energy", "electron_phonon_transport"}
+    assert with_examples - executed == expected

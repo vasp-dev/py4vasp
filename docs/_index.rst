@@ -167,7 +167,7 @@ This writes a small, deterministic calculation into a new temporary directory an
 a calculation that reads it. Like a VASP run, the directory contains the HDF5 files
 *vaspout.h5* and *vaspwave.h5*, but none of the text files such as INCAR or POSCAR. The
 numbers are made up to be consistent with each other, not the result of a real VASP
-calculation. The default data describes an insulator relaxing onto its equilibrium
+calculation. In particular, most densities and potentials are random numbers. The default data describes an insulator relaxing onto its equilibrium
 structure. Pass a selection for a different kind of material --
 ``"collinear"`` and ``"noncollinear"`` for a magnet, ``"metal"`` for a system with
 states at the Fermi energy, ``"surface"`` for a slab, ``"spin_texture"``, or
@@ -189,8 +189,10 @@ To see which quantities a calculation actually contains, ask it
 
 >>> calculation.selections(only_available=True)
 
-The examples in the documentation of the individual quantities all build their data with
-``demo.calculation()``, so each of them can be copied and run as it stands.
+The examples in the documentation of the individual quantities build their data with
+``demo.calculation()``, so each of them can be copied and run as it stands. The exception
+are the electron-phonon quantities, which the example data does not contain; run these
+examples in the directory of your own calculation.
 
 The user interface of *py4vasp* is optimized for usage inside a Jupyter_ environment
 (Jupyter notebook or Jupyter lab), though it can be used in regular Python scripts

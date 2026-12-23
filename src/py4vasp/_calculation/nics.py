@@ -407,7 +407,7 @@ class Nics(view.Mixin):
         selection : str | None
             Axis along which to plot.
             Can be one of "xx", "xy", ...
-            Can also be "isotropic" to plot the trace.
+            Can also be "isotropic" to plot one third of the trace.
             If selection is None, it defaults to "isotropic".
         supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
@@ -485,7 +485,7 @@ class Nics(view.Mixin):
         selection : str | None
             Axis along which to plot.
             Can be one of "xx", "xy", ...
-            Can also be "isotropic" to plot the trace.
+            Can also be "isotropic" to plot one third of the trace.
             If selection is None, it defaults to "isotropic".
         supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each

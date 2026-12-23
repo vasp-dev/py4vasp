@@ -151,6 +151,12 @@ class CurrentDensity:
     A current density j is a vectorial quantity (j_x, j_y, j_z) on every grid point.
     It describes how the current flows at every point in space.
 
+    For nuclear magnetic resonance ("nmr"), VASP computes the current that a magnetic
+    field induces. There is one vector field for every direction of the magnetic field:
+    *current_x* is the current for a field along x and contains all three components of
+    this current. Select the direction of the magnetic field with, e.g., ``"nmr(x)"``.
+    Without it, the plots show the last direction VASP computed, usually z.
+
     Examples
     --------
 
@@ -290,6 +296,9 @@ class CurrentDensity:
         supercell: slicing.PlaneSupercell | None = None,
     ) -> graph.Graph:
         """Generate a contour plot of current density.
+
+        The plot shows the magnitude of the current, i.e., the length of the vector with
+        all three components.
 
         {plane}
 

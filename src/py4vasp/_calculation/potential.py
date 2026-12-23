@@ -490,7 +490,7 @@ class Potential(view.Mixin):
             Specifies which potential to plot. Can be any of the valid kinds
             ("total", "ionic", "xc", "hartree"). For "total" and "xc" potentials
             in spin-polarized calculations, you can select "up" or "down" components
-            (e.g., "total_up"). For noncollinear calculations, you can select
+            (e.g., "total(up)"). For noncollinear calculations, you can select
             spin components ("x", "y", "z").
 
         {parameters}

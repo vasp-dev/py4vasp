@@ -13,5 +13,8 @@ Found by a review and by a simulated user who read only the generated pages:
   of `phonon.mode.degenerate_groups` raises a `TypeError`. It also shows the name of a
   private constant as default (`_DEGENERACY_TOLERANCE`), and `Mapping[str | float]` in
   the methods of `force_constant` instead of `Mapping[str, float]`.
+- Some parameters show their default several times (`selection: str | None = None = None`
+  in `density` and `current_density`), and the quotes of default values are converted to
+  typographic ones.
 - The attribute `STANDARD_ATOMIC_WEIGHTS` is mentioned in many places but not a link.
 - A type like `list[int | Class]` with a link to the class is split inside the bracket.

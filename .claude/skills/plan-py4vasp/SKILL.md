@@ -162,8 +162,8 @@ rather than discovering them mid-implementation:
   each rather than one "add the quantity" chunk.
 - **Public methods need a numpy-style docstring with a runnable doctest.**
   `tests/test_doctest.py` collects and *executes* docstring examples from
-  `_calculation`, injecting `path` and `py4vasp` as globals — so the example
-  must be able to build its own data. A doctest that cannot run is a failing
+  `_calculation` without any predefined names — so the example must import what it
+  uses and build its own data. A doctest that cannot run is a failing
   test, not a comment.
 - **Exceptions come from `py4vasp.exception`**, and user-facing selections go
   through `select.Tree` / `index.Selector`. Decide which exception type each

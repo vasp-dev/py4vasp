@@ -33,7 +33,9 @@ def calculation(
     files like INCAR or POSCAR. The numbers are made up to be consistent with each
     other and to illustrate the features of py4vasp; they are not the result of a real
     VASP calculation, so do not compare them to a physical reference. Every call
-    generates the same numbers. The default data combine quantities that come from
+    generates the same numbers. The densities, potentials, chemical shifts, and currents
+    on a grid are random numbers for most selections, so their plots illustrate how to use
+    py4vasp but not what to expect for a material. The default data combine quantities that come from
     different kinds of VASP runs, e.g., a relaxation and a phonon dispersion, which a
     single run would not produce together.
 
@@ -198,6 +200,8 @@ def _generate_collinear_data(h5f, waveh5f=None):
     write(h5f, showcase.band.Fe3O4("with_projectors"))
     if waveh5f is not None:
         write(waveh5f, _demo.density.Fe3O4("collinear"))
+        write(waveh5f, _demo.density.Fe3O4("collinear"), selection="tau")
+    write(h5f, _demo.potential.Fe3O4("collinear", "all"))
 
 
 def _generate_noncollinear_data(h5f, waveh5f=None):

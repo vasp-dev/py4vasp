@@ -111,9 +111,9 @@ sections let you confirm rather than guess.
   `.claude/worktrees/<name>` worktree a bare run silently reviews the main repo.
   The driver forces `PYTHONPATH`; do the same in manual runs. Verify with
   `python -c "import py4vasp; print(py4vasp.__file__)"`.
-- **Doctests need the project's runner.** They rely on globs injected by
-  `tests/test_doctest.py` (`py4vasp`, `path`, `np`), so `pytest --doctest-modules`
-  won't work — filter `tests/test_doctest.py` with `-k <module-stem>` instead.
+- **Doctests need the project's runner.** `tests/test_doctest.py` runs every example
+  without any predefined names in a temporary directory and with its own options, so
+  `pytest --doctest-modules` won't work — filter `tests/test_doctest.py` with `-k <module-stem>` instead.
 - **The raise scan over-reports.** It is a plain grep; always apply the carve-outs
   in rule 1 before turning a hit into a finding.
 

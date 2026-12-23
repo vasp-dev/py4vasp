@@ -227,3 +227,11 @@ def test_random_data_differs_outside_of_the_demo_calculation():
     first = _demo.wrap_random_data((3, 3))
     second = _demo.wrap_random_data((3, 3))
     assert not np.array_equal(first, second)
+
+
+@pytest.mark.parametrize("selection", ("collinear", "noncollinear"))
+def test_magnetic_data_contains_density_and_potential(tmp_path, selection):
+    calculation = demo.calculation(tmp_path / selection, selection=selection)
+    assert "magnetization" in calculation.density.read()
+    assert "kinetic_energy" in calculation.density.read("kinetic_energy")
+    assert {"total", "ionic", "xc", "hartree"} <= calculation.potential.read().keys()
