@@ -812,7 +812,7 @@ date = "{current_date}"
     # Footnote handling methods
 
     def visit_footnote_reference(self, node):
-        self.content += self.content.strip() + "[^"
+        self.content = self.content.rstrip() + "[^"
 
     def depart_footnote_reference(self, node):
         self.content += "]"

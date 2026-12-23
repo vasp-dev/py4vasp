@@ -263,6 +263,12 @@ def test_convert_footnote(sphinx_app):
     assert second_reference in content
     third_reference = "footnote.[^3]"
     assert third_reference in content
+    first_paragraph = """\
+This is a test for footnotes in Sphinx documentation.[^1]
+This is a second footnote reference.[^2]
+"""
+    assert first_paragraph in content
+    assert content.count("footnotes in Sphinx") == 1
     first_footnote = """\
 [^1]:
     This is the first footnote.
