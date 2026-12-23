@@ -4,6 +4,7 @@ import dataclasses
 import re
 import types
 
+import numpy as np
 import pytest
 
 from py4vasp import raw as raw_module
@@ -96,6 +97,22 @@ def test_print(chemical_potential, format_):
     )
     actual, _ = format_(chemical_potential)
     assert actual == {"text/plain": str(chemical_potential)}
+
+
+def test_print_values_match_headers(chemical_potential, Assert):
+    # OUTCAR lists the number of electrons first and then the chemical potential
+    _, printed = str(chemical_potential).split("Number of electrons per cell")
+    printed_carriers, printed_potential = printed.split("Chemical potential")
+    ref = chemical_potential.ref
+    check_table(printed_carriers, ref.temperatures, ref.carrier_density, Assert)
+    check_table(printed_potential, ref.temperatures, ref.chemical_potential, Assert)
+
+
+def check_table(table, temperatures, values, Assert):
+    rows = [line[2:].split() for line in table.splitlines() if line.startswith("T=")]
+    actual = np.array(rows, dtype=np.float64)
+    Assert.allclose(actual[:, 0], temperatures, tolerance=1e8)
+    Assert.allclose(actual[:, 1:], values.T, tolerance=1e8)
 
 
 def test_print_writes_to_stdout(chemical_potential, capsys):

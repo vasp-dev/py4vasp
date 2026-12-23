@@ -62,9 +62,6 @@ moduli; `ElasticModulus.read` now states its unit.
   the constants. Left deliberately untouched when `to_molden` was fixed to write its
   `[FREQ]` block in cm⁻¹ from the mass-weighted dynamical matrix, which kept that change
   to the frequencies and the normal modes alone.
-- **`electron_phonon_chemical_potential.py:38-48` looks like it has two table headers
-  swapped**: `chemical_potentials` prints under "Number of electrons per cell" and
-  `carrier_densities` under "Chemical potential".
 - **`dielectric_tensor.py:279`** says `including local field effects in RPA (Hartree)`.
   The parenthesis reads like a unit in a grep, but the tensor is dimensionless
   (`dielectric_tensor.py:60`) and this is the approximation, not the unit. Leave alone.

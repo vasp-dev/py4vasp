@@ -394,7 +394,7 @@ class ElectronPhononChemicalPotential:
     chemical_potential: VaspData
     "The chemical potential for each temperature and doping"
     carrier_density: VaspData
-    "Computed carrier density for each temperature and doping"
+    "Computed number of electrons per cell for each temperature and doping"
     temperatures: VaspData
     "List of temperatures at which the chemical potential is computed"
     carrier_per_cell: VaspData = NONE()  # values of the selfen_carrier_per_cell tag
