@@ -192,20 +192,59 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
     def from_many_paths(cls, **kwargs):
         """Set up a Batch object for paths.
 
-        Setup a calculation for paths by passing in a dictionary with the name of the
-        calculation as key and the path to the calculation as value.
+        Pass the path of every calculation as a keyword argument. The keyword is the name
+        of the calculation in the batch.
 
         Parameters
         ----------
-        **kwargs : Dict[str, str or pathlib.Path]
-            A dictionary with the name of the calculation as key and the path to the
-            calculation as value. The last part of the path may contain the wildcard ``*``,
-            then the batch contains all matching directories.
+        **kwargs : str or pathlib.Path
+            The directory of the calculation with this name. The last part of the path may
+            contain the wildcard ``*``, then the batch contains all matching directories
+            and ignores files.
+
+        Returns
+        -------
+        Batch
+            A batch accessing the calculations in the given directories.
+
+        Examples
+        --------
+        Let's create two example calculations.
+
+        >>> import pathlib, tempfile
+        >>> import py4vasp
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> for name in ("encut_400", "encut_500"):
+        ...     _ = py4vasp.demo.calculation(path / name)
+
+        Choose a name for every calculation
+
+        >>> batch = py4vasp.Batch.from_many_paths(
+        ...     low=path / "encut_400", high=path / "encut_500"
+        ... )
+        >>> batch.selections()
+        ['low', 'high']
+
+        or use a wildcard to include all directories that match.
+
+        >>> batch = py4vasp.Batch.from_many_paths(scan=path / "encut_*")
+        >>> batch.selections()
+        ['scan/encut_400', 'scan/encut_500']
+
+        If you have the paths in a dictionary, or the names contain characters that are
+        not allowed in a keyword, unpack the dictionary with ``**``.
+
+        >>> paths = {"400 eV": path / "encut_400", "500 eV": path / "encut_500"}
+        >>> batch = py4vasp.Batch.from_many_paths(**paths)
+        >>> batch.selections()
+        ['400 eV', '500 eV']
         """
         calculations = cls(_internal=True)
         calculations._paths = {}
         calculations._patterns = {}
         for key, pattern, paths in cls._path_finder(**kwargs):
+            if _has_wildcard(pattern):
+                paths = [path for path in paths if path.is_dir()]
             calculations._paths[key] = paths
             calculations._patterns[key] = pattern
         return calculations
@@ -214,17 +253,46 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
     def from_many_files(cls, **kwargs):
         """Set up a Batch object from files.
 
-        Setup a calculation for files by passing in a dictionary with the name of the
-        calculation as key and the path to the calculation as value. Note that this
-        limits the amount of information, you have access to, so prefer creating the
-        instance with the :meth:`from_many_paths` if possible.
+        Pass the output file of every calculation as a keyword argument. The keyword is
+        the name of the calculation in the batch. Note that this limits the amount of
+        information, you have access to, so prefer creating the instance with the
+        :meth:`from_many_paths` if possible.
 
         Parameters
         ----------
-        **kwargs : Dict[str, str or pathlib.Path]
-            A dictionary with the name of the calculation as key and the files to the
-            calculation as value. The name of the file may contain the wildcard ``*``, then
-            the batch contains all matching files.
+        **kwargs : str or pathlib.Path
+            The file of the calculation with this name. The name of the file may contain
+            the wildcard ``*``, then the batch contains all matching files.
+
+        Returns
+        -------
+        Batch
+            A batch accessing the calculations in the given files.
+
+        Examples
+        --------
+        Let's create two example calculations.
+
+        >>> import pathlib, tempfile
+        >>> import py4vasp
+        >>> path = pathlib.Path(tempfile.mkdtemp())
+        >>> for name in ("encut_400", "encut_500"):
+        ...     _ = py4vasp.demo.calculation(path / name)
+
+        Choose a name for every file
+
+        >>> batch = py4vasp.Batch.from_many_files(
+        ...     low=path / "encut_400" / "vaspout.h5", high=path / "encut_500" / "vaspout.h5"
+        ... )
+        >>> batch.selections()
+        ['low', 'high']
+
+        If you have the files in a dictionary, unpack it with ``**``.
+
+        >>> files = {name: path / name / "vaspout.h5" for name in ("encut_400", "encut_500")}
+        >>> batch = py4vasp.Batch.from_many_files(**files)
+        >>> batch.selections()
+        ['encut_400', 'encut_500']
         """
         calculations = cls(_internal=True)
         calculations._paths = {}
@@ -349,11 +417,13 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
     @functools.cached_property
     def _locations(self):
         "Map the name of every calculation to its path or file."
-        matches = self._files if hasattr(self, "_files") else self._paths
+        from_files = hasattr(self, "_files")
+        matches = self._files if from_files else self._paths
+        kind = "file" if from_files else "directory"
         result = {}
         for key, pattern in self._patterns.items():
             if not matches[key]:
-                _raise_error_no_match(key, pattern)
+                _raise_error_no_match(key, pattern, kind)
             paths = {path.name: path for path in matches[key]}
             for path_name in sorted(paths, key=read.sort_numbers_by_value):
                 name = f"{key}/{path_name}" if _has_wildcard(pattern) else key
@@ -465,8 +535,10 @@ def _has_wildcard(path):
     return "*" in path.as_posix()
 
 
-def _raise_error_no_match(key, pattern):
-    message = f'There is no calculation for "{key}", because nothing matches {pattern}.'
+def _raise_error_no_match(key, pattern, kind):
+    message = (
+        f'There is no calculation for "{key}", because no {kind} matches {pattern}.'
+    )
     if _has_wildcard(pattern.parent):
         message += " Only the last part of the path may contain a wildcard."
     raise exception.IncorrectUsage(message)
