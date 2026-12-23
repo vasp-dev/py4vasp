@@ -90,6 +90,9 @@ class Series(trace.Trace):
     --------
     Create a simple line plot:
 
+    >>> import numpy as np
+    >>> import py4vasp
+    >>> from py4vasp.graph import Series
     >>> x = np.linspace(0, 10, 100)
     >>> y = np.sin(x)
     >>> series = Series(x=x, y=y, label="Sine wave")
@@ -235,6 +238,7 @@ class Series(trace.Trace):
 
         Examples
         --------
+        >>> from py4vasp.graph import Series
         >>> series = Series(x=[1, 2, 3], y=[4, 5, 6], subplot=1)
         >>> for trace, config in series.to_plotly():
         ...     print(f"Trace type: {type(trace).__name__}, Row: {config['row']}")

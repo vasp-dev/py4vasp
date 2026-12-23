@@ -884,6 +884,7 @@ class Band(graph.Mixin):
         Let us generate some example data so that you can follow along. Alternatively,
         you can use your own data if you have run VASP with an appropriate k-point mesh.
 
+        >>> import numpy as np
         >>> from py4vasp import demo
         >>> calculation = demo.calculation(selection="spin_texture")
 

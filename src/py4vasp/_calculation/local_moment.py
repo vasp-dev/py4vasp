@@ -666,6 +666,7 @@ class LocalMoment(view.Mixin):
         method. Of course you can also use your own VASP calculation data if you have
         it available.
 
+        >>> import numpy as np
         >>> from py4vasp import demo
         >>> calculation = demo.calculation(selection="collinear")
 
@@ -723,6 +724,7 @@ class LocalMoment(view.Mixin):
         method. Of course you can also use your own VASP calculation data if you have
         it available.
 
+        >>> import numpy as np
         >>> from py4vasp import demo
         >>> collinear_calculation = demo.calculation(selection="collinear")
         >>> noncollinear_calculation = demo.calculation(selection="noncollinear")

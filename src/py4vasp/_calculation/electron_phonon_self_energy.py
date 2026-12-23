@@ -24,11 +24,11 @@ class SelfEnergyInstance(ElectronPhononInstance):
 
     Examples
     --------
-    >>> instance = ElectronPhononSelfEnergyInstance(parent, index=0)
+    >>> from py4vasp import calculation
+    >>> instance = calculation.electron_phonon.self_energy[0]
     >>> print(instance)
-    electron phonon self energy 0
     >>> data = instance.to_dict()
-    >>> fan_value = instance.get_fan((iband, ikpt, isp))
+    >>> fan = instance.fan()
     """
 
     def __str__(self):
@@ -187,12 +187,10 @@ class ElectronPhononSelfEnergy(abc.Sequence):
 
     Examples
     --------
-
-        >>> elph_selfen = ElectronPhononSelfEnergy(raw_data)
-        >>> print(elph_selfen)
-        electron phonon self energy
-        >>> instance = elph_selfen[0]
-        >>> data = instance.to_dict()
+    >>> from py4vasp import calculation
+    >>> print(calculation.electron_phonon.self_energy)
+    >>> instance = calculation.electron_phonon.self_energy[0]
+    >>> data = instance.to_dict()
     """
 
     def __init__(self, source, quantity_name: str = "electron_phonon_self_energy"):

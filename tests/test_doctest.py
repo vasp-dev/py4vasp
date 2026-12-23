@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import ast
+import builtins
 import doctest
 import importlib
 import inspect
@@ -8,11 +9,10 @@ import pathlib
 import tempfile
 from unittest.mock import patch
 
-import numpy as np
 import pytest
 
 import py4vasp
-from py4vasp import _batch_quantity, _calculation, broadening, demo
+from py4vasp import _batch, _batch_quantity, _calculation, broadening, demo
 from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calculation attributes
     band,
     bandgap,
@@ -182,7 +182,7 @@ def _run_example(example, tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     optionflags = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
     runner = doctest.DocTestRunner(optionflags=optionflags)
-    example.globs["py4vasp"] = py4vasp
+    example.globs = {}  # a user has only the names that the example defines
     result = runner.run(example)
     assert result.failed == 0
     assert result.attempted > 0
@@ -216,6 +216,7 @@ def get_util_examples():
 def test_util(example: doctest.DocTest):
     optionflags = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
     runner = doctest.DocTestRunner(optionflags=optionflags)
+    example.globs = {}  # a user has only the names that the example defines
     result = runner.run(example)
     assert result.failed == 0
     assert result.attempted > 0
@@ -247,6 +248,7 @@ def test_broadening(example: doctest.DocTest):
     # installation, unlike the interpolation routines that share its module
     optionflags = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
     runner = doctest.DocTestRunner(optionflags=optionflags)
+    example.globs = {}  # a user has only the names that the example defines
     result = runner.run(example)
     assert result.failed == 0
     assert result.attempted > 0
@@ -278,7 +280,6 @@ def get_graph_examples():
 )
 def test_graph_functions(example: doctest.DocTest, tmp_path: pathlib.Path, monkeypatch):
     pytest.importorskip("plotly")
-    example.globs["np"] = np
     with patch("plotly.graph_objs.Figure.show", return_value=None):
         _run_example(example, tmp_path, monkeypatch)
 
@@ -288,33 +289,54 @@ def _example_from_source(source, filename):
     return parser.get_doctest(source, {}, "example", filename, 0)
 
 
-def _reads_undefined_path(example):
-    "Does the example use a variable `path` before it assigns one?"
-    defined = False
+def _undefined_names(example):
+    "The names the example uses before it assigns or imports them."
+    defined = set(dir(builtins))
+    undefined = set()
     for line in example.examples:
-        tree = ast.parse(line.source)
-        names = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Name) and node.id == "path"
-        ]
-        if not defined and any(isinstance(n.ctx, ast.Load) for n in names):
-            return True
-        defined = defined or any(isinstance(n.ctx, ast.Store) for n in names)
-    return False
+        nodes = list(ast.walk(ast.parse(line.source)))
+        names = [node for node in nodes if isinstance(node, ast.Name)]
+        defined_here = {node.arg for node in nodes if isinstance(node, ast.arg)}
+        for node in nodes:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                imported = (alias.asname or alias.name for alias in node.names)
+                defined_here.update(name.partition(".")[0] for name in imported)
+            elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                defined_here.add(node.name)
+        stored = {node.id for node in names if not isinstance(node.ctx, ast.Load)}
+        loaded = {node.id for node in names if isinstance(node.ctx, ast.Load)}
+        # an assignment evaluates the right-hand side first, e.g. x = x + 1
+        targets = {
+            node.id
+            for statement in ast.parse(line.source).body
+            if isinstance(statement, ast.Assign)
+            for target in statement.targets
+            for node in ast.walk(target)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+        }
+        undefined |= loaded - defined - defined_here - (stored - targets)
+        defined |= defined_here | stored
+    return undefined
 
 
 @pytest.mark.parametrize(
     "source, expected",
     (
-        (">>> path\n", True),
-        (">>> calculation.path()\n", False),
-        (">>> f(path='folder')\n", False),
-        (">>> path = 'folder'\n>>> print(path)\n", False),
+        (">>> path\n", {"path"}),
+        (">>> path = path / 'folder'\n", {"path"}),
+        (">>> calculation.path()\n", {"calculation"}),
+        (">>> print(path='folder')\n", set()),
+        (">>> path = 'folder'\n>>> print(path)\n", set()),
+        (">>> print(np.pi)\n>>> import numpy as np\n", {"np"}),
+        (">>> import os.path\n>>> os.getcwd()\n", set()),
+        (">>> from py4vasp import demo\n>>> demo.calculation()\n", set()),
+        (">>> y = [x for x in range(3)]\n", set()),
+        (">>> with open('file') as file:\n...     file.read()\n", set()),
+        (">>> def f(x):\n...     return x\n>>> f(1)\n", set()),
     ),
 )
-def test_reads_undefined_path(source, expected):
-    assert _reads_undefined_path(_example_from_source(source, "x.py")) == expected
+def test_undefined_names(source, expected):
+    assert _undefined_names(_example_from_source(source, "x.py")) == expected
 
 
 def _every_module_with_examples():
@@ -324,20 +346,23 @@ def _every_module_with_examples():
     yield _calculation
     for path in sorted(directory.glob("[a-z]*.py")):
         yield importlib.import_module(f"py4vasp._calculation.{path.stem}")
-    yield from (demo, py4vasp._third_party.graph.graph, py4vasp._third_party.view.view)
+    third_party = py4vasp._third_party
+    yield from (third_party.graph.graph, third_party.graph.contour)
+    yield from (third_party.graph.series, third_party.graph.plot)
+    yield from (third_party.graph.mixin, third_party.view.view, _numeric)
+    yield from (demo, broadening, _util_color, _batch, _batch_quantity)
 
 
-def test_no_example_reads_an_undefined_path():
-    # The examples used to rely on a `path` injected by this test, so they failed with
-    # a NameError when a user copied them. Nothing is injected anymore, but the
-    # examples that are not executed would not notice a regression.
-    offenders = sorted(
-        example.name
+def test_every_example_defines_the_names_it_uses():
+    # A user copies an example into a new notebook, where only the names exist that the
+    # example defines. This includes the examples that are not executed.
+    offenders = {
+        example.name: undefined
         for module in _every_module_with_examples()
         for example in find_examples(module)
-        if _reads_undefined_path(example)
-    )
-    assert not offenders, f"{offenders} use a variable path they never define"
+        if (undefined := _undefined_names(example))
+    }
+    assert not offenders
 
 
 def test_examples_found_despite_missing_optional_module(monkeypatch):

@@ -860,6 +860,7 @@ class Structure(view.Mixin):
         --------
         We can create a GaAs structure from a POSCAR string as follows
 
+        >>> import py4vasp
         >>> poscar = '''\\
         ... GaAs
         ... 5.65325
