@@ -285,6 +285,12 @@ def test_error_velocities_in_fractional_coordinates(raw_data):
         parse.POSCAR(poscar_string)
 
 
+def test_error_names_number_of_elements_and_counts():
+    poscar = "comment\n1.0\n1 0 0\n0 1 0\n0 0 1\nSr Ti O\n1 1\nDirect\n0 0 0\n0 0 0.5"
+    with pytest.raises(exception.IncorrectUsage, match="3 elements.*2 numbers"):
+        parse.POSCAR(poscar)
+
+
 @pytest.mark.parametrize("string, expected", (("", " "), (" ", " "), ("foo", "f")))
 def test_first_char(string, expected):
     assert parse.first_char(string) == expected

@@ -463,6 +463,17 @@ def test_access_data_factory_binary_file(tmp_path):
     "quantity, selection, filename",
     [("incar", "file", "INCAR"), ("structure", "poscar", "POSCAR")],
 )
+def test_access_text_source_is_directory(tmp_path, quantity, selection, filename):
+    (tmp_path / filename).mkdir()
+    with pytest.raises(exception.FileAccessError, match=filename):
+        with raw.access(quantity, path=tmp_path, selection=selection):
+            pass
+
+
+@pytest.mark.parametrize(
+    "quantity, selection, filename",
+    [("incar", "file", "INCAR"), ("structure", "poscar", "POSCAR")],
+)
 def test_access_text_source_without_permission(tmp_path, quantity, selection, filename):
     # root and Windows ignore the permissions of a file, so mock the error
     (tmp_path / filename).touch()

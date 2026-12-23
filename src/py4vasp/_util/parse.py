@@ -44,7 +44,7 @@ class PoscarParser:
     def parse_lines(self):
         try:
             return self._parse_mandatory_and_optional_lines()
-        except ValueError as error:
+        except (ValueError, OverflowError) as error:
             # a number was expected where the file has something else, so this is
             # very likely not a POSCAR at all
             message = f"""\
@@ -133,6 +133,13 @@ coordinate system, and one line per ion. Please check that the file is complete.
             remaining_lines = _put_back(remaining_lines, possible_ion_types)
             ion_types = None
         number_ion_types = np.array(next(remaining_lines).split(), dtype=np.int32)
+        if has_ion_types and len(ion_types) != len(number_ion_types):
+            message = (
+                f"The POSCAR lists {len(ion_types)} elements ({' '.join(ion_types)}) but "
+                f"{len(number_ion_types)} numbers of ions. Please check that it contains "
+                "exactly one number for every element."
+            )
+            raise exception._InvalidPoscar(message)
         result["stoichiometry"] = raw.Stoichiometry(
             number_ion_types=VaspData(number_ion_types),
             ion_types=VaspData(ion_types),

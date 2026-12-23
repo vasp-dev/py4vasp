@@ -79,8 +79,11 @@ class _State:
         except FileNotFoundError:
             message = f"{path} could not be opened. Please make sure the file exists."
             raise exception.FileAccessError(message) from None
-        except PermissionError:
-            message = f"{path} could not be read. Please check that you have the permission to read it."
+        except OSError:
+            message = (
+                f"{path} could not be read. Please check that it is a file and that you "
+                "have the permission to read it."
+            )
             raise exception.FileAccessError(message) from None
         except UnicodeDecodeError:
             message = f"{path} is not a text file and cannot be read as {source.file}."

@@ -24,22 +24,26 @@ def raise_error_if_not_number(test_if_number, error_message):
         raise exception.IncorrectUsage(error_message)
 
 
-def raise_error_if_not_single_number(test_if_number, error_message, field=None):
-    """Accept a real number or an array that contains exactly one."""
-    if isinstance(test_if_number, np.ndarray) and test_if_number.size == 1:
-        test_if_number = test_if_number.item()
-    is_real = isinstance(test_if_number, numbers.Real)
-    if not is_real or isinstance(test_if_number, bool):
+def single_number(value, error_message, field=None):
+    """Return the real number, extracting it from an array or list that contains only
+    this number. Raise an error for everything else."""
+    if isinstance(value, (list, tuple)):
+        value = np.array(value, dtype=object)
+    if isinstance(value, np.ndarray) and value.size == 1:
+        value = value.item()
+    if not isinstance(value, numbers.Real) or isinstance(value, bool):
         raise exception.IncorrectUsage(error_message, field=field)
+    return value
 
 
-def raise_error_if_not_fermi_energy(fermi_energy):
+def fermi_energy(value):
+    """Return the Fermi energy the user passed if it is a single energy."""
     message = (
         "The argument fermi_energy must be a single energy in eV. If you want to use a "
         "result of the band gap, select one energy of one step, e.g., "
         'calculation.bandgap.read()["valence_band_maximum"].'
     )
-    raise_error_if_not_single_number(fermi_energy, message, field="fermi_energy")
+    return single_number(value, message, field="fermi_energy")
 
 
 def raise_error_if_options_unknown(options, known_options, plot):

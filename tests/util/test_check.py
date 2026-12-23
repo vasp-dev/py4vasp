@@ -48,10 +48,13 @@ def test_error_if_not_callable():
 
 
 @pytest.mark.parametrize(
-    "number", [0, 1.5, np.float64(1.5), np.float32(1.5), np.array(1.5), np.array([1.5])]
+    "number",
+    [1.5, np.float32(1.5), np.array(1.5), np.array([1.5]), np.array([[1.5]]), [1.5]],
 )
-def test_single_number_does_not_raise_error(number):
-    check.raise_error_if_not_single_number(number, "message")
+def test_single_number(number):
+    actual = check.single_number(number, "message")
+    assert actual == 1.5
+    assert np.ndim(actual) == 0
 
 
 @pytest.mark.parametrize(
@@ -60,5 +63,5 @@ def test_single_number_does_not_raise_error(number):
 )
 def test_error_if_not_single_number(not_a_number):
     with pytest.raises(exception.IncorrectUsage, match="message") as error:
-        check.raise_error_if_not_single_number(not_a_number, "message", field="name")
+        check.single_number(not_a_number, "message", field="name")
     assert error.value.field == "name"

@@ -28,15 +28,6 @@ from py4vasp._util import check, documentation, form, import_
 
 pd = import_.optional("pandas")
 
-_FERMI_ENERGY_DOC = """\
-fermi_energy : float | None
-    The energy in eV that is placed at 0, given on the absolute scale on which VASP
-    reports energies. By default, this is the Fermi energy of the calculation. Pass,
-    e.g., the valence-band maximum from ``calculation.bandgap.read()`` to align a
-    gapped material to the top of the valence band; its band edges are absolute
-    energies, so you pass them as they are without subtracting the Fermi energy. A
-    more accurate Fermi energy from a different calculation works the same way."""
-
 _TO_DATABASE_SUPPRESSED_EXCEPTIONS = (
     exception.Py4VaspError,
     AttributeError,
@@ -150,7 +141,7 @@ class DosHandler:
         if fermi_energy is None:
             fermi_energy = self._raw_dos.fermi_energy
         else:
-            check.raise_error_if_not_fermi_energy(fermi_energy)
+            fermi_energy = check.fermi_energy(fermi_energy)
         return {"energies": self._raw_dos.energies[:] - fermi_energy}
 
     def _read_total_dos(self):
@@ -326,7 +317,7 @@ class Dos(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
-        fermi_energy_doc=_FERMI_ENERGY_DOC,
+        fermi_energy_doc=projector.fermi_energy_doc,
         selections_example=projector.selections_example,
     )
     def read(
@@ -443,7 +434,7 @@ class Dos(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
-        fermi_energy_doc=_FERMI_ENERGY_DOC,
+        fermi_energy_doc=projector.fermi_energy_doc,
         selections_example=projector.selections_example,
     )
     def to_graph(
@@ -559,7 +550,7 @@ class Dos(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
-        fermi_energy_doc=_FERMI_ENERGY_DOC,
+        fermi_energy_doc=projector.fermi_energy_doc,
         selections_example=projector.selections_example,
     )
     def to_frame(self, selection: str | None = None, fermi_energy: float | None = None):

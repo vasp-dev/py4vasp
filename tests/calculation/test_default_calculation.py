@@ -80,6 +80,14 @@ def test_selections_only_available_from_file(tmp_path):
 INVALID_POSCARS = {
     "not a POSCAR": ("comment\nno number\n", exception.IncorrectUsage),
     "incomplete": ("comment\n1.0\n", exception.IncorrectUsage),
+    "too large count": (
+        "comment\n1.0\n1 0 0\n0 1 0\n0 0 1\nSr\n99999999999\nDirect\n0 0 0\n",
+        exception.IncorrectUsage,
+    ),
+    "more elements than counts": (
+        "comment\n1.0\n1 0 0\n0 1 0\n0 0 1\nSr Ti O\n1 1\nDirect\n0 0 0\n0 0 0.5\n",
+        exception.IncorrectUsage,
+    ),
     "wrong scaling factor": ("comment\n1.0 2.0\n", exception.ParserError),
 }
 
