@@ -44,8 +44,7 @@ starting:
 `_demo/electron_phonon/`. The ten docstrings of `electron_phonon_self_energy` and
 `electron_phonon_transport` therefore need the calculation of the user and are not
 executed (`test_only_known_examples_are_not_executed` in `tests/test_doctest.py`). This
-is the largest block of dead examples left. Fix
-`electron-phonon-instances-read-a-closed-file.md` first.
+is the largest block of dead examples left.
 
 ## The spin_texture selection
 

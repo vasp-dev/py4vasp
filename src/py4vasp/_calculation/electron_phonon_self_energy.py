@@ -11,7 +11,12 @@ from py4vasp._calculation.dispatch import (
     quantity,
 )
 from py4vasp._calculation.electron_phonon_accumulator import ElectronPhononAccumulator
-from py4vasp._calculation.electron_phonon_instance import ElectronPhononInstance
+from py4vasp._calculation.electron_phonon_instance import (
+    ElectronPhononInstance,
+    InstancesOfHandler,
+    InstancesOfSource,
+    open_once,
+)
 from py4vasp._util import check, convert
 
 
@@ -43,6 +48,7 @@ class SelfEnergyInstance(ElectronPhononInstance):
         """
         return f"Electron-phonon self-energy instance {self.index + 1}:\n{self._metadata_string()}"
 
+    @open_once
     def to_dict(self):
         """
         Convert the electron-phonon self-energy instance to a dictionary.
@@ -53,9 +59,11 @@ class SelfEnergyInstance(ElectronPhononInstance):
             Dictionary containing metadata, eigenvalues, fan terms, debye_waller terms,
             and energies for this self-energy instance.
         """
+        with self._open_handler() as handler:
+            eigenvalues = handler.eigenvalues()
         return {
             "metadata": self.read_metadata(),
-            "eigenvalues": self.parent.eigenvalues(),
+            "eigenvalues": eigenvalues,
             "fan": self._get_fan(),
             "debye_waller": self._get_data("debye_waller"),
             "energies": self._get_data("energies"),
@@ -65,6 +73,7 @@ class SelfEnergyInstance(ElectronPhononInstance):
     def _get_fan(self):
         return convert.to_complex(self._get_data("fan"))
 
+    @open_once
     def fan(self):
         """
         Return the Fan contribution to the electron-phonon self-energy as a sparse tensor.
@@ -77,6 +86,7 @@ class SelfEnergyInstance(ElectronPhononInstance):
         """
         return self._make_sparse_tensor(self._get_fan())
 
+    @open_once
     def debye_waller(self):
         """
         Return the Debye-Waller contribution to the electron-phonon self-energy as a sparse tensor.
@@ -89,6 +99,7 @@ class SelfEnergyInstance(ElectronPhononInstance):
         """
         return self._make_sparse_tensor(self._get_data("debye_waller"))
 
+    @open_once
     def self_energy(self):
         """
         Return the total electron-phonon self-energy as a sparse tensor.
@@ -102,6 +113,7 @@ class SelfEnergyInstance(ElectronPhononInstance):
         self_energy = self._get_fan() + self._get_data("debye_waller")
         return self._make_sparse_tensor(self_energy)
 
+    @open_once
     def energies(self):
         """
         Return the energies at which the self energy was evaluated as a sparse tensor.
@@ -120,7 +132,7 @@ class SelfEnergyInstance(ElectronPhononInstance):
         return SparseTensor(band_kpoint_spin_index, band_start, tensor_data)
 
 
-class ElectronPhononSelfEnergyHandler(abc.Sequence):
+class ElectronPhononSelfEnergyHandler(InstancesOfHandler, abc.Sequence):
     """Handler for electron-phonon self-energy data."""
 
     def __init__(self, raw_data: raw.ElectronPhononSelfEnergy):
@@ -172,7 +184,7 @@ class ElectronPhononSelfEnergyHandler(abc.Sequence):
 
 
 @quantity("self_energy", group="electron_phonon")
-class ElectronPhononSelfEnergy(abc.Sequence):
+class ElectronPhononSelfEnergy(InstancesOfSource, abc.Sequence):
     """Access and analyze electron-phonon self-energy data.
 
     This class provides methods to access, select, and analyze the electron-phonon
@@ -312,20 +324,8 @@ class ElectronPhononSelfEnergy(abc.Sequence):
         list[SelfEnergyInstance]
             Instances that match the selection criteria.
         """
-        with self._source.access(self._quantity_name) as raw:
-            instances = self._handler_factory(raw).select(selection)
-        return [SelfEnergyInstance(self, instance.index) for instance in instances]
-
-    def _get_data(self, name, index):
-        return merge_default(
-            self._source,
-            self._quantity_name,
-            None,
-            self._handler_factory,
-            ElectronPhononSelfEnergyHandler._get_data,
-            name,
-            index,
-        )
+        with self._open_handler() as handler:
+            return [self._attach(instance) for instance in handler.select(selection)]
 
     def eigenvalues(self, selection: str | None = None):
         """Return the eigenvalues from the raw data.
@@ -348,17 +348,6 @@ class ElectronPhononSelfEnergy(abc.Sequence):
             self._handler_factory,
             ElectronPhononSelfEnergyHandler.eigenvalues,
         )
-
-    def __getitem__(self, key):
-        # the handler reads only while the source is open, but the user reads the data of
-        # the instance later, so the instance gets this object to open the source again
-        with self._source.access(self._quantity_name) as raw:
-            instance = self._handler_factory(raw)[key]
-        return SelfEnergyInstance(self, instance.index)
-
-    def __len__(self):
-        with self._source.access(self._quantity_name) as raw:
-            return len(self._handler_factory(raw))
 
     def _is_available(self, raw_data, selection=None, method=None) -> bool:
         if not is_available_raw(self._quantity_name, raw_data, selection=selection):

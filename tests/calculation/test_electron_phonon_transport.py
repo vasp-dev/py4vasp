@@ -175,6 +175,30 @@ def assert_instances_agree(actual, expected, Assert):
     Assert.allclose(actual_series.y, expected_series.y)
 
 
+@pytest.mark.parametrize(
+    "read",
+    [
+        str,
+        TransportInstance.to_dict,
+        TransportInstance.read_metadata,
+        TransportInstance.mobility,
+        TransportInstance.figure_of_merit,
+        lambda instance: instance.to_graph("mobility(xx, yy)"),
+    ],
+)
+def test_instance_opens_file_once(raw_transport, write_calculation, count_access, read):
+    calculation = write_calculation(default=raw_transport)
+    quantity = calculation.electron_phonon.transport
+    instance = quantity[0]
+    assert count_access(quantity, lambda: read(instance)) == 1
+
+
+def test_instance_reads_unknown_source(raw_transport, write_calculation):
+    calculation = write_calculation(default=raw_transport)
+    with pytest.raises(exception.IncorrectUsage, match="not a source"):
+        calculation.electron_phonon.transport[0].read("mobility")
+
+
 def test_read_instance_metadata(transport):
     for i, instance in enumerate(transport):
         assert instance.read_metadata() == {
@@ -630,7 +654,9 @@ def test_spin_instance_from_file(
     actual_series = instance.to_graph("spin(mobility(up))").series[0]
     expected_series = expected.to_graph("mobility(up)").series[0]
     Assert.allclose(actual_series.y, expected_series.y)
-    Assert.allclose(instance.read("spin")["mobility"], raw_transport_spin.mobility[1])
+    for source in ("spin", "Spin"):
+        mobility = instance.read(source)["mobility"]
+        Assert.allclose(mobility, raw_transport_spin.mobility[1])
     # without a spin in the selection, the data comes from the default source
     Assert.allclose(instance.read()["mobility"], raw_transport.mobility[1])
 

@@ -314,6 +314,27 @@ def assert_instances_agree(actual, expected, Assert):
         Assert.allclose(actual_tensor[0, 0, 2], expected_tensor[0, 0, 2])
 
 
+@pytest.mark.parametrize(
+    "read",
+    [
+        str,
+        SelfEnergyInstance.to_dict,
+        SelfEnergyInstance.read_metadata,
+        SelfEnergyInstance.fan,
+        SelfEnergyInstance.debye_waller,
+        SelfEnergyInstance.self_energy,
+        SelfEnergyInstance.energies,
+    ],
+)
+def test_instance_opens_file_once(
+    raw_self_energy, write_calculation, count_access, read
+):
+    calculation = write_calculation(default=raw_self_energy)
+    quantity = calculation.electron_phonon.self_energy
+    instance = quantity[0]
+    assert count_access(quantity, lambda: read(instance)) == 1
+
+
 def test_eigenvalues(self_energy, Assert):
     Assert.allclose(self_energy.eigenvalues(), self_energy.ref.eigenvalues)
 

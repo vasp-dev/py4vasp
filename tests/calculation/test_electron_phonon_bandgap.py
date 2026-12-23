@@ -212,6 +212,22 @@ def assert_instances_agree(actual, expected, Assert):
     Assert.allclose(actual_series.y, expected_series.y)
 
 
+@pytest.mark.parametrize(
+    "read",
+    [
+        str,
+        BandgapInstance.to_dict,
+        BandgapInstance.read_metadata,
+        lambda instance: instance.to_graph("direct"),
+    ],
+)
+def test_instance_opens_file_once(raw_band_gap, write_calculation, count_access, read):
+    calculation = write_calculation(default=raw_band_gap)
+    quantity = calculation.electron_phonon.bandgap
+    instance = quantity[0]
+    assert count_access(quantity, lambda: read(instance)) == 1
+
+
 def test_plot_instance(band_gap, Assert):
     # Plotting should not raise an error and return a graph object
     graph = band_gap[0].plot("direct_renorm")

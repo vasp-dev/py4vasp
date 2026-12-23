@@ -1,18 +1,80 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import abc
+import contextlib
+import functools
+import threading
 from typing import Any, Dict
+
+
+def open_once(method):
+    """Decorate a method of an instance that reads more than one dataset.
+
+    The source is opened once for the whole method instead of once for every dataset."""
+
+    @functools.wraps(method)
+    def with_open_source(self, *args, **kwargs):
+        with self._open_handler():
+            return method(self, *args, **kwargs)
+
+    return with_open_source
+
+
+class InstancesOfSource:
+    """Mixin for quantities that provide instances reading their data from the source.
+
+    The user reads the data of an instance after the source is closed. Hence, the parent
+    of the instance must be the quantity, which can open the source again, and not the
+    handler, which can read only while the source is open."""
+
+    @contextlib.contextmanager
+    def _open_handler(self, selection=None):
+        with self._source.access(self._quantity_name, selection=selection) as raw_data:
+            yield self._handler_factory(raw_data)
+
+    def _attach(self, instance):
+        return type(instance)(self, instance.index)
+
+    def __getitem__(self, key):
+        with self._open_handler() as handler:
+            return self._attach(handler[key])
+
+    def __len__(self):
+        with self._open_handler() as handler:
+            return len(handler)
+
+
+class InstancesOfHandler:
+    "Mixin for handlers that provide instances to use while the source is open."
+
+    @contextlib.contextmanager
+    def _open_handler(self, selection=None):
+        yield self
 
 
 class ElectronPhononInstance(abc.ABC):
     def __init__(self, parent, index):
         self.parent = parent
         self.index = index
+        self._open_handlers = {}
+
+    @contextlib.contextmanager
+    def _open_handler(self, selection=None):
+        "Open the source of the parent unless a surrounding call already did."
+        key = (threading.get_ident(), selection)
+        if key in self._open_handlers:
+            yield self._open_handlers[key]
+            return
+        with self.parent._open_handler(selection) as handler:
+            self._open_handlers[key] = handler
+            try:
+                yield handler
+            finally:
+                del self._open_handlers[key]
 
     def _get_data(self, name, selection=None):
-        if selection is not None:
-            return self.parent._get_data(name, self.index, selection=selection)
-        return self.parent._get_data(name, self.index)
+        with self._open_handler(selection) as handler:
+            return handler._get_data(name, self.index)
 
     @abc.abstractmethod
     def __str__(self):
@@ -29,6 +91,7 @@ class ElectronPhononInstance(abc.ABC):
     def to_dict(self):
         pass
 
+    @open_once
     def read_metadata(self) -> Dict[str, Any]:
         """Read metadata for this instance.
 
@@ -42,7 +105,8 @@ class ElectronPhononInstance(abc.ABC):
             A dictionary containing the metadata for this instance. The keys correspond to
             settings in the INCAR file, and the values are the respective settings used.
         """
-        mu_tag, mu_val = self.parent.chemical_potential_mu_tag()
+        with self._open_handler() as handler:
+            mu_tag, mu_val = handler.chemical_potential_mu_tag()
         optional_metadata = {}
         if nbands_sum := self._get_data("nbands_sum"):
             optional_metadata["nbands_sum"] = nbands_sum

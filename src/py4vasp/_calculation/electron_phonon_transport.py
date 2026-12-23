@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import contextlib
 import pathlib
 from collections import abc
 from typing import Any, Dict, Generator, List, Optional, Tuple
@@ -17,7 +18,12 @@ from py4vasp._calculation.dispatch import (
     selections_with_axes,
 )
 from py4vasp._calculation.electron_phonon_accumulator import ElectronPhononAccumulator
-from py4vasp._calculation.electron_phonon_instance import ElectronPhononInstance
+from py4vasp._calculation.electron_phonon_instance import (
+    ElectronPhononInstance,
+    InstancesOfHandler,
+    InstancesOfSource,
+    open_once,
+)
 from py4vasp._third_party import graph
 from py4vasp._util import convert, form, index, select
 
@@ -87,6 +93,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         """
         return f"Electron-phonon transport instance {self.index + 1}:\n{self._metadata_string()}"
 
+    @open_once
     def read(self, selection=None) -> Dict[str, Any]:
         """Returns a dictionary with selected transport properties for this instance.
 
@@ -295,6 +302,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         """
         return self._select_data("electronic_thermal_conductivity", selection)
 
+    @open_once
     def figure_of_merit(
         self, kappa_lattice: Optional[float | ArrayLike] = None
     ) -> np.ndarray:
@@ -391,6 +399,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         """Returns the available property names that can be selected for this instance."""
         return UNITS.keys()
 
+    @open_once
     def to_graph(self, selection):
         builder = _SeriesBuilderInstance()
         tree = select.Tree.from_selection(selection)
@@ -398,7 +407,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         return graph.Graph(series, xlabel="Temperature (K)", ylabel=builder.ylabel)
 
 
-class ElectronPhononTransportHandler(abc.Sequence):
+class ElectronPhononTransportHandler(InstancesOfHandler, abc.Sequence):
     """Handler for electron-phonon transport data."""
 
     def __init__(self, raw_data: raw.ElectronPhononTransport):
@@ -447,11 +456,15 @@ class ElectronPhononTransportHandler(abc.Sequence):
     def chemical_potential_mu_tag(self) -> tuple[str, np.ndarray]:
         return self._accumulator().chemical_potential_mu_tag()
 
-    def _get_data(self, name, index, selection=None):
+    @contextlib.contextmanager
+    def _open_handler(self, selection=None):
         if selection is not None:
             raise exception.IncorrectUsage(
-                "Creating ElectronPhononTransport.from_data does not allow to select a source."
+                "The handler of the transport cannot switch to a different source."
             )
+        yield self
+
+    def _get_data(self, name, index):
         return self._accumulator().get_data(name, index)
 
     def select(self, selection: str) -> List[TransportInstance]:
@@ -499,7 +512,7 @@ class ElectronPhononTransportHandler(abc.Sequence):
 
 
 @quantity("transport", group="electron_phonon")
-class ElectronPhononTransport(abc.Sequence, graph.Mixin):
+class ElectronPhononTransport(InstancesOfSource, abc.Sequence, graph.Mixin):
     """
     Provides access to electron-phonon transport data and selection utilities.
     This class serves as an interface to electron-phonon transport calculations,
@@ -521,6 +534,27 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
 
     def _handler_factory(self, raw):
         return ElectronPhononTransportHandler.from_data(raw)
+
+    @contextlib.contextmanager
+    def _open_handler(self, selection=None):
+        if selection is not None:
+            selection = str(selection).lower()  # as for the source of any quantity
+            self._raise_error_if_source_not_available(selection)
+        with super()._open_handler(selection) as handler:
+            yield handler
+
+    def _raise_error_if_source_not_available(self, selection):
+        if isinstance(self._source, DataSource):
+            raise exception.IncorrectUsage(
+                "Creating ElectronPhononTransport.from_data does not allow to select a source."
+            )
+        sources = raw.selections(self._quantity_name)
+        if selection not in sources:
+            raise exception.IncorrectUsage(
+                f"The selection '{selection}' is not a source of the transport "
+                f"coefficients. Please choose one of {', '.join(sources)}.",
+                field="selection",
+            )
 
     def print(self, selection: str | None = None) -> None:
         """Print a string representation of this quantity.
@@ -650,24 +684,8 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
 
         >>> calculation.electron_phonon.transport.select("nbands_sum=800(selfen_delta=0.1)")
         """
-        with self._source.access(self._quantity_name) as raw:
-            instances = self._handler_factory(raw).select(selection)
-        return [TransportInstance(self, instance.index) for instance in instances]
-
-    def _get_data(self, name, index, selection=None):
-        if selection is not None and isinstance(self._source, DataSource):
-            raise exception.IncorrectUsage(
-                "Creating ElectronPhononTransport.from_data does not allow to select a source."
-            )
-        return merge_default(
-            self._source,
-            self._quantity_name,
-            selection,
-            self._handler_factory,
-            ElectronPhononTransportHandler._get_data,
-            name,
-            index,
-        )
+        with self._open_handler() as handler:
+            return [self._attach(instance) for instance in handler.select(selection)]
 
     def to_graph(self, selection: str) -> graph.Graph:
         """
@@ -715,17 +733,6 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
         """
         with self._source.access(self._quantity_name) as raw:
             return self._handler_factory(raw).to_graph(selection)
-
-    def __getitem__(self, key):
-        # the handler reads only while the source is open, but the user reads the data of
-        # the instance later, so the instance gets this object to open the source again
-        with self._source.access(self._quantity_name) as raw:
-            instance = self._handler_factory(raw)[key]
-        return TransportInstance(self, instance.index)
-
-    def __len__(self):
-        with self._source.access(self._quantity_name) as raw:
-            return len(self._handler_factory(raw))
 
     def _selection_axes(self, method: str) -> list[dict]:
         "The tokens the selection of *method* combines besides the source."

@@ -630,6 +630,26 @@ def write_calculation(tmp_path):
 
 
 @pytest.fixture
+def count_access(monkeypatch):
+    "Count how often a function opens the source of a quantity."
+
+    def count(quantity, function):
+        original = quantity._source.access
+        calls = []
+
+        def access(*args, **kwargs):
+            calls.append((args, kwargs))
+            return original(*args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(quantity._source, "access", access)
+            function()
+        return len(calls)
+
+    return count
+
+
+@pytest.fixture
 def batch_file(tmp_path):
     """A file storing three calculations in groups and the directories containing the
     same calculations written by themselves."""
