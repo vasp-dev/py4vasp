@@ -108,6 +108,25 @@ def test_write_skips_absent_mapping_entries(tmp_path):
         assert f"{group}/delta" not in h5f
 
 
+def test_write_mapping_stored_as_array(tmp_path, raw_data, Assert):
+    # The data of all indices may be a single array instead of a list with one item per
+    # index. It must be split as well, because every index has its own dataset.
+    raw_transport = raw_data.electron_phonon_transport("default")
+    with h5py.File(tmp_path / DEFAULT_FILE, "w") as h5f:
+        write(h5f, raw.Version(99, 99, 99))
+        write(h5f, raw_transport)
+        assert "results/electron_phonon/electrons/transport_{}" not in h5f
+    with raw.access("electron_phonon_transport", path=tmp_path) as actual:
+        assert len(actual.valid_indices) == len(raw_transport.valid_indices)
+        for index in range(len(raw_transport.valid_indices)):
+            Assert.allclose(actual.mobility[index], raw_transport.mobility[index])
+            Assert.allclose(actual.nbands_sum[index], raw_transport.nbands_sum[index])
+            assert (
+                actual.scattering_approximation[index]
+                == raw_transport.scattering_approximation[index]
+            )
+
+
 def test_write_fallback_to_the_first_dataset(tmp_path):
     from unittest.mock import patch
 

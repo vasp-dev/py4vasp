@@ -38,10 +38,9 @@ def _write_dataset(h5f, target, data, valid_indices=None):
             h5f[target.datasets[0]] = _encode_strings(data)
     elif isinstance(target, Length) or target in h5f:
         return
-    elif (
-        valid_indices is not None and "{" in target and isinstance(data, (list, tuple))
-    ):
-        # Handle template paths for Mapping types with multiple indices
+    elif valid_indices is not None and "{" in target:
+        # Handle template paths for Mapping types with multiple indices; the data is
+        # either a list or an array with one item per index
         for index, item in zip(valid_indices, data):
             if check.is_none(item):
                 continue  # field absent for this index (e.g. CRTA nbands_sum/delta)
