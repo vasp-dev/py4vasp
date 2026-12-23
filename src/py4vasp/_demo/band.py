@@ -28,7 +28,7 @@ def multiple_bands(projectors):
     if use_orbitals:
         number_orbitals = len(raw_band.projectors.orbital_types)
         shape = (_demo.NONPOLARIZED, _demo.NUMBER_ATOMS, number_orbitals, *shape[1:])
-        raw_band.projections = np.random.random(shape)
+        raw_band.projections = _demo.random_generator().random(shape)
     return raw_band
 
 
@@ -37,7 +37,7 @@ def mislabeled_orbitals():
     raw_band = multiple_bands("with_projectors")
     shape = raw_band.projections.shape
     shape = (*shape[:2], _demo.projector.NUMBER_LM_CHANNELS, *shape[3:])
-    raw_band.projections = np.random.random(shape)
+    raw_band.projections = _demo.random_generator().random(shape)
     raw_band.projectors = _demo.projector.mislabeled_orbitals()
     return raw_band
 
@@ -66,7 +66,7 @@ def spin_polarized_bands(projectors):
     if use_orbitals:
         number_orbitals = len(raw_band.projectors.orbital_types)
         shape = (_demo.COLLINEAR, _demo.NUMBER_ATOMS, number_orbitals, *shape[1:])
-        raw_band.projections = np.random.random(shape)
+        raw_band.projections = _demo.random_generator().random(shape)
     if projectors == "excess_orbitals":
         orbital_types = _demo.wrap_orbital_types(use_orbitals, "s p d f g h i")
         raw_band.projectors.orbital_types = orbital_types

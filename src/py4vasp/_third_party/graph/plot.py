@@ -39,6 +39,7 @@ def plot(x: np.ndarray, y: np.ndarray, label: str = None, **kwargs) -> Graph:
     --------
     Plot simple x-y data with a label
 
+    >>> from py4vasp import plot
     >>> plot(x=[1, 2, 3], y=[4, 5, 6], label="my data")
     Graph(series=Series(x=array([1, 2, 3]), y=array([4, 5, 6]), label='my data', ...), ...)
 

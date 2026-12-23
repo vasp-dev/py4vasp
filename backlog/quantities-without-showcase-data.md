@@ -2,7 +2,7 @@
 
 `py4vasp.demo.calculation` draws most of its data from `_demo/showcase/`, which is
 deterministic and physically consistent. The quantities below still come from
-`_demo/*.py`, whose unseeded `np.random` is right for the `raw_data` test fixture and
+`_demo/*.py`, whose random numbers are right for the `raw_data` test fixture and
 wrong for anything a user looks at. Each group is a separate piece of work.
 
 ## The real-space grid family
@@ -10,10 +10,9 @@ wrong for anything a user looks at. Each group is a separate piece of work.
 `density` (and its `tau` and `all_electron` sources), `potential`, `nics`,
 `current_density` and `exciton_density` are filled with `wrap_random_data`. This is the
 worst of the remaining output: an isosurface of white noise crosses the level at nearly
-every voxel, so `plot()` renders confetti rather than a shape. Their examples are
-excluded from collection by `_EXAMPLES_NOT_RUNNABLE_YET` in `tests/test_doctest.py`,
-and their method-level examples still build a calculation with
-`Calculation.from_path(".")`, so they need rewriting as well as new data.
+every voxel, so `plot()` renders confetti rather than a shape. Their examples run, and
+the numbers are the same in every call, but the total potential is not the sum of its
+parts, Bader charges are negative, and a user cannot tell a mistake from a correct plot.
 
 `_demo/showcase/grid.py` is the foundation: a lattice-periodic superposition of
 atom-centred Gaussians, summed over the images that reach, cached read-only.
@@ -43,13 +42,14 @@ starting:
 
 `demo.py` writes no electron-phonon data at all, although producers exist under
 `_demo/electron_phonon/`. The ten docstrings of `electron_phonon_self_energy` and
-`electron_phonon_transport` call methods on an undefined `calculation` variable, so
-they cannot run even if they were collected. This is the largest block of dead
-examples left.
+`electron_phonon_transport` therefore need the calculation of the user and are not
+executed (`test_only_known_examples_are_not_executed` in `tests/test_doctest.py`). This
+is the largest block of dead examples left. Fix
+`electron-phonon-instances-read-a-closed-file.md` first.
 
 ## The spin_texture selection
 
-Still `_demo.band.spin_texture`: unseeded random occupations and projections on a
+Still `_demo.band.spin_texture`: random occupations and projections on a
 dispersion that is a reshaped `np.arange`.
 
 ## Quantities with no examples at all

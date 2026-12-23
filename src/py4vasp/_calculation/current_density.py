@@ -151,6 +151,12 @@ class CurrentDensity:
     A current density j is a vectorial quantity (j_x, j_y, j_z) on every grid point.
     It describes how the current flows at every point in space.
 
+    For nuclear magnetic resonance ("nmr"), VASP computes the current that a magnetic
+    field induces. There is one vector field for every direction of the magnetic field:
+    *current_x* is the current for a field along x and contains all three components of
+    this current. Select the direction of the magnetic field with, e.g., ``"nmr(x)"``.
+    Without it, the plots show the last direction VASP computed, usually z.
+
     Examples
     --------
 
@@ -180,8 +186,8 @@ class CurrentDensity:
 
     You can inspect possible choices with:
 
-    >>> calculation.current_density.selections("nmr")
-    {'current_density': ['nmr']}
+    >>> calculation.current_density.selections()
+    {'current_density': ['nmr'], 'direction': [...]}
 
     Please check the documentation of these methods for more details on how to use them
     and which options they provide."""
@@ -264,7 +270,7 @@ class CurrentDensity:
         >>> calculation = demo.calculation()
         >>> current_density = calculation.current_density.read("nmr")
         >>> current_density["structure"]["elements"]
-        ['Fe', 'Fe', 'Fe', 'O', 'O', 'O', 'O']
+        ['Sr', 'Sr', 'Ti', 'O', 'O', 'O', 'O']
         """
         return merge_default(
             self._source,
@@ -291,6 +297,9 @@ class CurrentDensity:
     ) -> graph.Graph:
         """Generate a contour plot of current density.
 
+        The plot shows the magnitude of the current, i.e., the length of the vector with
+        all three components.
+
         {plane}
 
         Parameters
@@ -305,20 +314,28 @@ class CurrentDensity:
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
 
         Cut a plane at the origin of the third lattice vector.
 
         >>> calculation.current_density.to_contour("nmr", c=0)
+        Graph(...)
 
         Replicate a plane in the middle of the second lattice vector 2 times in each
         direction.
 
         >>> calculation.current_density.to_contour("nmr", b=0.5, supercell=2)
+        Graph(...)
 
         Take a slice along the first lattice vector and rotate it such that the normal
         of the plane aligns with the x axis.
 
         >>> calculation.current_density.to_contour("nmr", a=0.3, normal="x")
+        Graph(...)
         """
         return merge_default(
             self._source,
@@ -359,20 +376,28 @@ class CurrentDensity:
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
 
         Cut a plane at the origin of the third lattice vector.
 
         >>> calculation.current_density.to_quiver("nmr", c=0)
+        Graph(...)
 
         Replicate a plane in the middle of the second lattice vector 2 times in each
         direction.
 
         >>> calculation.current_density.to_quiver("nmr", b=0.5, supercell=2)
+        Graph(...)
 
         Take a slice along the first lattice vector and rotate it such that the normal
         of the plane aligns with the x axis.
 
         >>> calculation.current_density.to_quiver("nmr", a=0.3, normal="x")
+        Graph(...)
         """
         return merge_default(
             self._source,

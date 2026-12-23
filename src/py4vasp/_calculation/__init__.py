@@ -74,7 +74,8 @@ class Calculation:
     is, so that you can look at the files. Keep the returned calculation around, because
     the temporary directory is removed once it is no longer used.
 
-    >>> example = py4vasp.demo.calculation()
+    >>> from py4vasp import Calculation, demo
+    >>> example = demo.calculation()
     >>> print("The example data is in", example.path())
     The example data is in ...
 
@@ -140,11 +141,13 @@ instead of the constructor Calculation()."""
 
         Create a new Calculation object from a specific path.
 
+        >>> from py4vasp import Calculation
         >>> calculation = Calculation.from_path("path/to/calculation")
 
         You can also pass in pathlib Path objects or anything else that can be converted
         into it.
 
+        >>> import pathlib
         >>> calculation = Calculation.from_path(pathlib.Path.cwd())
         """
         return cls._from_source(FileSource(path_name))
@@ -192,6 +195,7 @@ instead of the constructor Calculation()."""
         is equivalent to the :meth:`from_path` method so you should typically use that
         instead.
 
+        >>> from py4vasp import Calculation
         >>> calculation = Calculation.from_file("vaspout.h5")
 
         Sometime you rename the VASP output as a backup. Then the `from_file` constructor
@@ -250,10 +254,11 @@ instead of the constructor Calculation()."""
         The directory is printed so that you can look at the archive.
 
         >>> import pathlib, shutil, tempfile
+        >>> from py4vasp import Calculation, demo
         >>> path = pathlib.Path(tempfile.mkdtemp())
         >>> print("The archive is created in", path)
         The archive is created in ...
-        >>> _ = py4vasp.demo.calculation(path / "data" / "calculation")
+        >>> _ = demo.calculation(path / "data" / "calculation")
         >>> archive = shutil.make_archive(str(path / "archive"), "zip", path / "data")
 
         You can now analyze the data in the archive without unpacking it.
@@ -687,7 +692,7 @@ class DefaultCalculationFactory:
     POSCAR you already have
 
     >>> poscar = calculation.structure.to_POSCAR()
-    >>> structure = py4vasp.calculation.structure.from_POSCAR(poscar)
+    >>> structure = calculation.structure.from_POSCAR(poscar)
     >>> structure.to_POSCAR(supercell=(2, 2, 1)).splitlines()[6]
     '8 4 16'
 

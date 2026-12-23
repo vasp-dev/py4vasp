@@ -643,6 +643,7 @@ class EffectiveCoulomb(graph.Mixin):
         First, we create some example data so that we can illustrate how to use this
         method. You can also use your own VASP calculation data if you have it available.
 
+        >>> import numpy as np
         >>> from py4vasp import demo
         >>> calculation = demo.calculation()
 

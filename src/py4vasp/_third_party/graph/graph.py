@@ -220,6 +220,7 @@ class Graph(Sequence):
     --------
     Create a simple graph and modify its properties:
 
+    >>> import py4vasp
     >>> import numpy as np
     >>> x = np.array([1, 2, 3, 4, 5])
     >>> y = np.array([2, 4, 6, 8, 10])
@@ -396,6 +397,7 @@ class Graph(Sequence):
 
         Examples
         --------
+        >>> import py4vasp
         >>> # Example 1: Display an interactive plot in a Jupyter notebook
         >>> graph = py4vasp.plot(x=[1, 2, 3], y=[4, 5, 6], label="my data")
         >>> fig = graph.to_plotly()
@@ -470,6 +472,7 @@ class Graph(Sequence):
         --------
         Convert a graph to matplotlib and adjust it with the methods of matplotlib
 
+        >>> import py4vasp
         >>> graph = py4vasp.plot(x=[1, 2, 3], y=[4, 5, 6], label="my data")
         >>> figure = graph.to_matplotlib()
         >>> axes = figure.axes[0]
@@ -673,6 +676,8 @@ class Graph(Sequence):
         --------
         Create and display a simple graph:
 
+        >>> import numpy as np
+        >>> import py4vasp
         >>> x = np.array([1, 2, 3])
         >>> y = np.array([4, 5, 6])
         >>> graph = py4vasp.plot(x, y, "my data")
@@ -719,6 +724,8 @@ class Graph(Sequence):
         --------
         Replace the current label with a new one for a single series.
 
+        >>> import numpy as np
+        >>> import py4vasp
         >>> x = np.array([1, 2, 3])
         >>> y = np.array([4, 5, 6])
         >>> graph = py4vasp.plot(x, y, "old label")
@@ -918,6 +925,9 @@ class Graph(Sequence):
         --------
         Convert a graph with a single series to a dataframe:
 
+        >>> import numpy as np
+        >>> import py4vasp
+        >>> from py4vasp.graph import Graph, Series
         >>> graph = py4vasp.plot(x=[1, 2, 3], y=[4, 5, 6], label="data")
         >>> df = graph.to_frame()
         >>> print(df)
@@ -993,6 +1003,9 @@ class Graph(Sequence):
         The files below are written to a new temporary directory, which is printed so
         that you can look at them
 
+        >>> import numpy as np
+        >>> import py4vasp
+        >>> from py4vasp.graph import Graph
         >>> import pathlib, tempfile
         >>> path = pathlib.Path(tempfile.mkdtemp())
         >>> print("The files are written to", path)
@@ -1100,6 +1113,7 @@ class Graph(Sequence):
         The images below are saved to a new temporary directory, which is printed so
         that you can look at them
 
+        >>> import py4vasp
         >>> import pathlib, tempfile
         >>> path = pathlib.Path(tempfile.mkdtemp())
         >>> print("The images are saved to", path)

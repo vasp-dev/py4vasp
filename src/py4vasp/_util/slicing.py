@@ -15,7 +15,7 @@ You need to specify a plane defined by two of the lattice vectors by selecting
 a *cut* along the third one. You must only select a single cut and the value
 should correspond to the fractional length along this third lattice vector.
 py4vasp will then create a plane from the other two lattice vectors and
-generate a contour plot within this plane.
+plot the data within this plane.
 
 Usually, the first remaining lattice vector is aligned with the x-axis and the
 second one such that the angle between the vectors is preserved. You can

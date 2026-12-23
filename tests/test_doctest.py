@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-import ast
+import builtins
+import dis
 import doctest
 import importlib
 import inspect
@@ -8,33 +9,37 @@ import pathlib
 import tempfile
 from unittest.mock import patch
 
-import numpy as np
 import pytest
 
 import py4vasp
-from py4vasp import _batch_quantity, _calculation, broadening, demo
+from py4vasp import _batch, _batch_quantity, _calculation, broadening, demo
 from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calculation attributes
     band,
     bandgap,
     born_effective_charge,
+    current_density,
+    density,
     dielectric_function,
     dielectric_tensor,
     dos,
     effective_coulomb,
     elastic_modulus,
     energy,
+    exciton_density,
     force,
     force_constant,
     kpoint,
     local_moment,
     mass,
     neighbor_list,
+    nics,
     optics,
     pair_correlation,
     partial_density,
     phonon_band,
     phonon_dos,
     phonon_mode,
+    potential,
     projector,
     raman,
     reaction_path,
@@ -78,12 +83,15 @@ def _all_calculation_examples():
         + find_examples(_calculation.band)
         + find_examples(_calculation.bandgap)
         + find_examples(_calculation.born_effective_charge)
+        + find_examples(_calculation.current_density)
+        + find_examples(_calculation.density)
         + find_examples(_calculation.dielectric_function)
         + find_examples(_calculation.dielectric_tensor)
         + find_examples(_calculation.dos)
         + find_examples(_calculation.effective_coulomb)
         + find_examples(_calculation.elastic_modulus)
         + find_examples(_calculation.energy)
+        + find_examples(_calculation.exciton_density)
         + find_examples(_calculation.force)
         + find_examples(_calculation.force_constant)
         + find_examples(_calculation.incar)
@@ -91,12 +99,14 @@ def _all_calculation_examples():
         + find_examples(_calculation.local_moment)
         + find_examples(_calculation.mass)
         + find_examples(_calculation.neighbor_list)
+        + find_examples(_calculation.nics)
         + find_examples(_calculation.optics)
         + find_examples(_calculation.pair_correlation)
         + find_examples(_calculation.partial_density)
         + find_examples(_calculation.phonon_band)
         + find_examples(_calculation.phonon_dos)
         + find_examples(_calculation.phonon_mode)
+        + find_examples(_calculation.potential)
         + find_examples(_calculation.projector)
         + find_examples(_calculation.raman)
         + find_examples(_calculation.reaction_path)
@@ -172,7 +182,7 @@ def _run_example(example, tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     optionflags = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
     runner = doctest.DocTestRunner(optionflags=optionflags)
-    example.globs["py4vasp"] = py4vasp
+    example.globs = {}  # a user has only the names that the example defines
     result = runner.run(example)
     assert result.failed == 0
     assert result.attempted > 0
@@ -206,6 +216,7 @@ def get_util_examples():
 def test_util(example: doctest.DocTest):
     optionflags = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
     runner = doctest.DocTestRunner(optionflags=optionflags)
+    example.globs = {}  # a user has only the names that the example defines
     result = runner.run(example)
     assert result.failed == 0
     assert result.attempted > 0
@@ -237,6 +248,7 @@ def test_broadening(example: doctest.DocTest):
     # installation, unlike the interpolation routines that share its module
     optionflags = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
     runner = doctest.DocTestRunner(optionflags=optionflags)
+    example.globs = {}  # a user has only the names that the example defines
     result = runner.run(example)
     assert result.failed == 0
     assert result.attempted > 0
@@ -259,6 +271,7 @@ def get_graph_examples():
         + find_examples(py4vasp.graph.Contour)
         + find_examples(py4vasp.graph.Graph)
         + find_examples(py4vasp.graph.Series)
+        + _with_examples(find_examples(py4vasp.view.View))
         + _with_examples(find_examples(py4vasp._third_party.graph.mixin.Mixin))
     )
 
@@ -268,7 +281,6 @@ def get_graph_examples():
 )
 def test_graph_functions(example: doctest.DocTest, tmp_path: pathlib.Path, monkeypatch):
     pytest.importorskip("plotly")
-    example.globs["np"] = np
     with patch("plotly.graph_objs.Figure.show", return_value=None):
         _run_example(example, tmp_path, monkeypatch)
 
@@ -278,33 +290,59 @@ def _example_from_source(source, filename):
     return parser.get_doctest(source, {}, "example", filename, 0)
 
 
-def _reads_undefined_path(example):
-    "Does the example use a variable `path` before it assigns one?"
-    defined = False
+def _undefined_names(example):
+    "The names the example uses before it assigns or imports them."
+    defined = set(dir(builtins))
+    undefined = set()
     for line in example.examples:
-        tree = ast.parse(line.source)
-        names = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Name) and node.id == "path"
-        ]
-        if not defined and any(isinstance(n.ctx, ast.Load) for n in names):
-            return True
-        defined = defined or any(isinstance(n.ctx, ast.Store) for n in names)
-    return False
+        code = compile(line.source, example.name, "exec")
+        for instruction in dis.get_instructions(code):
+            name = instruction.argval
+            if instruction.opname == "STORE_NAME":
+                defined.add(name)
+            elif instruction.opname == "DELETE_NAME":
+                defined.discard(name)
+            elif instruction.opname == "LOAD_NAME" and name not in defined:
+                undefined.add(name)
+        undefined |= _globals_of_nested_code(code) - defined
+    return undefined
+
+
+def _globals_of_nested_code(code):
+    "The names that functions, lambdas, and comprehensions read from the example."
+    names = set()
+    for nested in filter(inspect.iscode, code.co_consts):
+        instructions = dis.get_instructions(nested)
+        names |= {i.argval for i in instructions if i.opname == "LOAD_GLOBAL"}
+        names |= _globals_of_nested_code(nested)
+    return names
 
 
 @pytest.mark.parametrize(
     "source, expected",
     (
-        (">>> path\n", True),
-        (">>> calculation.path()\n", False),
-        (">>> f(path='folder')\n", False),
-        (">>> path = 'folder'\n>>> print(path)\n", False),
+        (">>> path\n", {"path"}),
+        (">>> path = path / 'folder'\n", {"path"}),
+        (">>> calculation.path()\n", {"calculation"}),
+        (">>> print(path='folder')\n", set()),
+        (">>> path = 'folder'\n>>> print(path)\n", set()),
+        (">>> print(np.pi)\n>>> import numpy as np\n", {"np"}),
+        (">>> import os.path\n>>> os.getcwd()\n", set()),
+        (">>> from py4vasp import demo\n>>> demo.calculation()\n", set()),
+        (">>> y = [x for x in range(3)]\n", set()),
+        (">>> with open('file') as file:\n...     file.read()\n", set()),
+        (">>> def f(x):\n...     return x\n>>> f(1)\n", set()),
+        (">>> def f():\n...     return np.pi\n", {"np"}),
+        (">>> x += 1\n", {"x"}),
+        (">>> for x in x:\n...     pass\n", {"x"}),
+        (">>> y = [x for x in range(3)]\n>>> x\n", {"x"}),
+        (">>> [np for np in np.arange(3)]\n", {"np"}),
+        (">>> f = lambda np: 1\n>>> np.pi\n", {"np"}),
+        (">>> try:\n...     1\n... except OSError as err:\n...     err\n", set()),
     ),
 )
-def test_reads_undefined_path(source, expected):
-    assert _reads_undefined_path(_example_from_source(source, "x.py")) == expected
+def test_undefined_names(source, expected):
+    assert _undefined_names(_example_from_source(source, "x.py")) == expected
 
 
 def _every_module_with_examples():
@@ -314,20 +352,24 @@ def _every_module_with_examples():
     yield _calculation
     for path in sorted(directory.glob("[a-z]*.py")):
         yield importlib.import_module(f"py4vasp._calculation.{path.stem}")
-    yield from (demo, py4vasp._third_party.graph.graph, py4vasp._third_party.view.view)
+    third_party = py4vasp._third_party
+    yield from (third_party.graph.graph, third_party.graph.contour)
+    yield from (third_party.graph.series, third_party.graph.plot)
+    yield from (third_party.graph.mixin, third_party.view.view, _numeric)
+    yield from (demo, broadening, _util_color, _batch, _batch_quantity)
+    yield importlib.import_module("py4vasp._analysis.mlff")
 
 
-def test_no_example_reads_an_undefined_path():
-    # The examples used to rely on a `path` injected by this test, so they failed with
-    # a NameError when a user copied them. Nothing is injected anymore, but the
-    # examples that are not executed would not notice a regression.
-    offenders = sorted(
-        example.name
+def test_every_example_defines_the_names_it_uses():
+    # A user copies an example into a new notebook, where only the names exist that the
+    # example defines. This includes the examples that are not executed.
+    offenders = {
+        example.name: undefined
         for module in _every_module_with_examples()
         for example in find_examples(module)
-        if _reads_undefined_path(example)
-    )
-    assert not offenders, f"{offenders} use a variable path they never define"
+        if (undefined := _undefined_names(example))
+    }
+    assert not offenders
 
 
 def test_examples_found_despite_missing_optional_module(monkeypatch):
@@ -339,20 +381,6 @@ def test_examples_found_despite_missing_optional_module(monkeypatch):
     )
     names = [example.name for example in find_examples(_calculation.structure)]
     assert "py4vasp._calculation.structure.Structure.read" in names
-
-
-# Modules whose examples call demo.calculation but still cannot be collected: their
-# method-level examples build a calculation with py4vasp.Calculation.from_path(".")
-# instead, which has no data to read. They need those examples rewritten onto the demo
-# before they can join the list above; until then they are knowingly excluded here so
-# that a module going uncollected by accident is still reported.
-_EXAMPLES_NOT_RUNNABLE_YET = (
-    "current_density",
-    "density",
-    "exciton_density",
-    "nics",
-    "potential",
-)
 
 
 def _modules_building_their_own_data():
@@ -375,7 +403,22 @@ def test_every_self_contained_example_is_collected():
     collected = {example.name.split(".")[2] for example in _all_calculation_examples()}
     candidates = set(_modules_building_their_own_data())
     assert candidates, "no module builds its own data, so the search above is broken"
-    forgotten = sorted(candidates - collected - set(_EXAMPLES_NOT_RUNNABLE_YET))
+    forgotten = sorted(candidates - collected)
     assert not forgotten, f"examples of {forgotten} are never executed"
-    stale = sorted(set(_EXAMPLES_NOT_RUNNABLE_YET) & collected)
-    assert not stale, f"{stale} are collected now, so drop them from the exclusion"
+
+
+def test_only_known_examples_are_not_executed():
+    # demo.calculation writes no electron-phonon data, so their examples need the
+    # calculation of the user. Do not add a module without a good reason.
+    directory = pathlib.Path(_calculation.__file__).parent
+    names = [
+        f"py4vasp._calculation.{path.stem}" for path in directory.glob("[a-z]*.py")
+    ]
+    with_examples = {
+        name.rpartition(".")[-1]
+        for name in names
+        if _with_examples(find_examples(importlib.import_module(name)))
+    }
+    executed = {example.name.split(".")[2] for example in _all_calculation_examples()}
+    expected = {"electron_phonon_self_energy", "electron_phonon_transport"}
+    assert with_examples - executed == expected

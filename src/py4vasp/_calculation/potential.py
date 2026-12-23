@@ -490,7 +490,7 @@ class Potential(view.Mixin):
             Specifies which potential to plot. Can be any of the valid kinds
             ("total", "ionic", "xc", "hartree"). For "total" and "xc" potentials
             in spin-polarized calculations, you can select "up" or "down" components
-            (e.g., "total_up"). For noncollinear calculations, you can select
+            (e.g., "total(up)"). For noncollinear calculations, you can select
             spin components ("x", "y", "z").
 
         {parameters}
@@ -503,18 +503,28 @@ class Potential(view.Mixin):
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+        >>> noncollinear_calculation = demo.calculation(selection="noncollinear")
+
         Cut a plane through the potential at the origin of the third lattice vector.
 
         >>> calculation.potential.to_contour(c=0)
+        Graph(...)
 
         Plot the Hartree potential in the (100) plane crossing at 0.5 fractional coordinate
 
         >>> calculation.potential.to_contour(selection="hartree", a=0.5)
+        Graph(...)
 
         Plot the sigma_z-component of the xc potential in a 2x2 supercell in the plane
         defined by the first two lattice vectors.
 
-        >>> calculation.potential.to_contour(selection="xc_z", c=0.2, supercell=2)
+        >>> noncollinear_calculation.potential.to_contour("xc(sigma_z)", c=0.2, supercell=2)
+        Graph(...)
         """
         return merge_default(
             self._source,
@@ -568,14 +578,22 @@ class Potential(view.Mixin):
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run a magnetic calculation with VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation(selection="noncollinear")
+
         Plot the magnetization of the total potential in the a-b plane
 
         >>> calculation.potential.to_quiver(c=0)
+        Graph(...)
 
         Plot the magnetization of the xc potential in the (010) plane
         crossing at 0.25 fractional coordinate, using a 2x2 supercell.
 
         >>> calculation.potential.to_quiver(selection="xc", b=0.25, supercell=2)
+        Graph(...)
         """
         return merge_default(
             self._source,

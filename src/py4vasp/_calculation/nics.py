@@ -247,7 +247,7 @@ class Nics(view.Mixin):
     >>> print(calculation.nics)
     nucleus-independent chemical shift:...
 
-    For your own postprocessing, you can read the band data into a Python
+    For your own postprocessing, you can read the chemical shift into a Python
     dictionary:
 
     >>> calculation.nics.read()
@@ -407,7 +407,7 @@ class Nics(view.Mixin):
         selection : str | None
             Axis along which to plot.
             Can be one of "xx", "xy", ...
-            Can also be "isotropic" to plot the trace.
+            Can also be "isotropic" to plot one third of the trace.
             If selection is None, it defaults to "isotropic".
         supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
@@ -433,19 +433,26 @@ class Nics(view.Mixin):
 
         Examples
         --------
-        >>> from py4vasp import calculation
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
 
         Plot the isotropic chemical shift as a 3d isosurface.
 
         >>> calculation.nics.plot()
+        View(...)
 
         Plot the chemical shift with "xx" selection as a 3d isosurface.
 
         >>> calculation.nics.plot(selection="xx")
+        View(...)
 
         Plot the isotropic chemical shift with specified isolevel as a 3d isosurface.
 
         >>> calculation.nics.plot(isolevel=0.6)
+        View(...)
         """
         return merge_default(
             self._source,
@@ -478,7 +485,7 @@ class Nics(view.Mixin):
         selection : str | None
             Axis along which to plot.
             Can be one of "xx", "xy", ...
-            Can also be "isotropic" to plot the trace.
+            Can also be "isotropic" to plot one third of the trace.
             If selection is None, it defaults to "isotropic".
         supercell : int | ArrayLike | None
             If present the data is replicated the specified number of times along each
@@ -493,29 +500,37 @@ class Nics(view.Mixin):
 
         Examples
         --------
-        >>> from py4vasp import calculation
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
 
         Cut a plane through the isotropic chemical shift at the origin of the third
         lattice vector.
 
         >>> calculation.nics.to_contour(c=0)
+        Graph(...)
 
         Replicate a plane in the middle of the second lattice vector 2 times in each
         direction.
 
         >>> calculation.nics.to_contour(b=0.5, supercell=2)
+        Graph(...)
 
         Take a slice of the chemical shift with "xy" selection along the first lattice
         vector and rotate it such that the plane normal aligns with the x axis.
 
-        >>> calculation.nics.to_contour(a=0.3, selection=0.3, normal="x")
+        >>> calculation.nics.to_contour(a=0.3, selection="xy", normal="x")
+        Graph(...)
 
         Cut a plane through the isotropic chemical shift at the origin of the third
         lattice vector, then show isosurface level values along contour lines.
 
-        >>> plot = calculation.nics.to_contour(c=0, selection=0.3, normal="x")
-        >>> plot.series[0].show_contour_values = True
-        >>> plot.show()
+        >>> graph = calculation.nics.to_contour(c=0)
+        >>> graph.series[0].show_contour_values = True
+        >>> graph
+        Graph(...)
         """
         return merge_default(
             self._source,

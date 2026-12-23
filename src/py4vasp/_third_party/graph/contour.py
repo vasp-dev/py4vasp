@@ -280,7 +280,8 @@ class Contour(trace.Trace):
         --------
         Generate a monochrome heatmap
 
-        >>> from py4vasp.graph import Lattice
+        >>> import numpy as np
+        >>> from py4vasp.graph import Contour, Lattice
         >>> lattice = Lattice(vectors=np.array([[3.0, 0.0], [0.0, 3.0]]))
         >>> data = np.random.rand(50, 50)
         >>> heatmap = Contour(data, lattice, "heatmap", color_scheme="monochrome")

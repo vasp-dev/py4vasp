@@ -130,8 +130,8 @@ is a good template. Key patterns:
   method on `RawDataFactory` in `tests/conftest.py`, so `raw_data.<quantity>()`
   exists for your test.
 - **Public methods** get a numpy-style docstring with a **runnable** doctest —
-  `tests/test_doctest.py` executes examples from `_calculation` with `path` and
-  `py4vasp` injected as globals, so the example must build its own data.
+  `tests/test_doctest.py` executes examples from `_calculation` without any
+  predefined names, so the example must import what it uses and build its own data.
 - **Exceptions** come from `py4vasp.exception`; user selections go through
   `select.Tree` / `index.Selector`.
 - **Optional deps:** guard tests needing extras with

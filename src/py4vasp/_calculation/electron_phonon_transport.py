@@ -152,6 +152,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         --------
         To get the isotropic average of the electronic conductivity of the first instance:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport[0].electronic_conductivity()
 
         To get the electronic conductivity in the xx direction of all instances
@@ -183,6 +184,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         --------
         To get the isotropic average of the mobility of the first instance:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport[0].mobility()
 
         To get the mobility in the xx direction of all instances
@@ -214,6 +216,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         --------
         To get the isotropic average of the Seebeck coefficient of the first instance:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport[0].seebeck()
 
         To get the Seebeck coefficient in the xx direction of all instances
@@ -245,6 +248,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         --------
         To get the isotropic average of the Peltier coefficient of the first instance:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport[0].peltier()
 
         To get the Peltier coefficient in the xx direction of all instances
@@ -279,6 +283,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         To get the isotropic average of the electronic thermal conductivity of the
         first instance:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport[0].electronic_thermal_conductivity()
 
         To get the electronic thermal conductivity in the xx direction of all instances
@@ -317,6 +322,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
         --------
         To get the figure of merit of the first instance:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport[0].figure_of_merit()
         """
         seebeck = self.seebeck()
@@ -630,6 +636,7 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
         --------
         To select all instances with a sum of 800 bands, you can use:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport.select("nbands_sum=800")
 
         To select instances with a specific scattering approximation, such as SERTA:
@@ -674,6 +681,7 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
         To plot the mobility as a function of the chemical potential tag for all
         available temperatures, you can use:
 
+        >>> from py4vasp import calculation
         >>> calculation.electron_phonon.transport.to_graph("mobility")
 
         To plot the Seebeck coefficient in the xx direction at a specific temperature
