@@ -13,9 +13,9 @@ from py4vasp._calculation.dispatch import (
     INPUT_FILES,
     ArchiveSource,
     FileSource,
-    Group,
     TemporarySource,
     _availability_quantity_of,
+    make_group,
 )
 from py4vasp._raw.data import CalculationMetaData, _DatabaseData
 from py4vasp._raw.definition import unique_selections as _schema_unique_selections
@@ -430,7 +430,7 @@ instead of the constructor Calculation()."""
         if name in _REGISTRY:
             entry = _REGISTRY[name]
             if isinstance(entry, dict):
-                return Group(self._source, entry)
+                return make_group(name, self._source, entry)
             return entry(source=self._source, quantity_name=entry._quantity_name)
         raise AttributeError(f"'Calculation' has no attribute '{name}'")
 

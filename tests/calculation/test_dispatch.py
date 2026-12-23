@@ -5,13 +5,14 @@ import copy
 import dataclasses
 import gc
 import pathlib
+import pydoc
 import shutil
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
 
-from py4vasp import Calculation, demo, exception, raw
+from py4vasp import Calculation, _calculation, calculation, demo, exception, raw
 from py4vasp._calculation.dispatch import (
     _REGISTRY,
     ArchiveSource,
@@ -31,6 +32,7 @@ from py4vasp._calculation.dispatch import (
     check_single_step,
     count_steps,
     data_available,
+    make_group,
     merge_default,
     merge_graphs,
     merge_strings,
@@ -1028,7 +1030,8 @@ class _FakeDispatcher:
 
 
 class _FakeDispatcher2:
-    """Another fake dispatcher for testing Group."""
+    """Another fake dispatcher
+    for testing Group. The second sentence is not part of the summary."""
 
     _quantity_name = "fake2"
 
@@ -1041,6 +1044,8 @@ class _FakeDispatcher2:
 
 
 class TestGroup:
+    QUANTITIES = {"fake": _FakeDispatcher, "fake2": _FakeDispatcher2}
+
     def test_attribute_access_instantiates_dispatcher(self):
         source = DataSource({"value": 1})
         group = Group(source, {"fake": _FakeDispatcher})
@@ -1086,6 +1091,36 @@ class TestGroup:
             "fake",
             "fake2",
         ]
+
+    def test_help_lists_the_quantities(self):
+        # help describes the class of an object, so it has to know the quantities
+        group = make_group("fakes", DataSource({"value": 1}), self.QUANTITIES)
+        help_ = pydoc.render_doc(group, renderer=pydoc.plaintext)
+        assert "calculation.fakes.fake" in help_
+        assert "Fake dispatcher for testing Group." in help_
+        assert "calculation.fakes.fake2" in help_
+        assert "Another fake dispatcher for testing Group." in help_
+        assert "second sentence" not in help_
+
+    def test_quantity_without_docstring_is_listed(self):
+        class Undocumented:
+            pass
+
+        group = make_group("fakes", DataSource(None), {"undocumented": Undocumented})
+        assert "calculation.fakes.undocumented" in group.__doc__
+
+    def test_groups_do_not_share_their_help(self):
+        source = DataSource({"value": 1})
+        first = make_group("first", source, {"fake": _FakeDispatcher})
+        second = make_group("second", source, {"fake": _FakeDispatcher})
+        assert isinstance(first, Group)
+        assert "first" in first.__doc__ and "first" not in second.__doc__
+
+    @pytest.mark.parametrize("name", _calculation.GROUPS)
+    def test_help_of_calculation_describes_the_group(self, name):
+        group = getattr(calculation, name)
+        for member in _calculation.GROUPS[name]:
+            assert f"calculation.{name}.{member}" in type(group).__doc__
 
     def test_unknown_attribute_raises_attribute_error(self):
         source = DataSource({"value": 1})

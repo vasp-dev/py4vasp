@@ -1305,11 +1305,36 @@ def check_single_step(steps):
     raise exception.IncorrectUsage(message)
 
 
-class Group:
-    """Thin namespace for nested quantities (e.g. phonon.dos, phonon.band).
+def make_group(name, source, quantities):
+    """Create the group of the given name, whose help() describes its quantities.
 
-    On attribute access, instantiates the dispatcher class with the source.
+    Python reads the text for help() from the class and not from the object, so every
+    group needs a class of its own.
     """
+    documentation = _describe_group(name, quantities)
+    group_class = type(name, (Group,), {"__doc__": documentation})
+    return group_class(source, quantities)
+
+
+def _describe_group(name, quantities):
+    lines = [f"The quantities in the group {name}.", ""]
+    for member, cls in sorted(quantities.items()):
+        lines.append(f"calculation.{name}.{member}")
+        lines.append(f"    {_first_sentence(cls.__doc__)}")
+    lines.extend(["", "Use help on one of these quantities to learn what it provides."])
+    return "\n".join(lines)
+
+
+def _first_sentence(docstring):
+    paragraph, *_ = (docstring or "").strip().split("\n\n")
+    sentence, separator, _ = " ".join(paragraph.split()).partition(". ")
+    return sentence + separator.strip()
+
+
+class Group:
+    # Thin namespace for nested quantities (e.g. phonon.dos, phonon.band). On attribute
+    # access, instantiates the dispatcher class with the source. This is a comment because
+    # make_group provides the documentation for the user.
 
     def __init__(self, source, quantities):
         self._source = source
