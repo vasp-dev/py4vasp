@@ -51,7 +51,7 @@ class PoscarParser:
 The file does not look like a POSCAR: {error}. A POSCAR contains a comment line, a
 scaling factor, three lattice vectors, the number of ions per type, the coordinate
 system, and one line per ion. Please check that you selected the right file."""
-            raise exception.IncorrectUsage(message) from error
+            raise exception._InvalidPoscar(message) from error
         except StopIteration as error:
             # the mandatory parts consume the lines with next, so an incomplete file
             # exhausts the iterator; the optional parts handle that case themselves
@@ -59,7 +59,7 @@ system, and one line per ion. Please check that you selected the right file."""
 The POSCAR ended before all required parts were read. A POSCAR contains a comment
 line, a scaling factor, three lattice vectors, the number of ions per type, the
 coordinate system, and one line per ion. Please check that the file is complete."""
-            raise exception.IncorrectUsage(message) from error
+            raise exception._InvalidPoscar(message) from error
 
     def _parse_mandatory_and_optional_lines(self):
         remaining_lines = iter(self.poscar_lines)

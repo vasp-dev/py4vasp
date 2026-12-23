@@ -536,11 +536,13 @@ def _explain_missing_data(source, quantity_name, selection):
     return _missing_data_message(quantity_name, selection, missing, complete)
 
 
-# accessing a source raises one of these when its data is not there
+# accessing a source raises one of these when its data is not there or not readable
 UNAVAILABLE_EXCEPTIONS = (
     exception.FileAccessError,
     exception.OutdatedVaspVersion,
     exception.NoData,
+    exception.ParserError,
+    exception._InvalidPoscar,
     FileNotFoundError,
 )
 

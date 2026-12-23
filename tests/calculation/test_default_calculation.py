@@ -77,6 +77,25 @@ def test_selections_only_available_from_file(tmp_path):
     assert "poscar" not in actual["structure"]
 
 
+INVALID_POSCARS = {
+    "not a POSCAR": ("comment\nno number\n", exception.IncorrectUsage),
+    "incomplete": ("comment\n1.0\n", exception.IncorrectUsage),
+    "wrong scaling factor": ("comment\n1.0 2.0\n", exception.ParserError),
+}
+
+
+@pytest.mark.parametrize("poscar, error", INVALID_POSCARS.values(), ids=INVALID_POSCARS)
+def test_invalid_poscar_is_unavailable(tmp_path, poscar, error):
+    calc = demo.calculation(tmp_path / "demo_calculation")
+    expected = calc.selections(only_available=True)
+    (calc.path() / "POSCAR").write_text(poscar)
+    assert calc.selections(only_available=True) == expected
+    assert calc.is_available()["structure"]["poscar"] is False
+    # reading the source explains what is wrong with the file
+    with pytest.raises(error):
+        calc.structure.read(selection="poscar")
+
+
 def test_selections_evaluable(tmp_path):
     calculation = demo.calculation(tmp_path / "demo_calculation")
     # selections with method parameter should work and return available sources
