@@ -45,6 +45,8 @@ def _write_dataset(h5f, target, data, valid_indices=None):
             if check.is_none(item):
                 continue  # field absent for this index (e.g. CRTA nbands_sum/delta)
             expanded_target = target.format(index)
+            if expanded_target in h5f:
+                continue  # another quantity or source shares this dataset
             h5f[expanded_target] = _encode_strings(item)
     else:
         h5f[target] = _encode_strings(data)
