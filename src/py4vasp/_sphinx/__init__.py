@@ -9,10 +9,14 @@ from docutils import nodes
 from docutils.parsers.rst import Directive
 from docutils.statemachine import ViewList
 from jinja2 import Template
+from sphinx.util import logging
 from sphinx.util.typing import stringify_annotation
 
 from py4vasp import _calculation, exception
 from py4vasp._sphinx.builder import HugoBuilder
+from py4vasp._util import convert
+
+logger = logging.getLogger(__name__)
 
 
 class JinjaDirective(Directive):
@@ -142,6 +146,33 @@ def skip_handlers(app, what, name, obj, skip, options):
     return True if obj.__module__.startswith("py4vasp._calculation") else None
 
 
+def resolve_quantity(app, env, node, contnode):
+    """Link the name a user types, e.g. calculation.phonon.band, to its documentation.
+
+    The docstrings use these names because help() shows them as they are and nobody can
+    type the path to the class that implements the quantity.
+    """
+    target = node.get("reftarget", "")
+    if node.get("refdomain") != "py" or not target.startswith("calculation."):
+        return None
+    path = _path_to_implementation(target)
+    arguments = node["refdoc"], app.builder, "obj", path, node, contnode
+    reference = env.get_domain("py").resolve_xref(env, *arguments)
+    if reference is None:
+        message = "%s is not a quantity or one of its methods"
+        logger.warning(message, target, location=node)
+    return reference
+
+
+def _path_to_implementation(target):
+    _, *names = target.split(".")
+    if names[0] in _calculation.GROUPS:
+        names = ["_".join(names[:2]), *names[2:]]
+    quantity, *members = names
+    class_name = convert.to_camelcase(quantity)
+    return ".".join(["py4vasp._calculation", quantity, class_name, *members])
+
+
 def setup(app):
     app.add_builder(HugoBuilder)
     app.add_config_value("py4vasp_testing", False, "env")
@@ -151,4 +182,5 @@ def setup(app):
     app.setup_extension("sphinx.ext.autodoc")
     app.connect("autodoc-process-signature", show_plain_types)
     app.connect("autodoc-skip-member", skip_handlers)
+    app.connect("missing-reference", resolve_quantity)
     app.connect("build-finished", on_build_finished)

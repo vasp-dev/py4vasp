@@ -629,7 +629,7 @@ class Raman(graph.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.phonon_mode.PhononMode :
+    calculation.phonon.mode :
         The same modes with their eigenvalues and their displacement patterns, where an
         unstable mode is reported as an imaginary frequency.
 

@@ -213,11 +213,11 @@ class ForceConstant:
 
     See Also
     --------
-    py4vasp._calculation.neighbor_list.NeighborList :
+    calculation.neighbor_list :
         The distance between the two atoms of each element of Φ. Use it to plot how the
         force constants decay with distance; it is correct for tilted cells, where the
         minimum-image convention ``d - np.rint(d)`` is not.
-    py4vasp._calculation.phonon_band.PhononBand :
+    calculation.phonon.band :
         The vibrational modes these force constants determine.
     """
 
@@ -382,7 +382,7 @@ class ForceConstant:
         The frequencies follow from the dynamical matrix, i.e. the force constants
         divided by the square root of the masses of both atoms. py4vasp reports them as
         the energy ħω in eV like every other energy, so the numbers compare directly to
-        :py:meth:`py4vasp._calculation.phonon_mode.PhononMode.frequencies`. Multiply
+        :py:meth:`calculation.phonon.mode.frequencies`. Multiply
         with 241.798934781 to get THz or with 8065.610420 to get cm⁻¹; these are the
         factors VASP and :py:meth:`to_molden` use.
 

@@ -150,7 +150,7 @@ class PhononBand(graph.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.phonon_mode.PhononMode :
+    calculation.phonon.mode :
         Animates the modes behind these branches. Select its "dispersion" source to
         watch how the atoms move at a particular **q** point of this path.
     """

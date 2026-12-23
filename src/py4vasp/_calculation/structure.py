@@ -787,7 +787,7 @@ class Structure(view.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.neighbor_list.NeighborList :
+    calculation.neighbor_list :
         How far apart the atoms of this structure are, with the periodic images resolved
         for you.
 

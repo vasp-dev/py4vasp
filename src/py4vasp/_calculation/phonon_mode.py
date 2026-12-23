@@ -430,9 +430,11 @@ class PhononMode(view.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.phonon_band.PhononBand :
+    calculation.phonon.band :
         Plots the frequencies of these modes along a path through the Brillouin zone,
         where an unstable mode is drawn as a negative energy instead.
+    calculation.force_constant :
+        The force constants that determine the modes at the zone centre.
 
     Examples
     --------

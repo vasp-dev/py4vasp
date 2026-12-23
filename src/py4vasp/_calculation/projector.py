@@ -83,7 +83,7 @@ def projection_axes(selections):
     Returns
     -------
     list[dict]
-        The axes as :mod:`py4vasp._util.form` describes them.
+        The name and the options of every axis.
     """
     names = [name for name in ("atom", "orbital", "spin") if name in selections]
     return form.axes_from_selections(selections, names)

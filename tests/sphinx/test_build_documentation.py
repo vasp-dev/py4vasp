@@ -126,6 +126,40 @@ def test_no_page_documents_a_handler(pages):
     assert not documented
 
 
+@pytest.mark.parametrize("markup", ["py4vasp._", "’’k"])
+def test_no_page_shows_internal_paths_or_wiki_markup(pages, markup):
+    # the pages about the architecture explain the internals to developers
+    lines = [
+        (url, line)
+        for url, page in pages.items()
+        if not url.startswith("architecture")
+        for line in visible_text(page).splitlines()
+        if markup in line
+    ]
+    assert not lines
+
+
+@pytest.mark.parametrize(
+    "url, link",
+    [
+        ("structure", "[`calculation.neighbor_list`](../neighbor_list#"),
+        ("raman", "[`calculation.phonon.mode`](../phonon_mode#"),
+        (
+            "force_constant",
+            "[`calculation.phonon.mode.frequencies()`](../phonon_mode#PhononMode-frequencies)",
+        ),
+    ],
+)
+def test_name_of_quantity_links_to_its_page(pages, url, link):
+    assert link in pages[f"calculation/{url}"]
+
+
+def visible_text(page):
+    "The text without examples, attributes of shortcodes, and targets of links."
+    without_shortcodes = SHORTCODE.sub("", CODE_BLOCK.sub("", page))
+    return re.sub(r"\]\([^()\s]*\)", "]", without_shortcodes)
+
+
 def test_every_page_has_a_weight(pages):
     assert not [url for url, page in pages.items() if "HUGO_WEIGHT" in page]
 
