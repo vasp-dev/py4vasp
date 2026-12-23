@@ -198,6 +198,16 @@ def test_instance_from_file(raw_band_gap, write_calculation, Assert):
     assert_instances_agree(selected, expected[2], Assert)
 
 
+def test_select_chemical_potential_from_file(raw_band_gap, write_calculation):
+    calculation = write_calculation(default=raw_band_gap)
+    carrier_den = raw_band_gap.chemical_potential.carrier_den[0]
+    selection = f"selfen_carrier_den={carrier_den}"
+    selected = calculation.electron_phonon.bandgap.select(selection)
+    assert len(selected) > 0
+    for instance in selected:
+        assert instance.read_metadata()["selfen_carrier_den"] == carrier_den
+
+
 def assert_instances_agree(actual, expected, Assert):
     assert str(actual) == str(expected)
     actual_data = actual.to_dict()
