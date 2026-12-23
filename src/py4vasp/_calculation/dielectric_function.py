@@ -321,10 +321,10 @@ class DielectricFunction(graph.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.optics.Optics :
+    calculation.optics :
         Transmission, absorption, reflectivity and the perceived color, all derived from
         this dielectric function and selected the same way.
-    py4vasp._calculation.dielectric_tensor.DielectricTensor :
+    calculation.dielectric_tensor :
         The macroscopic tensor in the static limit, rather than its frequency dependence.
 
     Examples

@@ -146,10 +146,20 @@ def test_annotations_keep_accepting_what_they_accepted_before(parameter, type_):
         routine, id_ = routine.values[0], routine.id
         if parameter not in inspect.signature(routine).parameters:
             continue
-        hint = typing.get_type_hints(routine).get(parameter, typing.Any)
+        # some routines return a type of an optional package, which cannot be resolved
+        annotation = inspect.signature(routine).parameters[parameter].annotation
+        hint = _resolve(annotation, routine)
         if not _accepts(hint, type_):
             rejecting.append(f"{id_}: {docstring.format_type(hint)}")
     assert rejecting == []
+
+
+def _resolve(annotation, routine):
+    if annotation is inspect.Parameter.empty:
+        return typing.Any
+    holder = types.SimpleNamespace(__annotations__={"parameter": annotation})
+    namespace = routine.__globals__
+    return typing.get_type_hints(holder, namespace)["parameter"]
 
 
 def _accepts(annotation, type_):

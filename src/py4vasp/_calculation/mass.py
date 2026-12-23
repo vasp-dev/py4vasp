@@ -8,8 +8,8 @@ from py4vasp._util import masses
 class Mass:
     """The masses py4vasp uses for the atoms when it undoes the mass weighting.
 
-    The normal modes of :py:class:`~py4vasp._calculation.force_constant.ForceConstant`
-    and :py:class:`~py4vasp._calculation.phonon_mode.PhononMode` depend on the mass
+    The normal modes of :py:class:`calculation.force_constant`
+    and :py:class:`calculation.phonon.mode` depend on the mass
     of every atom. Their methods take an argument `masses` that defaults to the
     standard atomic weight of the element, i.e. the mass IUPAC reports for the isotope
     mixture found on earth. VASP uses the POMASS of the POTCAR instead, which agrees

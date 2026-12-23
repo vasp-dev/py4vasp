@@ -3,6 +3,7 @@
 import ast
 import doctest
 import importlib
+import inspect
 import pathlib
 import tempfile
 from unittest.mock import patch
@@ -49,7 +50,18 @@ from py4vasp._third_party import numeric as _numeric
 from py4vasp._util import color as _util_color
 from py4vasp._util import import_
 
-finder = doctest.DocTestFinder()
+
+class _ExampleFinder(doctest.DocTestFinder):
+    def _from_module(self, module, object):
+        # Every quantity has its own copy of routines like to_csv, which shows the
+        # arguments of this quantity. The examples are the ones of the mixin, so it
+        # suffices to run them there.
+        if inspect.isfunction(object):
+            return object.__globals__ is module.__dict__
+        return super()._from_module(module, object)
+
+
+finder = _ExampleFinder()
 
 
 def find_examples(obj):

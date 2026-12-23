@@ -628,7 +628,7 @@ first access.
        def __getattr__(self, name: str):
            entry = _REGISTRY[name]
            if isinstance(entry, dict):
-               return Group(self._source, entry)
+               return make_group(name, self._source, entry)
            return entry(source=self._source, quantity_name=entry._quantity_name)
 
 

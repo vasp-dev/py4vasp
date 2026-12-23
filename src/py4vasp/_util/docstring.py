@@ -99,6 +99,22 @@ def parse(text: str | None) -> Docstring:
     )
 
 
+def copy_parameters(source: str | None, target: str | None) -> str:
+    """Return the target docstring with the parameters that the source describes.
+
+    Both have to be cleaned docstrings. The other sections of the target are kept; if the
+    source does not describe any parameters, the result has no such section.
+    """
+    _, sections = _split_sections((source or "").expandtabs().splitlines())
+    parameters = sections.get("Parameters")
+    preamble, sections = _split_sections((target or "").expandtabs().splitlines())
+    sections.pop("Parameters", None)
+    if parameters:
+        sections = {"Parameters": parameters, **sections}
+    parts = [f"{name}\n{'-' * len(name)}\n{text}" for name, text in sections.items()]
+    return "\n\n".join([_join(preamble), *parts])
+
+
 def _split_sections(lines):
     preamble, sections = [], {}
     current = preamble

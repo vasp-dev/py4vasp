@@ -204,6 +204,7 @@ _STOP_BEFORE_THE_SELECTION = {
     "bader_charge": "it needs the basins from bader_analysis",
     "band.to_quiver": "the demo bands lie on no grid of k points",
     "partial_density.plot": "without spin polarization, it ignores the selection",
+    "partial_density.to_ngl": "without spin polarization, it ignores the selection",
     "partial_density.to_numpy": "without spin polarization, it ignores the selection",
     "partial_density.to_view": "without spin polarization, it ignores the selection",
 }

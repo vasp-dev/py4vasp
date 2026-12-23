@@ -236,7 +236,7 @@ class DielectricTensor:
         A phonon calculation of a polar material needs the dielectric tensor to
         describe the long-range dipole-dipole interaction, e.g., the LO-TO splitting.
         Copy the returned text into the INCAR file of that calculation together with
-        :py:meth:`~py4vasp._calculation.born_effective_charge.BornEffectiveCharge.to_INCAR`.
+        :py:meth:`calculation.born_effective_charge.to_INCAR`.
         The text ends with a newline, so you can concatenate it with other INCAR tags.
         VASP uses the tag only if the INCAR also sets ``LPHON_POLAR = .TRUE.``;
         without it the phonons are computed without the dipole-dipole correction.

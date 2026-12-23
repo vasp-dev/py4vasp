@@ -59,7 +59,7 @@ def of(elements) -> np.ndarray:
     ----------
     elements : Sequence[str]
         The chemical symbol of every atom, e.g. the "elements" that
-        :py:meth:`py4vasp._calculation.structure.Structure.read` reports.
+        :py:meth:`calculation.structure.read` reports.
 
     Returns
     -------

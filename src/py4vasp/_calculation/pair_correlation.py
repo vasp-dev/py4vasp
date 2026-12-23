@@ -160,7 +160,7 @@ class PairCorrelation(graph.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.neighbor_list.NeighborList :
+    calculation.neighbor_list :
         The individual pairs behind this distribution, with the distance and the
         periodic image of each one, for a single step.
 

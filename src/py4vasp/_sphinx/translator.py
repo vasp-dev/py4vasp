@@ -629,9 +629,7 @@ date = "{current_date}"
         The anchors have to agree with the ones that the shortcodes define.
         """
         target = self.python_objects[name]
-        # The website does not include the hidden pages. They duplicate the class that
-        # is documented in the page with the same name.
-        page = _get_url(target.docname.removeprefix("hidden/"))
+        page = _get_url(target.docname)
         link = posixpath.relpath(page, _get_url(self.document.source))
         *breadcrumbs, name = _get_breadcrumbs_from_name(name)
         if target.objtype in ("method", "property", "attribute"):
@@ -814,7 +812,7 @@ date = "{current_date}"
     # Footnote handling methods
 
     def visit_footnote_reference(self, node):
-        self.content += self.content.strip() + "[^"
+        self.content = self.content.rstrip() + "[^"
 
     def depart_footnote_reference(self, node):
         self.content += "]"

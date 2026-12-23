@@ -1,5 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import inspect
+import pickle
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -255,3 +257,114 @@ def test_multiple_graphs_merged_by_plot():
     assert result[0].label == "first"
     assert result[1].label == "second foo"
     assert result[2].label == "second bar"
+
+
+class Documented(graph.Mixin):
+    _path = Path("folder")
+
+    def to_graph(self, selection: str | None = None, *, width: float = 0.5):
+        """Draw the example.
+
+        Parameters
+        ----------
+        selection
+            Choose what is drawn.
+        width
+            The width of the lines.
+
+        Returns
+        -------
+        -
+            Not part of the parameters.
+        """
+
+
+FORWARDED = ("plot", "to_plotly", "to_matplotlib", "to_frame")
+
+
+@pytest.mark.parametrize("name", FORWARDED)
+def test_signature_shows_arguments_of_to_graph(name):
+    signature = inspect.signature(getattr(Documented, name))
+    expected = inspect.signature(Documented.to_graph)
+    assert signature.parameters == expected.parameters
+    generic = inspect.signature(getattr(graph.Mixin, name))
+    assert signature.return_annotation == generic.return_annotation
+    bound = inspect.signature(getattr(Documented(), name))
+    assert list(bound.parameters) == ["selection", "width"]
+
+
+@pytest.mark.parametrize("name", FORWARDED)
+def test_documentation_describes_parameters_of_to_graph(name):
+    documentation = inspect.getdoc(getattr(Documented, name))
+    generic = inspect.getdoc(getattr(graph.Mixin, name))
+    assert documentation.splitlines()[0] == generic.splitlines()[0]
+    assert "selection\n    Choose what is drawn." in documentation
+    assert "width\n    The width of the lines." in documentation
+    assert documentation.count("Parameters\n----------") == 1
+    assert "*args" not in documentation
+    assert "Not part of the parameters" not in documentation
+    assert ("Returns\n-------" in documentation) == ("Returns\n-------" in generic)
+
+
+def test_annotations_given_as_strings_are_resolved():
+    # they refer to the module of to_graph, where the names may differ
+    class Postponed(graph.Mixin):
+        def to_graph(self, path: "Path | None" = None, other: "Undefined" = None):
+            pass
+
+    parameters = inspect.signature(Postponed.plot).parameters
+    assert parameters["path"].annotation == Path | None
+    assert parameters["other"].annotation == "Undefined"
+
+
+def test_generic_routines_are_not_modified():
+    assert list(inspect.signature(graph.Mixin.plot).parameters) == [
+        "self",
+        "args",
+        "kwargs",
+    ]
+    assert "*args" in graph.Mixin.plot.__doc__
+
+
+@pytest.mark.parametrize("name", FORWARDED)
+def test_undocumented_to_graph_leaves_no_wrong_parameters(name):
+    documentation = inspect.getdoc(getattr(WithArguments, name))
+    assert "Parameters\n----------" not in documentation
+    assert list(inspect.signature(getattr(WithArguments, name)).parameters) == [
+        "self",
+        "mandatory",
+        "optional",
+    ]
+
+
+def test_specialized_routine_is_kept():
+    class Specialized(Documented):
+        def plot(self, color):
+            "Specialized plot."
+
+        def to_graph(self, color):
+            "Specialized graph."
+
+    class Child(Specialized):
+        def to_graph(self, other):
+            "Another graph."
+
+    assert Specialized.plot.__doc__ == Child.plot.__doc__ == "Specialized plot."
+    assert list(inspect.signature(Child.to_frame).parameters) == ["self", "other"]
+
+
+def test_routine_can_be_disabled():
+    class Disabled(graph.Mixin):
+        to_frame = None
+
+        def to_graph(self, selection):
+            pass
+
+    assert Disabled.to_frame is None
+    assert list(inspect.signature(Disabled.plot).parameters) == ["self", "selection"]
+
+
+def test_routines_belong_to_the_class_that_documents_them():
+    assert pickle.loads(pickle.dumps(Documented.plot)) is Documented.plot
+    assert Documented.plot.__qualname__ == "Documented.plot"
+    assert Documented.plot is not ExampleGraph.plot
