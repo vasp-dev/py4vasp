@@ -20,6 +20,8 @@ from py4vasp._raw.write import write
 
 __all__ = ["calculation"]
 
+_SEED = 20140214  # any number is fine, but another one changes the example figures
+
 
 def calculation(
     path: Optional[Path] = None, selection: Optional[str] = None
@@ -30,9 +32,10 @@ def calculation(
     directory contains the HDF5 files vaspout.h5 and vaspwave.h5 but none of the text
     files like INCAR or POSCAR. The numbers are made up to be consistent with each
     other and to illustrate the features of py4vasp; they are not the result of a real
-    VASP calculation, so do not compare them to a physical reference. The default data
-    combine quantities that come from different kinds of VASP runs, e.g., a relaxation
-    and a phonon dispersion, which a single run would not produce together.
+    VASP calculation, so do not compare them to a physical reference. Every call
+    generates the same numbers. The default data combine quantities that come from
+    different kinds of VASP runs, e.g., a relaxation and a phonon dispersion, which a
+    single run would not produce together.
 
     Parameters
     ----------
@@ -92,7 +95,8 @@ def _write_data_to_directory(generator, path):
     wavefilename = path / DEFAULT_WAVEFILE
     with h5py.File(filename, "w") as h5f:
         with h5py.File(wavefilename, "w") as wavef:
-            _write_calculation_data(generator, h5f, waveh5f=wavef)
+            with _demo.reproducible_random_data(_SEED):
+                _write_calculation_data(generator, h5f, waveh5f=wavef)
 
 
 def _find_generator(selection):

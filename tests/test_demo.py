@@ -4,9 +4,11 @@ import gc
 import warnings
 from unittest.mock import patch
 
+import h5py
+import numpy as np
 import pytest
 
-from py4vasp import Calculation, demo, exception
+from py4vasp import Calculation, _demo, demo, exception
 from py4vasp._calculation.dos import Dos
 from py4vasp._third_party.graph import Graph
 
@@ -180,3 +182,48 @@ def test_default_calculation_reports_the_kpoints_opt_it_contains():
     calculation = demo.calculation()
     assert calculation.band.read("kpoints_opt")  # the demo has kpoints_opt bands
     assert calculation.run_info.read()["LKPOINTS_OPT"] is True
+
+
+@pytest.mark.parametrize("selection", [key for key in demo._DATA_GENERATORS if key])
+def test_data_is_reproducible(selection):
+    # so that a figure changes only if the user changes something
+    first = read_all_datasets(demo.calculation(selection=selection))
+    second = read_all_datasets(demo.calculation(selection=selection))
+    assert first.keys() == second.keys()
+    assert len(first) > 0
+    different = [
+        name for name in first if not np.array_equal(first[name], second[name])
+    ]
+    assert not different
+
+
+def read_all_datasets(calculation):
+    datasets = {}
+
+    def read_dataset(name, item):
+        if isinstance(item, h5py.Dataset):
+            datasets[item.file.filename.rpartition("/")[2], name] = item[()]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the files are temporary
+        path = calculation.path()
+    for filename in ("vaspout.h5", "vaspwave.h5"):
+        with h5py.File(path / filename, "r") as h5f:
+            h5f.visititems(read_dataset)
+    return datasets
+
+
+def test_random_numbers_of_the_user_are_not_affected():
+    np.random.seed(42)
+    expected = np.random.random(3)
+    np.random.seed(42)
+    demo.calculation(selection="spin_texture")
+    assert np.array_equal(np.random.random(3), expected)
+
+
+def test_random_data_differs_outside_of_the_demo_calculation():
+    # the tests use random data to notice that py4vasp reads the wrong quantity
+    demo.calculation(selection="perovskite")
+    first = _demo.wrap_random_data((3, 3))
+    second = _demo.wrap_random_data((3, 3))
+    assert not np.array_equal(first, second)
