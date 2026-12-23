@@ -325,8 +325,9 @@ class ElectronPhononBandgap(InstancesOfSource, abc.Sequence):
         list[BandgapInstance]
             Instances that match the selection criteria.
         """
-        with self._open_handler() as handler:
-            return [self._attach(instance) for instance in handler.select(selection)]
+        with self._source.access(self._quantity_name) as raw:
+            instances = self._handler_factory(raw).select(selection)
+        return [self._attach(instance) for instance in instances]
 
     def _is_available(self, raw_data, selection=None, method=None) -> bool:
         if not is_available_raw(self._quantity_name, raw_data, selection=selection):

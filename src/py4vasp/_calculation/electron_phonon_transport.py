@@ -684,8 +684,9 @@ class ElectronPhononTransport(InstancesOfSource, abc.Sequence, graph.Mixin):
 
         >>> calculation.electron_phonon.transport.select("nbands_sum=800(selfen_delta=0.1)")
         """
-        with self._open_handler() as handler:
-            return [self._attach(instance) for instance in handler.select(selection)]
+        with self._source.access(self._quantity_name) as raw:
+            instances = self._handler_factory(raw).select(selection)
+        return [self._attach(instance) for instance in instances]
 
     def to_graph(self, selection: str) -> graph.Graph:
         """

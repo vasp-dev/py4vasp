@@ -324,8 +324,9 @@ class ElectronPhononSelfEnergy(InstancesOfSource, abc.Sequence):
         list[SelfEnergyInstance]
             Instances that match the selection criteria.
         """
-        with self._open_handler() as handler:
-            return [self._attach(instance) for instance in handler.select(selection)]
+        with self._source.access(self._quantity_name) as raw:
+            instances = self._handler_factory(raw).select(selection)
+        return [self._attach(instance) for instance in instances]
 
     def eigenvalues(self, selection: str | None = None):
         """Return the eigenvalues from the raw data.
