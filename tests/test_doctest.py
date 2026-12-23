@@ -17,6 +17,7 @@ from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calc
     band,
     bandgap,
     born_effective_charge,
+    current_density,
     density,
     dielectric_function,
     dielectric_tensor,
@@ -31,12 +32,14 @@ from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calc
     local_moment,
     mass,
     neighbor_list,
+    nics,
     optics,
     pair_correlation,
     partial_density,
     phonon_band,
     phonon_dos,
     phonon_mode,
+    potential,
     projector,
     raman,
     reaction_path,
@@ -80,6 +83,7 @@ def _all_calculation_examples():
         + find_examples(_calculation.band)
         + find_examples(_calculation.bandgap)
         + find_examples(_calculation.born_effective_charge)
+        + find_examples(_calculation.current_density)
         + find_examples(_calculation.density)
         + find_examples(_calculation.dielectric_function)
         + find_examples(_calculation.dielectric_tensor)
@@ -95,12 +99,14 @@ def _all_calculation_examples():
         + find_examples(_calculation.local_moment)
         + find_examples(_calculation.mass)
         + find_examples(_calculation.neighbor_list)
+        + find_examples(_calculation.nics)
         + find_examples(_calculation.optics)
         + find_examples(_calculation.pair_correlation)
         + find_examples(_calculation.partial_density)
         + find_examples(_calculation.phonon_band)
         + find_examples(_calculation.phonon_dos)
         + find_examples(_calculation.phonon_mode)
+        + find_examples(_calculation.potential)
         + find_examples(_calculation.projector)
         + find_examples(_calculation.raman)
         + find_examples(_calculation.reaction_path)
@@ -345,18 +351,6 @@ def test_examples_found_despite_missing_optional_module(monkeypatch):
     assert "py4vasp._calculation.structure.Structure.read" in names
 
 
-# Modules whose examples call demo.calculation but still cannot be collected: their
-# method-level examples build a calculation with py4vasp.Calculation.from_path(".")
-# instead, which has no data to read. They need those examples rewritten onto the demo
-# before they can join the list above; until then they are knowingly excluded here so
-# that a module going uncollected by accident is still reported.
-_EXAMPLES_NOT_RUNNABLE_YET = (
-    "current_density",
-    "nics",
-    "potential",
-)
-
-
 def _modules_building_their_own_data():
     """Names of the _calculation modules whose examples create the data they need."""
     directory = pathlib.Path(_calculation.__file__).parent
@@ -377,7 +371,5 @@ def test_every_self_contained_example_is_collected():
     collected = {example.name.split(".")[2] for example in _all_calculation_examples()}
     candidates = set(_modules_building_their_own_data())
     assert candidates, "no module builds its own data, so the search above is broken"
-    forgotten = sorted(candidates - collected - set(_EXAMPLES_NOT_RUNNABLE_YET))
+    forgotten = sorted(candidates - collected)
     assert not forgotten, f"examples of {forgotten} are never executed"
-    stale = sorted(set(_EXAMPLES_NOT_RUNNABLE_YET) & collected)
-    assert not stale, f"{stale} are collected now, so drop them from the exclusion"
