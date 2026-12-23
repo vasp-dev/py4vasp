@@ -507,6 +507,20 @@ def test_spin_projectors_to_frame(spin_projectors, Assert):
     Assert.allclose(actual.Fe_d_down, spin_projectors.ref.Fe_d_down.flatten())
 
 
+@pytest.mark.parametrize("method", ["read", "to_graph", "to_frame"])
+@pytest.mark.parametrize(
+    "fermi_energy",
+    [{"valence_band_maximum": 1.0}, "valence_band_maximum", np.array([1.0, 2.0])],
+    ids=["dictionary", "string", "one per step"],
+)
+def test_invalid_fermi_energy(multiple_bands, method, fermi_energy):
+    if method == "to_frame":
+        pytest.importorskip("pandas")
+    with pytest.raises(exception.IncorrectUsage, match="fermi_energy") as error:
+        getattr(multiple_bands, method)(fermi_energy=fermi_energy)
+    assert error.value.field == "fermi_energy"
+
+
 def test_single_band_plot(single_band, Assert):
     fig = single_band.plot(fermi_energy=single_band.ref.fermi_energy_argument)
     assert fig.ylabel == "Energy (eV)"

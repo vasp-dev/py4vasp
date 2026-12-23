@@ -121,6 +121,20 @@ def test_to_frame_with_fermi_energy(Sr2TiO4, Assert):
     Assert.allclose(actual.energies, _shifted_energies(Sr2TiO4))
 
 
+@pytest.mark.parametrize("method", ["read", "to_graph", "to_frame"])
+@pytest.mark.parametrize(
+    "fermi_energy",
+    [{"valence_band_maximum": 1.0}, "valence_band_maximum", np.array([1.0, 2.0])],
+    ids=["dictionary", "string", "one per step"],
+)
+def test_invalid_fermi_energy(Sr2TiO4, method, fermi_energy):
+    if method == "to_frame":
+        pytest.importorskip("pandas")
+    with pytest.raises(exception.IncorrectUsage, match="fermi_energy") as error:
+        getattr(Sr2TiO4, method)(fermi_energy=fermi_energy)
+    assert error.value.field == "fermi_energy"
+
+
 def test_Fe3O4_read(Fe3O4, Assert):
     actual = Fe3O4.read()
     Assert.allclose(actual["energies"], Fe3O4.ref.energies)

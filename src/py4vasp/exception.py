@@ -31,6 +31,12 @@ class IncorrectUsage(Py4VaspError):
     """The user provided input is not suitable for processing"""
 
 
+class _InvalidPoscar(IncorrectUsage):
+    """Raised when a text is not a complete POSCAR. It is private because users should
+    catch IncorrectUsage; it lets py4vasp tell a file it cannot read apart from a wrong
+    argument when it checks which sources are available."""
+
+
 class DataMismatch(Py4VaspError):
     """The data provided is not suitable to be processed by the called function."""
 

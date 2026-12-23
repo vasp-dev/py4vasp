@@ -62,6 +62,15 @@ selection : str | None
 """
 # The example belongs to the Examples section of every routine that documents its
 # selection with selection_doc, after the example data has been created there.
+fermi_energy_doc = """\
+fermi_energy : float | None
+    The energy in eV that is placed at 0, given on the absolute scale on which VASP
+    reports energies. By default, this is the Fermi energy of the calculation. Pass,
+    e.g., the valence-band maximum from ``calculation.bandgap.read()`` to align a
+    gapped material to the top of the valence band; its band edges are absolute
+    energies, so you pass them as they are without subtracting the Fermi energy. A
+    more accurate Fermi energy from a different calculation works the same way."""
+
 selections_example = """\
 If you are unsure about the specific projections that are available, you can use
 

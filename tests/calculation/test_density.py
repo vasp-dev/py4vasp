@@ -243,6 +243,37 @@ def test_accessing_spin_raises_error(nonpolarized_density):
         nonpolarized_density.plot("3")
 
 
+def plot_density(density, method, selection):
+    kwargs = {"c": 0} if method == "to_contour" else {}
+    return getattr(density, method)(selection, **kwargs)
+
+
+@pytest.mark.parametrize("method", ["to_view", "to_contour"])
+@pytest.mark.parametrize(
+    "selection", ["1", "sigma_y", "3", "magnetization", "mag", "m", "0 + 3", "0, m"]
+)
+def test_magnetization_missing_without_polarization(
+    nonpolarized_density, method, selection
+):
+    with pytest.raises(exception.NoData, match="ISPIN = 2"):
+        plot_density(nonpolarized_density, method, selection)
+
+
+@pytest.mark.parametrize("method", ["to_view", "to_contour"])
+@pytest.mark.parametrize("selection", ["1", "sigma_y", "3 - 2"])
+def test_noncollinear_component_missing_for_collinear_density(
+    collinear_density, method, selection
+):
+    with pytest.raises(exception.NoData, match="noncollinear magnetization"):
+        plot_density(collinear_density, method, selection)
+
+
+@pytest.mark.parametrize("method", ["to_view", "to_contour"])
+def test_misspelled_component_is_not_missing_data(nonpolarized_density, method):
+    with pytest.raises(exception.IncorrectUsage, match="nonsense"):
+        plot_density(nonpolarized_density, method, "nonsense")
+
+
 @pytest.mark.parametrize(
     "selection", ["3", "sigma_z", "z", "sigma_3", "magnetization", "mag", "m"]
 )
@@ -642,6 +673,13 @@ def test_bader_charge_requires_analysis(raw_data):
     density = Density.from_data(raw_data.density("Sr2TiO4"))
     with pytest.raises(exception.IncorrectUsage):
         density.bader_charge()
+
+
+def test_bader_charge_of_missing_component(raw_data):
+    density = Density.from_data(raw_data.density("Sr2TiO4"))
+    analysis = density.bader_analysis()
+    with pytest.raises(exception.NoData, match="ISPIN = 2"):
+        density.bader_charge("magnetization", bader_analysis=analysis)
 
 
 def test_bader_charge_integrates_component_in_given_basins(raw_data, Assert):

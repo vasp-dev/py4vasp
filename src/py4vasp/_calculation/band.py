@@ -228,6 +228,8 @@ class BandHandler:
     def _shift_array_by_fermi_energy(self, array, fermi_energy):
         if fermi_energy is None:
             fermi_energy = self._raw_band.fermi_energy
+        else:
+            fermi_energy = check.fermi_energy(fermi_energy)
         return array - fermi_energy
 
     def _extract_relevant_data(self, selection, fermi_energy):
@@ -457,6 +459,7 @@ class Band(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
+        fermi_energy_doc=projector.fermi_energy_doc,
         selections_example=projector.selections_example,
     )
     def read(
@@ -472,10 +475,7 @@ class Band(graph.Mixin):
         Parameters
         ----------
         {selection_doc}
-        fermi_energy : float | None
-            Overwrite the Fermi energy of the band structure calculation with a more
-            accurate one from a different calculation. This is recommended for metallic
-            systems where the Fermi energy may be significantly different.
+        {fermi_energy_doc}
 
         Returns
         -------
@@ -584,6 +584,7 @@ class Band(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
+        fermi_energy_doc=projector.fermi_energy_doc,
         selections_example=projector.selections_example,
     )
     def to_graph(
@@ -607,10 +608,7 @@ class Band(graph.Mixin):
         Parameters
         ----------
         {selection_doc}
-        fermi_energy : float | None
-            Overwrite the Fermi energy of the band structure calculation with a more
-            accurate one from a different calculation. This is recommended for metallic
-            systems where the Fermi energy may be significantly different.
+        {fermi_energy_doc}
         width : float
             Specifies the width (in eV) of the fatbands if a selection of projections is
             specified. If the projection amounts to 100%, the line will be drawn with
@@ -685,6 +683,12 @@ class Band(graph.Mixin):
         >>> calculation.band.to_graph("kpoints_opt")  # doctest: +SKIP
         Graph(series=[Series(..., label='bands', ...)], ...)
 
+        Place the top of the valence band at 0 instead of the Fermi energy
+
+        >>> valence_band_maximum = calculation.bandgap.read()["valence_band_maximum"]
+        >>> calculation.band.to_graph(fermi_energy=valence_band_maximum)
+        Graph(series=[Series(x=array(...), y=array(...), ...)], ...)
+
         If you use projections, you can also adjust the width of the lines. Passing
         the argument `width=1.0` increases the maximum linewidth to 1 eV
 
@@ -703,6 +707,7 @@ class Band(graph.Mixin):
 
     @documentation.format(
         selection_doc=projector.selection_doc,
+        fermi_energy_doc=projector.fermi_energy_doc,
         selections_example=projector.selections_example,
     )
     def to_frame(self, selection=None, fermi_energy=None):
@@ -715,17 +720,15 @@ class Band(graph.Mixin):
         Parameters
         ----------
         {selection_doc}
-        fermi_energy : float
-            Overwrite the Fermi energy of the band structure calculation with a more
-            accurate one from a different calculation. This is recommended for metallic
-            systems where the Fermi energy may be significantly different.
+        {fermi_energy_doc}
 
         Returns
         -------
         pd.DataFrame
             Contains the eigenvalues and corresponding occupations for all k-points and
             bands. The eigenvalues are in eV and shifted to bring the Fermi energy to 0;
-            pass ``fermi_energy=0`` to obtain the values without this shift. If a selection string is given, in addition the orbital projections
+            pass ``fermi_energy=0`` to obtain the values without this shift. If a
+            selection string is given, in addition the orbital projections
             on these bands are returned.
 
         Examples

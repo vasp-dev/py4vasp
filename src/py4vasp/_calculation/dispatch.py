@@ -536,11 +536,13 @@ def _explain_missing_data(source, quantity_name, selection):
     return _missing_data_message(quantity_name, selection, missing, complete)
 
 
-# accessing a source raises one of these when its data is not there
+# accessing a source raises one of these when its data is not there or not readable
 UNAVAILABLE_EXCEPTIONS = (
     exception.FileAccessError,
     exception.OutdatedVaspVersion,
     exception.NoData,
+    exception.ParserError,
+    exception._InvalidPoscar,
     FileNotFoundError,
 )
 
@@ -845,7 +847,8 @@ def is_available(self, selection=None, method=None):
     py4vasp inspects the VASP output of the calculation and compares it against the
     schema to report whether the data a given method needs is present. Only the
     existence of the relevant datasets is checked; the (potentially large) arrays
-    are not loaded. This lets you decide up front whether a call such as
+    are not loaded. A file that exists but that py4vasp cannot read, e.g. an incomplete
+    POSCAR, counts as not available; read it to learn what is wrong with it. This lets you decide up front whether a call such as
     :meth:`read` or :meth:`plot` will succeed.
 
     Parameters
@@ -975,11 +978,7 @@ def data_available(
                 enforce_optional=enforce_optional,
                 enforce_optional_linked=enforce_optional_linked,
             )
-    except (
-        exception.FileAccessError,
-        exception.OutdatedVaspVersion,
-        exception.NoData,
-    ):
+    except UNAVAILABLE_EXCEPTIONS:
         return False
 
 

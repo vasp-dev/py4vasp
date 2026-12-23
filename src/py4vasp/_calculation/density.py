@@ -112,11 +112,7 @@ class DensityHandler:
     ) -> view.View:
         _raise_error_if_no_data(self._raw_density.charge, self._selection_name)
         check.raise_error_if_options_unknown(user_options, _OPTIONS, "density plot")
-        map_ = self._create_map()
-        selector = index.Selector({0: map_}, self._raw_density.charge)
-        selection = selection or _INTERNAL
-        tree = select.Tree.from_selection(selection)
-        selections = list(self._filter_noncollinear_magnetization_from_selections(tree))
+        map_, selector, selections = self._select_components(selection)
         structure_handler = self._structure()
         viewer = structure_handler.to_view(supercell)
         viewer.grid_scalars = [
@@ -134,11 +130,7 @@ class DensityHandler:
         normal: Optional[str] = None,
         supercell: Optional[Union[int, np.ndarray]] = None,
     ) -> graph.Graph:
-        map_ = self._create_map()
-        selector = index.Selector({0: map_}, self._raw_density.charge)
-        selection = selection or _INTERNAL
-        tree = select.Tree.from_selection(selection)
-        selections = list(self._filter_noncollinear_magnetization_from_selections(tree))
+        _, selector, selections = self._select_components(selection)
         visualizer = Visualizer(self._structure())
         dataDict = {
             (self._label(selector.label(sel)) or "charge"): selector[sel].T
@@ -196,10 +188,7 @@ class DensityHandler:
         return StructureHandler.from_data(self._raw_density.structure)
 
     def _bader_grid(self, selection):
-        map_ = self._create_map()
-        selector = index.Selector({0: map_}, self._raw_density.charge)
-        tree = select.Tree.from_selection(selection or _INTERNAL)
-        selections = self._filter_noncollinear_magnetization_from_selections(tree)
+        _, selector, selections = self._select_components(selection)
         return {self._label(selector.label(sel)): selector[sel].T for sel in selections}
 
     def _bader_reference(self, selection):
@@ -221,6 +210,26 @@ class DensityHandler:
             elif self.is_noncollinear():
                 yield "magnetization", density[1:]
 
+    def _select_components(self, selection):
+        map_ = self._create_map()
+        selector = index.Selector({0: map_}, self._raw_density.charge)
+        tree = select.Tree.from_selection(selection or _INTERNAL)
+        selections = list(self._filter_noncollinear_magnetization_from_selections(tree))
+        self._raise_error_if_component_missing(selections, map_)
+        return map_, selector, selections
+
+    def _raise_error_if_component_missing(self, selections, map_):
+        # indexing a component beyond the last one would silently select nothing
+        number_components = len(self._raw_density.charge)
+        missing = [name for name, index_ in map_.items() if index_ >= number_components]
+        for selection, name in itertools.product(selections, missing):
+            if not select.contains(selection, name):
+                continue
+            if self.is_nonpolarized():
+                _raise_is_nonpolarized_error()
+            else:
+                _raise_is_collinear_error()
+
     def _filter_noncollinear_magnetization_from_selections(self, tree):
         if self._selection or not self.is_noncollinear():
             yield from tree.selections()
@@ -237,7 +246,7 @@ class DensityHandler:
             for component, choices in _COMPONENTS.items()
             for choice in choices
         }
-        self._add_magnetization_for_charge_and_collinear(map_)
+        self._add_magnetization_for_charge(map_)
         return map_
 
     def _index_component(self, component):
@@ -245,8 +254,10 @@ class DensityHandler:
             component = (0, 2, 3, 1)[component]
         return component
 
-    def _add_magnetization_for_charge_and_collinear(self, map_):
-        if self._selection or not self.is_collinear():
+    def _add_magnetization_for_charge(self, map_):
+        # Without spin polarization, the names are known but the component is missing.
+        # For a noncollinear density, they are not a component but contain three of them.
+        if self._selection or self.is_noncollinear():
             return
         for key in _MAGNETIZATION:
             map_[key] = 1
@@ -266,7 +277,7 @@ class DensityHandler:
         # Spin up and down are opposite phenomena, so a magnetization component is
         # symmetric and drawn at +isolevel and -isolevel. The density itself is
         # positive, and a sum of components may have either sign.
-        if self._use_symmetric_isosurface(component):
+        if component > 0:
             return "symmetric"
         return "positive" if component == 0 else "auto"
 
@@ -279,16 +290,9 @@ class DensityHandler:
             return component_label
 
     def _isosurfaces(self, component, isolevel=0.2, color=None, opacity=None):
-        if self._use_symmetric_isosurface(component):
+        if component > 0:
             _raise_error_if_color_is_specified(color)
         return [view.Isosurface(isolevel, color, opacity)]
-
-    def _use_symmetric_isosurface(self, component):
-        if component > 0 and self.is_nonpolarized():
-            _raise_is_nonpolarized_error()
-        if component > 1 and self.is_collinear():
-            _raise_is_collinear_error()
-        return component > 0
 
 
 @quantity("density")
