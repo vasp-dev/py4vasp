@@ -191,10 +191,18 @@ def test_data_is_reproducible(selection):
     second = read_all_datasets(demo.calculation(selection=selection))
     assert first.keys() == second.keys()
     assert len(first) > 0
-    different = [
-        name for name in first if not np.array_equal(first[name], second[name])
-    ]
+    different = [name for name in first if not is_same(first[name], second[name])]
     assert not different
+
+
+def is_same(first, second):
+    if np.shape(first) != np.shape(second):
+        return False
+    if np.issubdtype(np.asarray(first).dtype, np.inexact):
+        # LAPACK may round the last digits differently in every call, e.g. for the
+        # orthonormal phonon modes, depending on where the arrays are in memory
+        return np.allclose(first, second, rtol=1e-12, atol=1e-12, equal_nan=True)
+    return np.array_equal(first, second)
 
 
 def read_all_datasets(calculation):
