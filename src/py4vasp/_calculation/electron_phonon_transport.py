@@ -97,6 +97,13 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
     def read(self, selection=None) -> Dict[str, Any]:
         """Returns a dictionary with selected transport properties for this instance.
 
+        Parameters
+        ----------
+        selection : str | None
+            Select the source of the data. Use "spin" to read the transport coefficients
+            resolved by spin, which VASP writes for spin-polarized calculations. The
+            metadata always comes from the default source.
+
         Returns
         -------
         dict
@@ -353,6 +360,7 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
             )
             raise exception.IncorrectUsage(message)
 
+    @open_once
     def _select_data(self, quantity, selection):
         result = {}
         for part in select.Tree.from_selection(selection).selections():

@@ -203,6 +203,25 @@ def test_instance_opens_file_once(raw_transport, write_calculation, count_access
     assert count_access(quantity, lambda: read(instance)) == 1
 
 
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        (lambda instance: instance.read("default"), 1),
+        (lambda instance: instance.mobility("up, down"), 1),
+        # the metadata and the temperatures come from the default source
+        (lambda instance: instance.read("spin"), 2),
+        (lambda instance: instance.to_graph("mobility(up, down)"), 2),
+    ],
+)
+def test_instance_opens_every_source_once(
+    raw_transport, raw_transport_spin, write_calculation, count_access, read, expected
+):
+    calculation = write_calculation(default=raw_transport, spin=raw_transport_spin)
+    transport = calculation.electron_phonon.transport
+    instance = transport[0]
+    assert count_access(transport, lambda: read(instance)) == expected
+
+
 def test_instance_reads_unknown_source(raw_transport, write_calculation):
     calculation = write_calculation(default=raw_transport)
     with pytest.raises(exception.IncorrectUsage, match="not a source"):

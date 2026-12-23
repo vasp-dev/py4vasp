@@ -6,15 +6,18 @@ import functools
 import threading
 from typing import Any, Dict
 
+from py4vasp._raw.definition import DEFAULT_SOURCE
+
 
 def open_once(method):
     """Decorate a method of an instance that reads more than one dataset.
 
-    The source is opened once for the whole method instead of once for every dataset."""
+    Every source is opened once for the whole method instead of once for every dataset.
+    """
 
     @functools.wraps(method)
     def with_open_source(self, *args, **kwargs):
-        with self._open_handler():
+        with self._keep_sources_open():
             return method(self, *args, **kwargs)
 
     return with_open_source
@@ -52,25 +55,47 @@ class InstancesOfHandler:
         yield self
 
 
+class _OpenSources:
+    "Handlers of all the sources opened while a method of an instance is running."
+
+    def __init__(self, parent, exit_stack):
+        self._parent = parent
+        self._exit_stack = exit_stack
+        self._handlers = {}
+
+    def get_handler(self, selection):
+        if selection == DEFAULT_SOURCE:
+            selection = None
+        if selection not in self._handlers:
+            context = self._parent._open_handler(selection)
+            self._handlers[selection] = self._exit_stack.enter_context(context)
+        return self._handlers[selection]
+
+
 class ElectronPhononInstance(abc.ABC):
     def __init__(self, parent, index):
         self.parent = parent
         self.index = index
-        self._open_handlers = {}
+        self._open_sources = {}
+
+    @contextlib.contextmanager
+    def _keep_sources_open(self):
+        "The sources opened inside of this context stay open until the outermost one ends."
+        thread = threading.get_ident()
+        if thread in self._open_sources:
+            yield self._open_sources[thread]
+            return
+        with contextlib.ExitStack() as exit_stack:
+            self._open_sources[thread] = _OpenSources(self.parent, exit_stack)
+            try:
+                yield self._open_sources[thread]
+            finally:
+                del self._open_sources[thread]
 
     @contextlib.contextmanager
     def _open_handler(self, selection=None):
-        "Open the source of the parent unless a surrounding call already did."
-        key = (threading.get_ident(), selection)
-        if key in self._open_handlers:
-            yield self._open_handlers[key]
-            return
-        with self.parent._open_handler(selection) as handler:
-            self._open_handlers[key] = handler
-            try:
-                yield handler
-            finally:
-                del self._open_handlers[key]
+        with self._keep_sources_open() as open_sources:
+            yield open_sources.get_handler(selection)
 
     def _get_data(self, name, selection=None):
         with self._open_handler(selection) as handler:

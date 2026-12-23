@@ -41,7 +41,7 @@ def _write_dataset(h5f, target, data, valid_indices=None):
     elif valid_indices is not None and "{" in target:
         # Handle template paths for Mapping types with multiple indices; the data is
         # either a list or an array with one item per index
-        for index, item in zip(valid_indices, data):
+        for index, item in zip(valid_indices, data, strict=True):
             if check.is_none(item):
                 continue  # field absent for this index (e.g. CRTA nbands_sum/delta)
             expanded_target = target.format(index)
