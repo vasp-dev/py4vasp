@@ -710,7 +710,7 @@ class Band(graph.Mixin):
 
         Each row describes one band at one **k** point. The rows are ordered by **k**
         point: first all bands of the first **k** point, then all bands of the second one,
-        and so on.
+        and so on. A high-symmetry point that the path visits twice occurs twice.
 
         Parameters
         ----------
@@ -724,7 +724,8 @@ class Band(graph.Mixin):
         -------
         pd.DataFrame
             Contains the eigenvalues and corresponding occupations for all k-points and
-            bands. If a selection string is given, in addition the orbital projections
+            bands. The eigenvalues are in eV and shifted to bring the Fermi energy to 0;
+            pass ``fermi_energy=0`` to obtain the values without this shift. If a selection string is given, in addition the orbital projections
             on these bands are returned.
 
         Examples
@@ -777,7 +778,7 @@ class Band(graph.Mixin):
            kpoint_distances kpoint_labels  ...  occupations_down  1:3_up
         0  ...
 
-        For noncollinear calculations, the resulting dictionary has the same structure
+        For noncollinear calculations, the resulting DataFrame has the same structure
         as for the nonpolarized case
 
         >>> noncollinear_calculation.band.to_frame()

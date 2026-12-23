@@ -136,8 +136,8 @@ class StructureHandler:
         ion_types : Sequence
             Overwrite the names of the ion types present in the raw data, one name per
             type (not per atom) in the order the structure lists its types. Any other
-            number of names raises an error. You can use this to quickly generate
-            different stoichiometries without modifying the underlying raw data.
+            number of names raises an error. You can use this to replace elements,
+            e.g. by chemically similar ones, without modifying the underlying raw data.
 
         Returns
         -------
@@ -969,8 +969,8 @@ class Structure(view.Mixin):
         ion_types : ArrayLike | None
             Overwrite the names of the ion types present in the raw data, one name per
             type (not per atom) in the order the structure lists its types. Any other
-            number of names raises an error. You can use this to quickly generate
-            different stoichiometries without modifying the underlying raw data.
+            number of names raises an error. You can use this to replace elements,
+            e.g. by chemically similar ones, without modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1052,8 +1052,8 @@ class Structure(view.Mixin):
         ion_types : ArrayLike | None
             Overwrite the names of the ion types present in the raw data, one name per
             type (not per atom) in the order the structure lists its types. Any other
-            number of names raises an error. You can use this to quickly generate
-            different stoichiometries without modifying the underlying raw data.
+            number of names raises an error. You can use this to replace elements,
+            e.g. by chemically similar ones, without modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1133,8 +1133,8 @@ class Structure(view.Mixin):
         ion_types : Sequence
             Overwrite the names of the ion types present in the raw data, one name per
             type (not per atom) in the order the structure lists its types. Any other
-            number of names raises an error. You can use this to quickly generate
-            different stoichiometries without modifying the underlying raw data.
+            number of names raises an error. You can use this to replace elements,
+            e.g. by chemically similar ones, without modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1203,8 +1203,8 @@ class Structure(view.Mixin):
         ion_types : Sequence
             Overwrite the names of the ion types present in the raw data, one name per
             type (not per atom) in the order the structure lists its types. Any other
-            number of names raises an error. You can use this to quickly generate
-            different stoichiometries without modifying the underlying raw data.
+            number of names raises an error. You can use this to replace elements,
+            e.g. by chemically similar ones, without modifying the underlying raw data.
 
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
@@ -1262,8 +1262,8 @@ class Structure(view.Mixin):
         ion_types : Sequence
             Overwrite the names of the ion types present in the raw data, one name per
             type (not per atom) in the order the structure lists its types. Any other
-            number of names raises an error. You can use this to quickly generate
-            different stoichiometries without modifying the underlying raw data.
+            number of names raises an error. You can use this to replace elements,
+            e.g. by chemically similar ones, without modifying the underlying raw data.
         selection : str | None
             Select the source of the structure, e.g. ``"final"`` for the structure at
             the end of the run. :py:meth:`selections` lists all sources and
@@ -1308,6 +1308,15 @@ class Structure(view.Mixin):
         '16 8 32'
         >>> calculation.structure.to_POSCAR(supercell=(2, 2, 1)).splitlines()[6]
         '8 4 16'
+
+        Replace the elements to set up a calculation for a similar material. The example
+        contains Sr, Ti, and O, so pass three names in this order. Only the names change,
+        so relax the structure afterwards to adapt the cell to the new elements
+
+        >>> substituted = calculation.structure.to_POSCAR(ion_types=["Ba", "Zr", "S"])
+        >>> print("\\n".join(substituted.splitlines()[5:7]))
+        Ba Zr S
+        2 1 4
 
         The result is a string, so write it where VASP expects the file. Here, that is
         the directory of the example data
