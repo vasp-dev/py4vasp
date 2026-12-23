@@ -198,16 +198,16 @@ def test_data_is_reproducible(selection):
 
 
 def read_all_datasets(calculation):
-    datasets = {}
-
-    def read_dataset(name, item):
-        if isinstance(item, h5py.Dataset):
-            datasets[item.file.filename.rpartition("/")[2], name] = item[()]
-
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the files are temporary
         path = calculation.path()
+    datasets = {}
     for filename in ("vaspout.h5", "vaspwave.h5"):
+
+        def read_dataset(name, item):
+            if isinstance(item, h5py.Dataset):
+                datasets[filename, name] = item[()]
+
         with h5py.File(path / filename, "r") as h5f:
             h5f.visititems(read_dataset)
     return datasets

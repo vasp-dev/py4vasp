@@ -266,6 +266,55 @@ def test_ion_types_not_required(method, raw_data):
     getattr(stoichiometry, method)()  # make sure this does not raise an error
 
 
+WRONG_ION_TYPES = {
+    "too few": ["Ba", "Zr"],
+    "too many": ["Ba", "Zr", "S", "Se"],
+    "one per atom": ["Ba", "Ba", "Zr", "S", "S", "S", "S"],
+    "empty": [],
+}
+
+
+@pytest.mark.parametrize("ion_types", WRONG_ION_TYPES.values(), ids=WRONG_ION_TYPES)
+@pytest.mark.parametrize(
+    "method",
+    (
+        "read",
+        "to_dict",
+        "to_string",
+        "to_frame",
+        "to_mdtraj",
+        "to_POSCAR",
+        "names",
+        "elements",
+        "ion_types",
+    ),
+)
+@pytest.mark.parametrize("has_ion_types", (True, False))
+def test_wrong_number_of_ion_types(raw_data, has_ion_types, method, ion_types):
+    if method == "to_frame":
+        pytest.importorskip("pandas")
+    if method == "to_mdtraj":
+        pytest.importorskip("mdtraj")
+    selection = "Sr2TiO4" if has_ion_types else "Sr2TiO4 without ion types"
+    stoichiometry = Stoichiometry.from_data(raw_data.stoichiometry(selection))
+    with pytest.raises(exception.IncorrectUsage) as error:
+        getattr(stoichiometry, method)(ion_types=ion_types)
+    message = str(error.value)
+    assert f"ion_types has {len(ion_types)} name" in message
+    assert "3 ion types" in message
+    assert ("(Sr, Ti, O)" in message) == has_ion_types
+
+
+def test_repeated_ion_types_need_one_name_each(raw_data):
+    # Ca and Br occur twice in the POTCAR, so there are five types of three elements
+    raw_stoichiometry = raw_data.stoichiometry("Ca2AsBr-CaBr2")
+    stoichiometry = Stoichiometry.from_data(raw_stoichiometry)
+    renamed = stoichiometry.elements(ion_types=["Sr", "P", "Cl", "Sr", "I"])
+    assert renamed == ["Sr", "Sr", "P", "Cl", "Sr", "I", "I"]
+    with pytest.raises(exception.IncorrectUsage, match="Ca, As, Br, Ca, Br"):
+        stoichiometry.elements(ion_types=["Sr", "P", "Cl"])
+
+
 def test_factory_methods(raw_data, check_factory_methods):
     data = raw_data.stoichiometry("Sr2TiO4")
     check_factory_methods(Stoichiometry, data, skip_methods=["to_mdtraj", "selections"])
