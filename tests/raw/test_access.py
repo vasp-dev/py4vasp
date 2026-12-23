@@ -460,6 +460,20 @@ def test_access_data_factory_binary_file(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "quantity, selection, filename",
+    [("incar", "file", "INCAR"), ("structure", "poscar", "POSCAR")],
+)
+def test_access_text_source_without_permission(tmp_path, quantity, selection, filename):
+    # root and Windows ignore the permissions of a file, so mock the error
+    (tmp_path / filename).touch()
+    with patch("builtins.open", side_effect=PermissionError):
+        with pytest.raises(exception.FileAccessError, match="permission") as error:
+            with raw.access(quantity, path=tmp_path, selection=selection):
+                pass
+    assert filename in str(error.value)
+
+
+@pytest.mark.parametrize(
     "quantity, selection", [("incar", "file"), ("structure", "poscar")]
 )
 def test_access_text_source_refuses_hdf5_file(tmp_path, quantity, selection):
