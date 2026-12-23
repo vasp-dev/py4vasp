@@ -33,8 +33,9 @@ def document_arguments(cls: type, mixin: type, names: tuple[str, ...], target: s
         return
     for name in names:
         generic = mixin.__dict__[name]
-        if getattr(cls, name).__code__ is generic.__code__:
+        if getattr(getattr(cls, name), "__code__", None) is generic.__code__:
             routine = _copy_with_arguments_of(cls.__dict__[target], generic)
+            routine.__module__ = cls.__module__
             routine.__qualname__ = f"{cls.__qualname__}.{name}"
             setattr(cls, name, routine)
 

@@ -29,7 +29,7 @@ selection : {type_}
     Name a source to read another one than the default, e.g. "afqmc" for the energies
     of an AFQMC run, and nest labels inside it to select them there.
     For a complete list of all possible selections, please use the
-    :meth:`~py4vasp._calculation.energy.Energy.selections` method.
+    :py:meth:`calculation.energy.selections` method.
 """
 
 

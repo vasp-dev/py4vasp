@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import inspect
+import pickle
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -352,6 +353,18 @@ def test_specialized_routine_is_kept():
     assert list(inspect.signature(Child.to_frame).parameters) == ["self", "other"]
 
 
+def test_routine_can_be_disabled():
+    class Disabled(graph.Mixin):
+        to_frame = None
+
+        def to_graph(self, selection):
+            pass
+
+    assert Disabled.to_frame is None
+    assert list(inspect.signature(Disabled.plot).parameters) == ["self", "selection"]
+
+
 def test_routines_belong_to_the_class_that_documents_them():
+    assert pickle.loads(pickle.dumps(Documented.plot)) is Documented.plot
     assert Documented.plot.__qualname__ == "Documented.plot"
     assert Documented.plot is not ExampleGraph.plot

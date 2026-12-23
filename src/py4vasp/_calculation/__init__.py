@@ -670,7 +670,7 @@ class DefaultCalculationFactory:
     These are the questions people arrive with, and the call that answers each.
 
     *How far apart are these atoms?* Use
-    :py:class:`~py4vasp._calculation.neighbor_list.NeighborList`. It takes the periodic
+    :py:class:`calculation.neighbor_list`. It takes the periodic
     images into account and measures the perpendicular width of the cell, so it stays
     correct for the tilted cells where the minimum-image convention ``d - np.rint(d)``
     silently does not
@@ -683,7 +683,7 @@ class DefaultCalculationFactory:
 
     *How do I build the supercell for a finite-difference phonon run?* Replicate the
     cell while writing the structure file. You do not need a finished VASP run to start
-    from: :py:meth:`~py4vasp._calculation.structure.Structure.from_POSCAR` reads a
+    from: :py:meth:`calculation.structure.from_POSCAR` reads a
     POSCAR you already have
 
     >>> poscar = calculation.structure.to_POSCAR()
@@ -692,7 +692,7 @@ class DefaultCalculationFactory:
     '8 4 16'
 
     *Did the electronic self-consistency converge in every ionic step?* Ask the
-    :py:class:`~py4vasp._calculation.electronic_minimization.ElectronicMinimization`
+    :py:class:`calculation.electronic_minimization`
     instead of searching the OUTCAR. ``calculation.electronic_minimization.is_converged()``
     checks the last ionic step and
     ``calculation.electronic_minimization[:].is_converged()`` returns one boolean per
@@ -733,7 +733,7 @@ class DefaultCalculationFactory:
 
     *How does the cRPA interaction U decay with the distance, e.g., for an extended Hubbard
     model?* Fit the Ohno potential to the
-    :py:class:`~py4vasp._calculation.effective_coulomb.EffectiveCoulomb` interaction. The
+    :py:class:`calculation.effective_coulomb` interaction. The
     fit also removes the interaction with the periodic images that the finite k-point mesh
     causes. ``calculation.effective_coulomb.fit_ohno("U")`` returns the parameters, and the
     documentation of its ``plot`` shows how to compare the fit with the data.
@@ -770,7 +770,7 @@ class DefaultCalculationFactory:
     ['energies', 'isotropic']
 
     *Which elastic constants does my crystal have, in GPa?* Ask the
-    :py:class:`~py4vasp._calculation.elastic_modulus.ElasticModulus` for its relaxed-ion
+    :py:class:`calculation.elastic_modulus` for its relaxed-ion
     6 x 6 Voigt matrix, in the order xx, yy, zz, yz, zx, xy, so C_11 is ``[0, 0]``,
     C_12 is ``[0, 1]`` and C_44 is ``[3, 3]``
 
@@ -830,7 +830,7 @@ class DefaultCalculationFactory:
     (200,)
 
     *How strongly does each vibration scatter light?* Read the Raman tensor, which
-    :py:class:`~py4vasp._calculation.raman.Raman` averages over the orientations of a
+    :py:class:`calculation.raman` averages over the orientations of a
     crystallite for you rather than leaving you to write the invariants out
 
     >>> activity = calculation.raman.activity()
@@ -843,7 +843,7 @@ class DefaultCalculationFactory:
 
     *How do I prepare the IRCCAR and ICONST files for a slow-growth run along the
     IRC?* Map each IRC run onto the distances that define the reaction with
-    :py:class:`~py4vasp._calculation.reaction_path.ReactionPath`. Every run gives a
+    :py:class:`calculation.reaction_path`. Every run gives a
     path with one point per step
 
     >>> path = calculation.reaction_path.to_path("3~4, 1~2")

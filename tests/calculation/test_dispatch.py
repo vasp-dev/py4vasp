@@ -5,6 +5,7 @@ import copy
 import dataclasses
 import gc
 import pathlib
+import pickle
 import pydoc
 import shutil
 from unittest.mock import MagicMock, patch
@@ -1115,6 +1116,20 @@ class TestGroup:
         second = make_group("second", source, {"fake": _FakeDispatcher})
         assert isinstance(first, Group)
         assert "first" in first.__doc__ and "first" not in second.__doc__
+
+    @pytest.mark.parametrize("name", _calculation.GROUPS)
+    @pytest.mark.parametrize(
+        "duplicate",
+        [copy.copy, copy.deepcopy, lambda group: pickle.loads(pickle.dumps(group))],
+    )
+    def test_group_can_be_copied_and_pickled(self, name, duplicate):
+        # e.g. to pass it to another process
+        group = getattr(calculation, name)
+        copied = duplicate(group)
+        assert dir(copied) == dir(group)
+        assert copied.__doc__ == group.__doc__
+        member = _calculation.GROUPS[name][0]
+        assert type(getattr(copied, member)) is type(getattr(group, member))
 
     @pytest.mark.parametrize("name", _calculation.GROUPS)
     def test_help_of_calculation_describes_the_group(self, name):

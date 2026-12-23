@@ -1312,8 +1312,13 @@ def make_group(name, source, quantities):
     group needs a class of its own.
     """
     documentation = _describe_group(name, quantities)
-    group_class = type(name, (Group,), {"__doc__": documentation})
-    return group_class(source, quantities)
+
+    def reduce(self):
+        # pickle cannot find a class that is created here, so it repeats the call
+        return make_group, (name, self._source, self._quantities)
+
+    attributes = {"__doc__": documentation, "__reduce__": reduce}
+    return type(name, (Group,), attributes)(source, quantities)
 
 
 def _describe_group(name, quantities):

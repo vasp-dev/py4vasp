@@ -505,9 +505,10 @@ def _collect_methods(include):
 
 def _is_inherited_from_mixin(cls, method_name):
     # The class has its own copy of these methods to show the arguments of the method
-    # they are forwarded to, but they are still defined in the module of the mixin.
+    # they are forwarded to, but they are still executed in the module of the mixin.
     method = getattr(cls, method_name)
-    return method.__module__.startswith("py4vasp._third_party")
+    namespace = getattr(method, "__globals__", {})
+    return namespace.get("__name__", "").startswith("py4vasp._third_party")
 
 
 def _accepts_selection(cls, method_name):

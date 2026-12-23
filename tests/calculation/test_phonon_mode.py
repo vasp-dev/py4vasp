@@ -139,7 +139,9 @@ def test_print_writes_to_stdout(phonon_mode, capsys):
 
 
 def test_selections(phonon_mode, raw_data):
-    number_modes = np.shape(raw_data.phonon_mode("default").frequencies)[-1]
+    # VASP stores the real and the imaginary part of the frequency of every mode
+    number_modes, _ = np.shape(raw_data.phonon_mode("default").frequencies)
+    assert number_modes > 2
     modes = [str(index + 1) for index in range(number_modes)]
     expected = {"phonon_mode": ["default", "dispersion"], "mode": modes}
     assert phonon_mode.selections() == expected
