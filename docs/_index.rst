@@ -41,6 +41,9 @@ version
 
 The same applies to *py4vasp-core*.
 
+To check which version is installed, run ``py4vasp --version`` or, if you installed only
+the core package, print ``py4vasp.__version__`` in Python.
+
 This installs two distributions: *py4vasp-core*, which contains the code, and
 *py4vasp*, which contains nothing but the list of dependencies that makes the
 installation complete. To remove *py4vasp* again, uninstall both

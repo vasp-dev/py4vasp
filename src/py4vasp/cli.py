@@ -31,6 +31,7 @@ class _SuggestingGroup(click.Group):
 
 
 @click.group(cls=_SuggestingGroup)
+@click.version_option(py4vasp.__version__, prog_name="py4vasp")
 def cli():
     pass
 
