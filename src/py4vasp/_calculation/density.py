@@ -324,7 +324,7 @@ class Density(view.Mixin):
     >>> calculation.density.plot()
     View(elements=array([[...]]...), lattice_vectors=array([[[...]]]...), positions=array([[[...]]]...), grid_scalars=[GridQuantity(quantity=array([[[[...]]]]...), label='charge', isosurfaces=[Isosurface(...)], scheme='positive', ...)], ...)
 
-    For your own postprocessing, you can read the band data into a Python dictionary:
+    For your own postprocessing, you can read the density into a Python dictionary:
 
     >>> calculation.density.read()
     {'structure': ..., 'charge': array([[[...]]]...)}
@@ -347,7 +347,7 @@ class Density(view.Mixin):
     You can inspect possible selections with:
 
     >>> calculation.density.selections()
-    {'density': [...], 'component': ['0']}
+    {'component': ['0'], 'density': [...]}
 
     To produce a quiver plot for a noncollinear calculation:
 
@@ -484,7 +484,7 @@ class Density(view.Mixin):
             *charge*, *n*, *charge_density*, and *electronic_charge_density*
 
         kinetic energy density
-            *kinetic_energy*, *kinetic_energy*, and *kinetic_energy_density*
+            *tau*, *kinetic_energy*, and *kinetic_energy_density*
 
         0th component
             {component0}
@@ -511,13 +511,27 @@ class Density(view.Mixin):
 
         Examples
         --------
-        >>> calculation = py4vasp.Calculation.from_path(".")
-        >>> calculation.density.to_dict("n")
-        >>> calculation.density.plot("magnetization")
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+        >>> calculation.density.selections()
+        {{'component': ['0'], 'density': [...]}}
+
+        A nonpolarized calculation has only one component. With a noncollinear one, you
+        can also select the components of the magnetization
+
+        >>> noncollinear_calculation = demo.calculation(selection="noncollinear")
+        >>> noncollinear_calculation.density.to_dict("n")
+        {{'structure': {{...}}, 'charge': array([[[...]]]...), 'magnetization': array([[[[...]]]]...)}}
+        >>> noncollinear_calculation.density.plot("magnetization(3)")
+        View(...)
 
         Using synonyms and nesting
 
-        >>> calculation.density.plot("n m(1,2) mag(sigma_z)")
+        >>> noncollinear_calculation.density.plot("m(1,2) mag(sigma_z)")
+        View(...)
         """
         result = merge_default(
             self._source,
@@ -594,21 +608,29 @@ class Density(view.Mixin):
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
 
-        >>> calculation = py4vasp.Calculation.from_path(".")
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+        >>> collinear_calculation = demo.calculation(selection="collinear")
+        >>> noncollinear_calculation = demo.calculation(selection="noncollinear")
 
         Plot an isosurface of the electronic charge density
 
         >>> calculation.density.plot()
+        View(...)
 
         Plot isosurfaces for positive (blue) and negative (red) magnetization
         of a spin-polarized calculation (ISPIN=2)
 
-        >>> calculation.density.plot("m")
+        >>> collinear_calculation.density.plot("m")
+        View(...)
 
         Plot the isosurface for the third component of a noncollinear magnetization
 
-        >>> calculation.density.plot("m(3)")
+        >>> noncollinear_calculation.density.plot("m(3)")
+        View(...)
         """
         return self._merge_by_source(
             selection, DensityHandler.to_view, supercell=supercell, **user_options
@@ -647,21 +669,30 @@ class Density(view.Mixin):
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+        >>> noncollinear_calculation = demo.calculation(selection="noncollinear")
 
         Cut a plane through the magnetization density at the origin of the third lattice
         vector.
 
-        >>> calculation.density.to_contour("3", c=0)
+        >>> noncollinear_calculation.density.to_contour("3", c=0)
+        Graph(...)
 
         Replicate a plane in the middle of the second lattice vector 2 times in each
         direction.
 
         >>> calculation.density.to_contour(b=0.5, supercell=2)
+        Graph(...)
 
         Take a slice of the kinetic energy density along the first lattice vector and
         rotate it such that the normal of the plane aligns with the x axis.
 
         >>> calculation.density.to_contour("kinetic_energy", a=0.3, normal="x")
+        Graph(...)
         """
         return self._merge_by_source(
             selection,
@@ -708,21 +739,30 @@ class Density(view.Mixin):
 
         Examples
         --------
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data of a noncollinear calculation. In a collinear one, all arrows
+        are aligned with the y axis of the figure.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation(selection="noncollinear")
 
         Cut a plane at the origin of the third lattice vector.
 
         >>> calculation.density.to_quiver(c=0)
+        Graph(...)
 
         Replicate a plane in the middle of the second lattice vector 2 times in each
         direction.
 
         >>> calculation.density.to_quiver(b=0.5, supercell=2)
+        Graph(...)
 
         Take a slice of the spin components of the kinetic energy density along the
         first lattice vector and rotate it such that the normal of the plane aligns with
         the x axis.
 
         >>> calculation.density.to_quiver("kinetic_energy", a=0.3, normal="x")
+        Graph(...)
         """
         return self._merge_by_source(
             selection,

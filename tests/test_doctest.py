@@ -17,12 +17,14 @@ from py4vasp._calculation import (  # noqa: F401 — imports submodules as _calc
     band,
     bandgap,
     born_effective_charge,
+    density,
     dielectric_function,
     dielectric_tensor,
     dos,
     effective_coulomb,
     elastic_modulus,
     energy,
+    exciton_density,
     force,
     force_constant,
     kpoint,
@@ -78,12 +80,14 @@ def _all_calculation_examples():
         + find_examples(_calculation.band)
         + find_examples(_calculation.bandgap)
         + find_examples(_calculation.born_effective_charge)
+        + find_examples(_calculation.density)
         + find_examples(_calculation.dielectric_function)
         + find_examples(_calculation.dielectric_tensor)
         + find_examples(_calculation.dos)
         + find_examples(_calculation.effective_coulomb)
         + find_examples(_calculation.elastic_modulus)
         + find_examples(_calculation.energy)
+        + find_examples(_calculation.exciton_density)
         + find_examples(_calculation.force)
         + find_examples(_calculation.force_constant)
         + find_examples(_calculation.incar)
@@ -348,8 +352,6 @@ def test_examples_found_despite_missing_optional_module(monkeypatch):
 # that a module going uncollected by accident is still reported.
 _EXAMPLES_NOT_RUNNABLE_YET = (
     "current_density",
-    "density",
-    "exciton_density",
     "nics",
     "potential",
 )

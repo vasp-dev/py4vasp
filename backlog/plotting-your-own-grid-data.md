@@ -22,5 +22,3 @@ their own scalar and vector data with `py4vasp.graph.Contour`:
   steps, but the error does not suggest `quantity[None]`.
 - `GridQuantity` and `Isosurface` describe every field twice, in the docstring of the
   class (for `help()`) and at the fields.
-- `Density.selections` lists aliases like "kinetic_energy, kinetic_energy, and
-  kinetic_energy_density".

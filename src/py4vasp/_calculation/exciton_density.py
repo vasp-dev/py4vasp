@@ -133,7 +133,6 @@ class ExcitonDensity(view.Mixin):
     You can also visualize a 3d isosurface of the density:
 
     >>> calculation.exciton.density.plot()
-    ...
     View(elements=array([[...]]...), lattice_vectors=array([[[...]]]...), positions=array([[[...]]]...), grid_scalars=[GridQuantity(quantity=array([[[[...]]]]...), label='1', isosurfaces=[Isosurface(...)], scheme='positive', ...)], ...)
 
     Finally, you can inspect possible selections with:
@@ -281,13 +280,26 @@ class ExcitonDensity(view.Mixin):
 
         Examples
         --------
-        >>> calculation = py4vasp.Calculation.from_path(".")
+        First, we create some example data so that you can follow along. Alternatively,
+        use your own data if you have run VASP.
+
+        >>> from py4vasp import demo
+        >>> calculation = demo.calculation()
+
         Plot an isosurface of the first exciton charge density
+
         >>> calculation.exciton.density.plot()
+        View(...)
+
         Plot an isosurface of the third exciton charge density
+
         >>> calculation.exciton.density.plot("3")
+        View(...)
+
         Plot an isosurface of the sum of first and second exciton charge densities
+
         >>> calculation.exciton.density.plot("1+2")
+        View(...)
         """
         return merge_default(
             self._source,

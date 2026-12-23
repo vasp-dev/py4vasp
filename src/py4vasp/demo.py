@@ -196,6 +196,8 @@ def _generate_collinear_data(h5f, waveh5f=None):
     write(h5f, showcase.local_moment.Fe3O4())  # writes the structure both others link
     write(h5f, showcase.dos.Fe3O4("with_projectors"))
     write(h5f, showcase.band.Fe3O4("with_projectors"))
+    if waveh5f is not None:
+        write(waveh5f, _demo.density.Fe3O4("collinear"))
 
 
 def _generate_noncollinear_data(h5f, waveh5f=None):
