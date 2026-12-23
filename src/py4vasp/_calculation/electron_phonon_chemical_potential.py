@@ -39,13 +39,13 @@ class ElectronPhononChemicalPotentialHandler:
 
         yield " " * 19 + "Number of electrons per cell"
         yield " " * 19 + underline
-        for T, chemical_potential in zip(temperatures, chemical_potentials):
-            yield f"T={T:16.8f}" + format_row(chemical_potential)
+        for T, carrier_density in zip(temperatures, carrier_densities):
+            yield f"T={T:16.8f}" + format_row(carrier_density)
         yield " " * 19 + underline
         yield " " * 23 + "Chemical potential"
         yield " " * 19 + underline
-        for T, carrier_density in zip(temperatures, carrier_densities):
-            yield f"T={T:16.8f}" + format_row(carrier_density)
+        for T, chemical_potential in zip(temperatures, chemical_potentials):
+            yield f"T={T:16.8f}" + format_row(chemical_potential)
         yield " " * 19 + underline
 
     def mu_tag(self) -> Tuple[str, NDArray]:
@@ -95,7 +95,9 @@ class ElectronPhononChemicalPotentialHandler:
         -------
         -
             A dictionary containing the Fermi energy, chemical potential, carrier density,
-            temperatures, and the INCAR tag/value used to set the carrier density.
+            temperatures, and the INCAR tag/value used to set the carrier density. The
+            key "carrier_density" holds the number of electrons per unit cell, which
+            VASP prints as "Number of electrons per cell" in the OUTCAR file.
         """
         tag, value = self.mu_tag()
         return {
@@ -192,7 +194,9 @@ class ElectronPhononChemicalPotential:
         -------
         -
             A dictionary containing the Fermi energy, chemical potential, carrier density,
-            temperatures, and the INCAR tag/value used to set the carrier density.
+            temperatures, and the INCAR tag/value used to set the carrier density. The
+            key "carrier_density" holds the number of electrons per unit cell, which
+            VASP prints as "Number of electrons per cell" in the OUTCAR file.
         """
         return merge_default(
             self._source,

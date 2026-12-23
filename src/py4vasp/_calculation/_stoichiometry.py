@@ -24,7 +24,7 @@ _subscript = "_"
 ion_types_documentation = """\
 ion_types : Sequence
     Overwrite the names of the ion types present in the raw data, one name per type in
-    the order the structure lists its types."""
+    the order the structure lists its types. Any other number of names raises an error."""
 
 
 class StoichiometryHandler:
@@ -135,8 +135,6 @@ class StoichiometryHandler:
         if ion_types is None and check.is_none(self._raw_stoichiometry.ion_types):
             number_ion_types = range(len(self._raw_stoichiometry.number_ion_types))
             ion_types = [dummy_type(i) for i in number_ion_types]
-        elif ion_types is None:
-            ion_types = self._raw_stoichiometry.ion_types
         total_type_numbers = self._total_type_numbers(ion_types)
         return "".join(ion_string(*item) for item in total_type_numbers.items())
 
@@ -165,14 +163,31 @@ class StoichiometryHandler:
 
     def _ion_types(self, ion_types):
         _raise_error_if_string(ion_types)
-        ion_types = (
-            self._raw_stoichiometry.ion_types if ion_types is None else ion_types
-        )
-        if check.is_none(ion_types):
+        if ion_types is not None:
+            ion_types = list(ion_types)
+            self._raise_error_if_wrong_number(ion_types)
+            return _clean_strings(ion_types)
+        if check.is_none(self._raw_stoichiometry.ion_types):
             message = "If the ion types are not defined, you must pass them as argument to the function."
             raise exception.IncorrectUsage(message)
-        clean_string = lambda ion_type: convert.text_to_string(ion_type).strip()
-        return (clean_string(ion_type) for ion_type in ion_types)
+        return _clean_strings(self._raw_stoichiometry.ion_types)
+
+    def _raise_error_if_wrong_number(self, ion_types):
+        expected = len(self._raw_stoichiometry.number_ion_types)
+        actual = len(ion_types)
+        if actual == expected:
+            return
+        if check.is_none(self._raw_stoichiometry.ion_types):
+            defined_types = ""
+        else:
+            names = _clean_strings(self._raw_stoichiometry.ion_types)
+            defined_types = f" ({', '.join(names)})"
+        message = (
+            f"ion_types has {_count(actual, 'name')}, but the structure has "
+            f"{_count(expected, 'ion type')}{defined_types}. Please pass exactly one "
+            "name per ion type, not one per atom, in the order the structure lists them."
+        )
+        raise exception.IncorrectUsage(message)
 
 
 @quantity("_stoichiometry")
@@ -486,6 +501,14 @@ def _is_slice(indices):
 
 def _to_slice(indices):
     return slice(indices[0], indices[-1] + 1)
+
+
+def _clean_strings(ion_types):
+    return [convert.text_to_string(ion_type).strip() for ion_type in ion_types]
+
+
+def _count(number, noun):
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
 def _raise_error_if_string(ion_types):

@@ -708,6 +708,10 @@ class Band(graph.Mixin):
     def to_frame(self, selection=None, fermi_energy=None):
         """Read the data into a DataFrame.
 
+        Each row describes one band at one **k** point. The rows are ordered by **k**
+        point: first all bands of the first **k** point, then all bands of the second one,
+        and so on. A high-symmetry point that the path visits twice occurs twice.
+
         Parameters
         ----------
         {selection_doc}
@@ -720,7 +724,8 @@ class Band(graph.Mixin):
         -------
         pd.DataFrame
             Contains the eigenvalues and corresponding occupations for all k-points and
-            bands. If a selection string is given, in addition the orbital projections
+            bands. The eigenvalues are in eV and shifted to bring the Fermi energy to 0;
+            pass ``fermi_energy=0`` to obtain the values without this shift. If a selection string is given, in addition the orbital projections
             on these bands are returned.
 
         Examples
@@ -739,6 +744,14 @@ class Band(graph.Mixin):
         >>> calculation.band.to_frame()
            kpoint_distances kpoint_labels  bands  occupations
         0  ...
+
+        The first rows contain the lowest bands at the first **k** point
+
+        >>> calculation.band.to_frame().head(3)
+           kpoint_distances kpoint_labels  bands  occupations
+        0               0.0             Γ  -5.30          1.0
+        1               0.0             Γ  -4.71          1.0
+        2               0.0             Γ  -3.82          1.0
 
         Select the p orbitals of the first atom in the POSCAR file:
 
@@ -765,7 +778,7 @@ class Band(graph.Mixin):
            kpoint_distances kpoint_labels  ...  occupations_down  1:3_up
         0  ...
 
-        For noncollinear calculations, the resulting dictionary has the same structure
+        For noncollinear calculations, the resulting DataFrame has the same structure
         as for the nonpolarized case
 
         >>> noncollinear_calculation.band.to_frame()
@@ -1003,7 +1016,7 @@ class Band(graph.Mixin):
 
 
 def _to_series(array):
-    return array.T.flatten()
+    return array.flatten()
 
 
 def _spin_axes_from_selection(selection):
