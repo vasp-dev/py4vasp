@@ -124,12 +124,11 @@ def make_plot(cls, show=False, pdf=False, graph_name="ErrorAnalysis.pdf"):
         "rmse force [eV/Å]",
         "rmse stress [kbar]",
     )
-    figure = graph.to_plotly()
     if pdf:
-        figure.write_image(graph_name)
+        graph.to_image(graph_name)
     if show:
-        figure.show()
-    return figure
+        graph.show()
+    return graph
 
 
 def main():

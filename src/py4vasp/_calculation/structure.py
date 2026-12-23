@@ -184,7 +184,7 @@ class StructureHandler:
             elements=elements_all_steps,
             lattice_vectors=make_3d(self.lattice_vectors()),
             positions=positions,
-            supercell=self._parse_supercell(supercell),
+            supercell=slicing.parse_supercell(supercell, dimension=3),
             crystal_symmetry=self._crystal_symmetry(),
         )
 
@@ -630,7 +630,7 @@ Atoms # atomic
         if format_ is None:
             format_ = _Format()
         step = self._get_last_step()
-        factors = self._parse_supercell(supercell)
+        factors = slicing.parse_supercell(supercell, dimension=3)
         stoichiometry = self._repeated_stoichiometry(factors)
         lattice_vectors = np.array(self._raw_structure.cell.lattice_vectors[step])
         lines = (
@@ -657,34 +657,6 @@ Atoms # atomic
                 ion_types=stoichiometry.ion_types,
             )
         )
-
-    def _parse_supercell(self, supercell):
-        if supercell is None:
-            return np.ones(3, np.int_)
-        try:
-            integer_supercell = np.round(supercell).astype(np.int_)
-        except TypeError as error:
-            message = (
-                f"Could not convert supercell='{supercell}' to an integer numpy array."
-            )
-            raise exception.IncorrectUsage(message) from None
-        if not np.allclose(supercell, integer_supercell):
-            message = f"supercell='{supercell}' contains noninteger values."
-            raise exception.IncorrectUsage(message)
-        if np.isscalar(integer_supercell):
-            integer_supercell = np.full(3, integer_supercell)
-        elif integer_supercell.shape != (3,):
-            message = (
-                f"supercell='{supercell}' is not a scalar or a three component vector."
-            )
-            raise exception.IncorrectUsage(message)
-        if np.any(integer_supercell < 1):
-            message = (
-                f"supercell='{supercell}' must repeat the cell at least once along "
-                "every direction."
-            )
-            raise exception.IncorrectUsage(message)
-        return integer_supercell
 
     def _cell_and_transformation(self, standard_form):
         if standard_form:

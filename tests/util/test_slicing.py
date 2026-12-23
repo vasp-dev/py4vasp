@@ -225,3 +225,48 @@ def test_group_and_range_are_optional_by_default():
 )
 def test_marker_is_brief_in_a_signature(marker, text):
     assert repr(marker) == text
+
+
+@pytest.mark.parametrize("dimension", [2, 3])
+@pytest.mark.parametrize("supercell", [None, 2, 2.0, np.int64(3), np.array(2), [2]])
+def test_parse_supercell_scalar(supercell, dimension, Assert):
+    actual = slicing.parse_supercell(supercell, dimension)
+    assert actual.dtype == np.int_
+    expected = 1 if supercell is None else supercell
+    Assert.allclose(actual, np.full(dimension, expected))
+
+
+@pytest.mark.parametrize("supercell", [(2, 1), [3, 4], np.ceil([1.5, 1.2]), (1, 2, 3)])
+def test_parse_supercell_vector(supercell, Assert):
+    actual = slicing.parse_supercell(supercell, len(supercell))
+    assert actual.dtype == np.int_
+    Assert.allclose(actual, supercell)
+
+
+@pytest.mark.parametrize(
+    "supercell, reason",
+    [
+        ("foo", "integer"),
+        ("2", "integer"),
+        ([[1], [1, 2]], "integer"),
+        ((None, 1), "integer"),
+        ((2.5, 2), "noninteger"),
+        (np.nan, "noninteger"),
+        (np.inf, "noninteger"),
+        ((1, 2, 3), "one or two integers"),
+        ([], "one or two integers"),
+        (np.eye(2), "one or two integers|noninteger"),
+        (0, "at least once"),
+        ((-1, 2), "at least once"),
+    ],
+)
+@pytest.mark.filterwarnings("error")
+def test_parse_supercell_error(supercell, reason):
+    with pytest.raises(exception.IncorrectUsage, match=reason) as error:
+        slicing.parse_supercell(supercell, 2)
+    assert "supercell" in str(error.value)
+
+
+def test_parse_supercell_error_names_dimension():
+    with pytest.raises(exception.IncorrectUsage, match="one or three integers"):
+        slicing.parse_supercell((1, 2), 3)

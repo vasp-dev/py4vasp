@@ -32,6 +32,7 @@ def subplot():
     "color_scheme",
     [
         "monochrome",
+        "stm",
         "auto",
         "sequential",
         "diverging",
@@ -63,6 +64,7 @@ def test_contour_color_scheme(color_scheme):
         "sequential": px.colors.sequential.Viridis,
         "diverging": px.colors.diverging.RdBu_r,
         "monochrome": px.colors.sequential.turbid_r,
+        "stm": px.colors.sequential.turbid_r,
     }
     expected_colorscale = expected_colorscales_dict.get(
         color_scheme, expected_colorscales_dict.get("default", None)
@@ -639,6 +641,114 @@ def test_write_csv(tmp_path, two_fatbands, non_numpy, Assert):
     ref_rounded = np.round(ref.values, 12)
     actual_rounded = np.round(actual.values, 12)
     Assert.allclose(ref_rounded, actual_rounded)
+
+
+def grid_positions(contour):
+    # the points where VASP computed the data, the second lattice vector runs fastest
+    a, b = np.asarray(contour.lattice.vectors)
+    *_, number_a, number_b = contour.data.shape
+    repeat_a, repeat_b = contour.supercell
+    positions = [
+        i / number_a * a + j / number_b * b
+        for i in range(repeat_a * number_a)
+        for j in range(repeat_b * number_b)
+    ]
+    return np.transpose(positions)
+
+
+@pytest.mark.parametrize("name", ["rectangle_contour", "tilted_contour"])
+@pytest.mark.parametrize("supercell", [(1, 1), (2, 3)])
+def test_convert_contour_to_frame(name, supercell, request, Assert):
+    pytest.importorskip("pandas")
+    contour = request.getfixturevalue(name)
+    contour.supercell = supercell
+    df = Graph(contour).to_frame()
+    label = contour.label.replace(" ", "_")
+    assert list(df.columns) == [f"{label}.x", f"{label}.y", f"{label}.value"]
+    x, y = grid_positions(contour)
+    Assert.allclose(df[f"{label}.x"], x)
+    Assert.allclose(df[f"{label}.y"], y)
+    Assert.allclose(df[f"{label}.value"], np.tile(contour.data, supercell).flatten())
+
+
+def test_contour_frame_does_not_depend_on_drawing(rectangle_contour):
+    pd = pytest.importorskip("pandas")
+    expected = Graph(rectangle_contour).to_frame()
+    rectangle_contour.isolevels = False
+    rectangle_contour.traces_as_periodic = True
+    rectangle_contour.color_limits = (2, 3)
+    pd.testing.assert_frame_equal(Graph(rectangle_contour).to_frame(), expected)
+
+
+def test_convert_contours_and_series_to_frame(
+    rectangle_contour, tilted_contour, parabola, Assert
+):
+    pytest.importorskip("pandas")
+    df = Graph([rectangle_contour, parabola, tilted_contour]).to_frame()
+    assert len(df.columns) == 8
+    assert len(df) == 2 * tilted_contour.data.size
+    actual = df["rectangle_contour.value"].dropna()
+    Assert.allclose(actual, rectangle_contour.data.flatten())
+    Assert.allclose(df["parabola.y"].dropna(), parabola.y)
+
+
+def test_convert_repeated_labels_to_frame(rectangle_contour, simple_quiver, Assert):
+    pytest.importorskip("pandas")
+    simple_quiver.label = rectangle_contour.label = "same label"
+    graph = Graph([rectangle_contour, simple_quiver, rectangle_contour])
+    df = graph.to_frame()
+    assert list(df.columns) == [
+        *("same_label.x", "same_label.y", "same_label.value"),
+        *("same_label_2.x", "same_label_2.y", "same_label_2.u", "same_label_2.v"),
+        *("same_label_3.x", "same_label_3.y", "same_label_3.value"),
+    ]
+    actual = df["same_label_2.u"].dropna()
+    Assert.allclose(actual, simple_quiver.data[0].flatten())
+
+
+def test_repeated_label_does_not_replace_another_label(parabola):
+    pytest.importorskip("pandas")
+    labels = ("line", "line 2", "line")
+    lines = [dataclasses.replace(parabola, label=label) for label in labels]
+    df = Graph(lines).to_frame()
+    prefixes = [column.split(".")[0] for column in df.columns]
+    assert prefixes == 2 * ["line"] + 2 * ["line_2"] + 2 * ["line_3"]
+
+
+def test_convert_contour_without_label_to_frame(rectangle_contour):
+    pytest.importorskip("pandas")
+    rectangle_contour.label = ""
+    df = Graph([rectangle_contour, rectangle_contour]).to_frame()
+    assert len(set(df.columns)) == 6
+    suffixes = [column.split(".")[-1] for column in df.columns]
+    assert suffixes == 2 * ["x", "y", "value"]
+
+
+@pytest.mark.parametrize("name", ["simple_quiver", "dense_quiver", "complex_quiver"])
+def test_convert_quiver_to_frame(name, request, Assert):
+    pytest.importorskip("pandas")
+    quiver = request.getfixturevalue(name)
+    # these change only which arrows are drawn and how long they are
+    quiver.max_number_arrows = 5
+    quiver.scale_arrows = 0.1
+    df = Graph(quiver).to_frame()
+    assert list(df.columns) == [f"quiver_plot.{key}" for key in ("x", "y", "u", "v")]
+    x, y = grid_positions(quiver)
+    Assert.allclose(df["quiver_plot.x"], x)
+    Assert.allclose(df["quiver_plot.y"], y)
+    u, v = quiver.data
+    Assert.allclose(df["quiver_plot.u"], np.tile(u, quiver.supercell).flatten())
+    Assert.allclose(df["quiver_plot.v"], np.tile(v, quiver.supercell).flatten())
+
+
+def test_write_csv_of_contour(tmp_path, tilted_contour, simple_quiver, Assert):
+    pd = pytest.importorskip("pandas")
+    graph = Graph([tilted_contour, simple_quiver])
+    graph.to_csv(tmp_path / "contour.csv")
+    actual = pd.read_csv(tmp_path / "contour.csv")
+    expected = graph.to_frame()
+    assert list(actual.columns) == list(expected.columns)
+    Assert.allclose(actual.values, expected.values)
 
 
 def test_convert_different_length_series_to_frame(parabola, two_lines, Assert):

@@ -153,9 +153,10 @@ class BandHandler:
         plot_plane = slicing.plane(
             reciprocal_lattice_vectors, cut, normal, axis_labels=("b1", "b2", "b3")
         )
-        options = {"lattice": plot_plane}
-        if supercell is not None:
-            options["supercell"] = np.ones(2, dtype=np.int_) * supercell
+        options = {
+            "lattice": plot_plane,
+            "supercell": slicing.parse_supercell(supercell, dimension=2),
+        }
         self._projector().raise_error_if_orbitals_mislabeled(selection)
         selector = self._make_selector(self._raw_band.projections)
         tree = select.Tree.from_selection(selection)

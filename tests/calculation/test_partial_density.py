@@ -263,6 +263,22 @@ def test_to_stm_wrong_spin_nonsplit(PolarizedNonSplitPartialDensity):
     assert msg in str(excinfo.value)
 
 
+@pytest.mark.parametrize("supercell", [(1, 2, 3), "foo", (2.5, 2), 0])
+def test_to_stm_not_a_supercell(PolarizedNonSplitPartialDensity, supercell):
+    pytest.importorskip("scipy")
+    with pytest.raises(IncorrectUsage, match="supercell"):
+        PolarizedNonSplitPartialDensity.to_stm(supercell=supercell)
+
+
+@pytest.mark.parametrize("supercell", [np.int64(3), 3.0])
+def test_to_stm_integer_valued_supercell(
+    PolarizedNonSplitPartialDensity, supercell, Assert
+):
+    pytest.importorskip("scipy")
+    graph = PolarizedNonSplitPartialDensity.to_stm(supercell=supercell)
+    Assert.allclose(graph.series.supercell, (3, 3))
+
+
 def test_to_stm_wrong_mode(PolarizedNonSplitPartialDensity):
     with pytest.raises(IncorrectUsage) as excinfo:
         PolarizedNonSplitPartialDensity.to_stm(selection="stm")

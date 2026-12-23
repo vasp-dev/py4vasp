@@ -130,6 +130,47 @@ PlaneSupercell = int | Annotated[ArrayLike, Shape(int, 2)]
 Supercell = int | Annotated[ArrayLike, Shape(int, 3)]
 
 
+def parse_supercell(supercell, dimension):
+    """Convert the supercell a user passed to an integer for every lattice vector.
+
+    Parameters
+    ----------
+    supercell : int | ArrayLike | None
+        A single number is used for all lattice vectors, None does not repeat the cell.
+    dimension : int
+        The number of lattice vectors, two for a plane and three for a structure.
+
+    Returns
+    -------
+    np.ndarray
+        How often the cell is repeated along each of the lattice vectors.
+    """
+    if supercell is None:
+        return np.ones(dimension, np.int_)
+    try:
+        rounded_supercell = np.round(supercell)
+        is_integer = np.isfinite(supercell) & np.isclose(supercell, rounded_supercell)
+    except (TypeError, ValueError, AttributeError):
+        message = f"supercell={supercell!r} could not be converted to integers."
+        raise exception.IncorrectUsage(message) from None
+    if not np.all(is_integer):
+        message = f"supercell={supercell!r} contains noninteger values."
+        raise exception.IncorrectUsage(message)
+    if np.shape(supercell) not in ((), (1,), (dimension,)):
+        number, vectors = {
+            2: ("two", "the two lattice vectors of the plane"),
+            3: ("three", "the three lattice vectors"),
+        }[dimension]
+        message = f"supercell={supercell!r} must be one or {number} integers: a single \
+number for all or one number for each of {vectors}."
+        raise exception.IncorrectUsage(message)
+    if np.any(rounded_supercell < 1):
+        message = f"supercell={supercell!r} must repeat the cell at least once along \
+every direction."
+        raise exception.IncorrectUsage(message)
+    return np.full(dimension, rounded_supercell, dtype=np.int_)
+
+
 @dataclasses.dataclass
 class Plane:
     """Defines a plane in 2d produced from cutting the 3d unit cell by removing one

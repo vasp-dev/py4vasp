@@ -156,7 +156,7 @@ class PartialDensityHandler:
                 message = "Selecting more than one STM is not implemented."
                 raise exception.NotImplemented(message)
             contour = self._make_contour(selection, tip_height, current, stm_settings)
-        contour.supercell = self._parse_supercell(supercell)
+        contour.supercell = slicing.parse_supercell(supercell, dimension=2)
         contour.settings = stm_settings
         return Graph(series=contour, title=contour.label)
 
@@ -221,14 +221,6 @@ class PartialDensityHandler:
             message = f"""K-point {kpoint} not found in the kpoints array.
             Make sure to set KPUSE and LSEPK correctly in the INCAR file."""
             raise exception.NoData(message)
-
-    def _parse_supercell(self, supercell):
-        if isinstance(supercell, int):
-            return np.asarray([supercell, supercell])
-        if len(supercell) == 2:
-            return np.asarray(supercell)
-        message = """The supercell has to be a single number or a 2D array.         The supercell is used to multiply the x and y directions of the lattice."""
-        raise exception.IncorrectUsage(message)
 
     def _make_contour(self, selection, tip_height, current, stm_settings):
         self._raise_error_if_tip_too_far_away(tip_height)
