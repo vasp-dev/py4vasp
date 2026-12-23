@@ -13,9 +13,6 @@ from py4vasp._calculation.electron_phonon_bandgap import (
     ElectronPhononBandgap,
 )
 
-# the instances read from a closed file
-pytestmark = pytest.mark.data_stays_open
-
 
 @pytest.fixture(params=["nonpolarized", "collinear"])
 def raw_band_gap(request, raw_data):
@@ -185,6 +182,34 @@ def test_read_instance_metadata(band_gap):
             "selfen_carrier_den": band_gap.ref.selfen_carrier_den[index],
             "scattering_approx": "SERTA",
         }
+
+
+def test_instance_from_file(raw_band_gap, write_calculation, Assert):
+    calculation = write_calculation(default=raw_band_gap)
+    band_gap = calculation.electron_phonon.bandgap
+    expected = ElectronPhononBandgap.from_data(raw_band_gap)
+    assert len(list(band_gap)) == len(expected)
+    for actual_instance, expected_instance in zip(band_gap, expected):
+        assert_instances_agree(actual_instance, expected_instance, Assert)
+    # the third instance does not use SERTA, so the indices differ from the position
+    index = 3
+    (selected,) = band_gap.select(f"nbands_sum={raw_band_gap.nbands_sum[index]}")
+    assert selected.index == band_gap[2].index == index
+    assert_instances_agree(selected, expected[2], Assert)
+
+
+def assert_instances_agree(actual, expected, Assert):
+    assert str(actual) == str(expected)
+    actual_data = actual.to_dict()
+    expected_data = expected.to_dict()
+    assert actual_data.pop("metadata") == expected_data.pop("metadata")
+    assert actual_data.keys() == expected_data.keys()
+    for key, value in expected_data.items():
+        Assert.allclose(actual_data[key], value)
+    actual_series = actual.to_graph("direct").series[0]
+    expected_series = expected.to_graph("direct").series[0]
+    Assert.allclose(actual_series.x, expected_series.x)
+    Assert.allclose(actual_series.y, expected_series.y)
 
 
 def test_plot_instance(band_gap, Assert):

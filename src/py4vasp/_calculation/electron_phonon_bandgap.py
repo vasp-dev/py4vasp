@@ -324,11 +324,26 @@ class ElectronPhononBandgap(abc.Sequence):
             Instances that match the selection criteria.
         """
         with self._source.access(self._quantity_name) as raw:
-            return self._handler_factory(raw).select(selection)
+            instances = self._handler_factory(raw).select(selection)
+        return [BandgapInstance(self, instance.index) for instance in instances]
+
+    def _get_data(self, name, index):
+        return merge_default(
+            self._source,
+            self._quantity_name,
+            None,
+            self._handler_factory,
+            ElectronPhononBandgapHandler._get_data,
+            name,
+            index,
+        )
 
     def __getitem__(self, key):
+        # the handler reads only while the source is open, but the user reads the data of
+        # the instance later, so the instance gets this object to open the source again
         with self._source.access(self._quantity_name) as raw:
-            return self._handler_factory(raw)[key]
+            instance = self._handler_factory(raw)[key]
+        return BandgapInstance(self, instance.index)
 
     def __len__(self):
         with self._source.access(self._quantity_name) as raw:
