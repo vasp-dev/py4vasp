@@ -231,6 +231,17 @@ class Dos(graph.Mixin):
     >>> calculation.dos.read()
     {'energies': array(...), 'total': array(...), 'fermi_energy': np.float64(1.3)}
 
+    Print the DOS to get an overview of the data. It shows the energies as VASP wrote
+    them, whereas `read` and `plot` shift the Fermi energy to 0
+
+    >>> print(calculation.dos)
+    Dos:
+        energies: [-7.00, 7.33] eV, 301 points
+        Fermi energy: 1.30 eV (not subtracted from the energies above)
+    projectors:
+        atoms: Sr, Ti, O
+        orbitals: ...
+
     These methods also accept selections for specific orbitals if you used VASP with
     :tag:`LORBIT`. You can get a list of the allowed choices with
 

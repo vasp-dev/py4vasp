@@ -162,9 +162,11 @@ def test_read_inputs_from_path(mock_stress, mock_force, mock_energy):
 @patch("py4vasp._calculation.energy.Energy.from_file", autospec=True)
 @patch("py4vasp._calculation.force.Force.from_file", autospec=True)
 @patch("py4vasp._calculation.stress.Stress.from_file", autospec=True)
-def test_read_inputs_from_files(mock_stress, mock_force, mock_energy):
-    absolute_files_dft = Path(__file__) / "dft*.h5"
-    absolute_files_mlff = Path(__file__) / "mlff*.h5"
+def test_read_inputs_from_files(mock_stress, mock_force, mock_energy, tmp_path):
+    for name in ("dft_1.h5", "mlff_1.h5"):
+        (tmp_path / name).touch()
+    absolute_files_dft = tmp_path / "dft*.h5"
+    absolute_files_mlff = tmp_path / "mlff*.h5"
     error_analysis = MLFFErrorAnalysis.from_files(
         dft_data=absolute_files_dft, mlff_data=absolute_files_mlff
     )
@@ -383,3 +385,12 @@ def test_error_analysis_does_not_warn_about_plural_names(tmp_path):
             dft_data=tmp_path / "dft", mlff_data=tmp_path / "d*"
         )
     assert np.all(analysis.get_energy_error_per_atom() == 0)
+
+
+@pytest.mark.parametrize("method", ["from_paths", "from_files"])
+def test_wildcard_without_match_raises_error(tmp_path, method):
+    # without data, the error would be zero as if DFT and MLFF agreed perfectly
+    suffix = {"from_paths": "*.h5", "from_files": "*.hdf5"}[method]
+    (tmp_path / "vaspout.h5").touch()
+    with pytest.raises(exception.IncorrectUsage, match="matches"):
+        getattr(MLFFErrorAnalysis, method)(tmp_path / suffix, tmp_path / suffix)

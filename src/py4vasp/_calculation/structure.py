@@ -2347,15 +2347,17 @@ def _raise_error_if_filename(poscar):
     if isinstance(poscar, os.PathLike):
         path = pathlib.Path(poscar).as_posix()
         reason = f"from_POSCAR needs the content of a POSCAR but got the path {path}."
-    else:
-        path = str(poscar).strip()
-        if not path or "\n" in path:
-            return
-        # the command line passes the content of a file, so this may not be a name
+        hint = ""
+    elif isinstance(poscar, str) and len(poscar.strip().splitlines()) == 1:
+        path = poscar.strip()
         reason = f'"{path}" is a single line and not the content of a POSCAR.'
+        # the command line passes the content of a file, so this may not be a name
+        hint = "\nIf this is the content of your file, please check that the file is complete."
+    else:
+        return
     message = f"""\
-{reason} If you want to read this file, please pass the text it contains, e.g.
-from_POSCAR(Path("{path}").read_text()) with Path imported from pathlib."""
+{reason} To use the structure in a file, please pass the text of the file, e.g.
+from_POSCAR(Path({path!r}).read_text()) with Path imported from pathlib.{hint}"""
     raise exception.IncorrectUsage(message)
 
 

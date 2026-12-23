@@ -262,13 +262,26 @@ def test_from_poscar(Sr2TiO4, Assert):
 
 @pytest.mark.parametrize("elements", [None, ["Sr", "Ti", "O"]])
 @pytest.mark.parametrize(
-    "filename", ["POSCAR", "run/CONTCAR\n", pathlib.Path("run") / "POSCAR"]
+    "filename",
+    ["POSCAR", "run/CONTCAR\n", r"C:\Users\POSCAR", pathlib.Path("run") / "POSCAR"],
 )
 def test_from_poscar_with_filename(filename, elements):
     with pytest.raises(exception.IncorrectUsage) as error:
         Structure.from_POSCAR(filename, elements=elements)
-    path = pathlib.Path(str(filename).strip())
-    assert f'Path("{path.as_posix()}").read_text()' in str(error.value)
+    is_path = isinstance(filename, pathlib.Path)
+    path = filename.as_posix() if is_path else filename.strip()
+    assert f"Path({path!r}).read_text()" in str(error.value)
+
+
+def test_from_poscar_with_single_line_mentions_incomplete_file():
+    # the command line passes the text of a file, which may be truncated
+    with pytest.raises(exception.IncorrectUsage, match="file is complete"):
+        Structure.from_POSCAR("comment line")
+
+
+def test_from_poscar_with_carriage_returns(Sr2TiO4, Assert):
+    structure = Structure.from_POSCAR(REF_POSCAR.replace("\n", "\r"))
+    check_Sr2TiO4_structure(structure.read(), Sr2TiO4.ref, -1, Assert)
 
 
 @pytest.mark.parametrize("poscar", ["", "\n", "comment\n1.0\n1 0 0"])

@@ -718,6 +718,15 @@ def test_wildcard_matching_only_files_raises_error(tmp_path):
     batch = Batch.from_many_paths(scan=tmp_path / "*")
     with pytest.raises(exception.IncorrectUsage, match="no directory matches"):
         batch.selections()
+    with pytest.warns(FutureWarning), pytest.raises(exception.IncorrectUsage):
+        batch.energies.read()
+
+
+def test_wildcard_keeps_broken_link(tmp_path):
+    # ignoring it would hide that the calculation is missing
+    (tmp_path / "run_1").symlink_to(tmp_path / "missing")
+    batch = Batch.from_many_paths(scan=tmp_path / "run_*")
+    assert batch.selections() == ["scan/run_1"]
 
 
 def test_wildcard_in_directory_explains_limitation(separate_runs):

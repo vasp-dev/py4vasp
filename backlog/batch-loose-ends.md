@@ -30,3 +30,10 @@ paths. It provides `batch.selections()`, `batch[selection]`, iteration, and the 
   `batch.forces`, and `batch.stresses` warn since they were replaced by the singular.
   `MLFFErrorAnalysis` keeps its own `from_paths` and `from_files`, because the public
   tutorial on MLFF uses them, and needs the lists of `BaseCombine` grouped by wildcard.
+- **Order of the names.** `batch.selections()` sorts numbers by value (400, 500, 1000) but
+  `batch.paths()` alphabetically (1000, 400, 500). Combining both assigns the data to the
+  wrong calculation.
+- **The directory instead of a wildcard.** `from_many_paths(scan="scan")` with the runs in
+  subdirectories only reports that `scan/vaspout.h5` is missing; suggest `scan/*`.
+- **Overview.** `print(batch)` shows the address of the object and not the calculations,
+  and "Common tasks" in `py4vasp.calculation` mentions only `from_file`.

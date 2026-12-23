@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import functools
+import os
 import pathlib
 import warnings
 from typing import Dict, Iterator, List
@@ -244,7 +245,8 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
         calculations._patterns = {}
         for key, pattern, paths in cls._path_finder(**kwargs):
             if _has_wildcard(pattern):
-                paths = [path for path in paths if path.is_dir()]
+                # keep broken links, so that reading reports the missing calculation
+                paths = [path for path in paths if not os.path.isfile(path)]
             calculations._paths[key] = paths
             calculations._patterns[key] = pattern
         return calculations
@@ -414,16 +416,22 @@ Please provide a path to a VASP calculation as a string or pathlib.Path."""
             return Calculation.from_file(location)
         return Calculation.from_path(location)
 
-    @functools.cached_property
-    def _locations(self):
-        "Map the name of every calculation to its path or file."
+    def _matches(self):
+        "The paths or files for every name; raises an error if there are none."
         from_files = hasattr(self, "_files")
         matches = self._files if from_files else self._paths
         kind = "file" if from_files else "directory"
+        for key, paths in matches.items():
+            if not paths:
+                _raise_error_no_match(key, self._patterns[key], kind)
+        return matches
+
+    @functools.cached_property
+    def _locations(self):
+        "Map the name of every calculation to its path or file."
+        matches = self._matches()
         result = {}
         for key, pattern in self._patterns.items():
-            if not matches[key]:
-                _raise_error_no_match(key, pattern, kind)
             paths = {path.name: path for path in matches[key]}
             for path_name in sorted(paths, key=read.sort_numbers_by_value):
                 name = f"{key}/{path_name}" if _has_wildcard(pattern) else key
@@ -464,8 +472,8 @@ name. A future version of py4vasp will remove batch.{name}."""
     def _lists_of(self, name):
         class_ = getattr(combine, name.capitalize())
         if hasattr(self, "_files"):
-            return class_.from_files(self._files)
-        return class_.from_paths(self._paths)
+            return class_.from_files(self._matches())
+        return class_.from_paths(self._matches())
 
     def __dir__(self):
         # the quantities are resolved in __getattr__, so Tab completion only finds
