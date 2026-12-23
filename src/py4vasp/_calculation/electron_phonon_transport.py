@@ -360,7 +360,9 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
                 data = self._get_data(quantity)
         else:
             data = self._get_data(quantity)
-        has_spin = data.ndim == 4  # (ntemps, nspin, 3, 3) vs (ntemps, 3, 3)
+        # VASP writes the spin source only for spin-resolved calculations, otherwise the
+        # data is None
+        has_spin = data is not None and data.ndim == 4  # (ntemps, nspin, 3, 3)
         if spin_selected and not has_spin:
             raise exception.IncorrectUsage(
                 "Spin selection is not available for data without spin resolution."
@@ -649,7 +651,23 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
         >>> calculation.electron_phonon.transport.select("nbands_sum=800(selfen_delta=0.1)")
         """
         with self._source.access(self._quantity_name) as raw:
-            return self._handler_factory(raw).select(selection)
+            instances = self._handler_factory(raw).select(selection)
+        return [TransportInstance(self, instance.index) for instance in instances]
+
+    def _get_data(self, name, index, selection=None):
+        if selection is not None and isinstance(self._source, DataSource):
+            raise exception.IncorrectUsage(
+                "Creating ElectronPhononTransport.from_data does not allow to select a source."
+            )
+        return merge_default(
+            self._source,
+            self._quantity_name,
+            selection,
+            self._handler_factory,
+            ElectronPhononTransportHandler._get_data,
+            name,
+            index,
+        )
 
     def to_graph(self, selection: str) -> graph.Graph:
         """
@@ -699,8 +717,11 @@ class ElectronPhononTransport(abc.Sequence, graph.Mixin):
             return self._handler_factory(raw).to_graph(selection)
 
     def __getitem__(self, key):
+        # the handler reads only while the source is open, but the user reads the data of
+        # the instance later, so the instance gets this object to open the source again
         with self._source.access(self._quantity_name) as raw:
-            return self._handler_factory(raw)[key]
+            instance = self._handler_factory(raw)[key]
+        return TransportInstance(self, instance.index)
 
     def __len__(self):
         with self._source.access(self._quantity_name) as raw:

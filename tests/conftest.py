@@ -30,12 +30,6 @@ hypothesis.settings.register_profile("py4vasp", deadline=None)
 hypothesis.settings.load_profile("py4vasp")
 
 
-def pytest_configure(config):
-    config.addinivalue_line(
-        "markers", "data_stays_open: allow reading data after its source is closed"
-    )
-
-
 def pytest_addoption(parser):
     parser.addoption(
         "--update-schema-snapshot",
@@ -602,13 +596,11 @@ def _make_closable(data, is_closed):
 
 
 @pytest.fixture(autouse=True)
-def close_data_after_access(request, monkeypatch):
+def close_data_after_access(monkeypatch):
     """Data in memory becomes unreadable when its source is closed.
 
     Without it, a quantity that returns lazy data passes all tests using from_data and
     fails only for the user, who reads the data from a file."""
-    if request.node.get_closest_marker("data_stays_open"):
-        return
 
     @contextlib.contextmanager
     def access(self, quantity, selection=None):
