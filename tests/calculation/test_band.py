@@ -689,6 +689,12 @@ def test_band_to_quiver_supercell(
     Assert.allclose(quiver_plot.supercell, expected_supercell)
 
 
+@pytest.mark.parametrize("supercell", [(1, 2, 3), "foo", (2.5, 2), 0])
+def test_band_to_quiver_not_a_supercell(spin_texture_xy, supercell):
+    with pytest.raises(exception.IncorrectUsage, match="supercell"):
+        spin_texture_xy.to_quiver("band=3(sigma_2~sigma_1)", supercell=supercell)
+
+
 def test_band_to_quiver_asymmetric_mesh(asymmetric_spin_texture, Assert):
     """With a heavily asymmetric k-mesh (15x5x1), verify correct axis ordering."""
     graph = asymmetric_spin_texture.to_quiver("x~y(band=1)")

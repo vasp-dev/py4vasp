@@ -211,8 +211,7 @@ class Visualizer:
             label=label if label else "",
             isolevels=isolevels,
         )
-        if supercell is not None:
-            contour.supercell = np.ones(2, dtype=np.int_) * supercell
+        contour.supercell = slicing.parse_supercell(supercell, dimension=2)
         return contour
 
     @documentation.format(
@@ -281,8 +280,7 @@ class Visualizer:
             label=label if label else "",
             isolevels=True,
         )
-        if supercell is not None:
-            contour.supercell = np.ones(2, dtype=np.int_) * supercell
+        contour.supercell = slicing.parse_supercell(supercell, dimension=2)
         return contour
 
 

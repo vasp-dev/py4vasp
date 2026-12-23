@@ -213,8 +213,7 @@ nucleus-independent chemical shift:
         grid_scalar = slicing.grid_scalar(data, plane, fraction)
         label = f"{key} NICS contour ({plane.cut})"
         contour_plot = graph.Contour(grid_scalar, plane, label, isolevels=True)
-        if supercell is not None:
-            contour_plot.supercell = np.ones(2, dtype=np.int_) * supercell
+        contour_plot.supercell = slicing.parse_supercell(supercell, dimension=2)
         return contour_plot
 
     def _raise_error_if_used_in_points_mode(self):

@@ -9,7 +9,7 @@ import numpy as np
 
 from py4vasp import exception
 from py4vasp._third_party import view
-from py4vasp._util import select
+from py4vasp._util import select, slicing
 
 # the 26 neighbor offsets on a 3d grid (all combinations of -1, 0, 1 except origin)
 _OFFSETS = np.array(
@@ -148,7 +148,7 @@ class BaderAnalysis(view.Mixin):
         domains[self._density < threshold * self._density.max()] = 0
         viewer = copy.copy(self._view)
         if supercell is not None:
-            viewer.supercell = supercell
+            viewer.supercell = slicing.parse_supercell(supercell, dimension=3)
         viewer.grid_domains = [
             view.GridDomain(
                 quantity=domains[np.newaxis],

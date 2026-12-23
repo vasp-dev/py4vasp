@@ -886,7 +886,28 @@ class Graph(Sequence):
         Every series will have at least two columns, named after the series name
         with the suffix x and y. Additionally, if weights are provided, they will
         also be written out as another column. If a series does not have a name, a
-        name will be generated based on a uuid.
+        name will be generated based on a uuid. If several series share a name, a number
+        is appended to the repeated ones, e.g. "charge.x" and "charge_2.x"; use
+        :py:meth:`label` to choose the names yourself. Shorter series are padded with NaN.
+
+        A contour plot has one row for every grid point and the columns x, y, and value.
+        The positions x and y are the coordinates in the plane of the plot, in Å for a
+        cut through the unit cell and in 1/Å for one through the reciprocal cell. The
+        values are the data of the graph at these points, neither interpolated nor
+        limited to the range of the colors. A quiver plot has the columns u and v in
+        place of value for the components of the vector along x and y. All vectors are
+        included with their original length, even if the plot shows fewer or rescaled
+        arrows.
+
+        The points along the second lattice vector of the plane follow each other, i.e.,
+        for a grid of n1 times n2 points ``reshape(n1, n2)`` recovers the grid from a
+        column. If the plot shows a supercell, n1 and n2 count the points in all of its
+        cells.
+
+        By default, the plot draws the data about half a grid spacing away from these
+        positions, so that the colors fill the unit cell exactly. Set
+        ``graph.series[0].traces_as_periodic = True`` to draw it at the positions of the
+        dataframe, e.g., to combine it with other data.
 
         Returns
         -------
@@ -925,11 +946,27 @@ class Graph(Sequence):
            weighted.x  weighted.y  weighted.weight
         0           1           3              0.5
         1           2           4              0.8
+
+        Convert a contour plot to a dataframe. Here, the plane is spanned by two lattice
+        vectors of 4 Å and 3 Å with two and three grid points, respectively
+
+        >>> from py4vasp.graph import Contour, Lattice
+        >>> lattice = Lattice(vectors=np.array([[4.0, 0.0], [0.0, 3.0]]))
+        >>> data = np.array([[1, 2, 3], [4, 5, 6]])
+        >>> graph = Graph(Contour(data=data, lattice=lattice, label="density"))
+        >>> print(graph.to_frame())
+           density.x  density.y  density.value
+        0        0.0        0.0              1
+        1        0.0        1.0              2
+        2        0.0        2.0              3
+        3        2.0        0.0              4
+        4        2.0        1.0              5
+        5        2.0        2.0              6
         """
         df = pd.DataFrame()
         for series in np.atleast_1d(self.series):
             _df = self._create_and_populate_df(series)
-            df = df.join(_df, how="outer")
+            df = df.join(_number_repeated_label(_df, df.columns), how="outer")
         return df
 
     def to_csv(self, filename: str | Path) -> None:
@@ -937,7 +974,8 @@ class Graph(Sequence):
 
         This method saves all series data in the graph to a CSV file. Each series
         will have columns for x and y values, named after the series label. If weights
-        are provided, they will also be included as additional columns.
+        are provided, they will also be included as additional columns. Contour plots
+        are saved as one line for every grid point, see :py:meth:`to_frame`.
 
         Parameters
         ----------
@@ -1150,6 +1188,8 @@ py4vasp cannot draw it with matplotlib instead: {error}"""
             return reason
 
     def _create_and_populate_df(self, series):
+        if isinstance(series, Contour):
+            return self._create_df_of_contour(series)
         df = pd.DataFrame()
         df[self._name_column(series, "x", None)] = series.x
         for idx, series_y in enumerate(np.atleast_2d(series.y)):
@@ -1160,9 +1200,14 @@ py4vasp cannot draw it with matplotlib instead: {error}"""
                 df[self._name_column(series, "weight", idx)] = series_weight
         return df
 
+    def _create_df_of_contour(self, contour):
+        prefix = _column_prefix(contour.label) or f"contour_{uuid.uuid1()}"
+        columns = contour._to_columns()
+        return pd.DataFrame({f"{prefix}.{key}": columns[key] for key in columns})
+
     def _name_column(self, series, suffix, idx=None):
         if series.label:
-            text_suffix = series.label.replace(" ", "_") + f".{suffix}"
+            text_suffix = f"{_column_prefix(series.label)}.{suffix}"
         else:
             text_suffix = "series_" + str(uuid.uuid1())
         if series.y.ndim == 1 or idx is None:
@@ -1174,6 +1219,22 @@ py4vasp cannot draw it with matplotlib instead: {error}"""
     def _subplot_on(self):
         has_subplot = lambda series: isinstance(series, Series) and series.subplot
         return any(has_subplot(series) for series in self)
+
+
+def _number_repeated_label(df, existing_columns):
+    # e.g. a contour and the quiver of the same quantity have the same label
+    renamed = df
+    for number in itertools.count(2):
+        if existing_columns.intersection(renamed.columns).empty:
+            return renamed
+        prefix_and_key = (column.rpartition(".") for column in df.columns)
+        renamed = df.set_axis(
+            [f"{prefix}_{number}.{key}" for prefix, _, key in prefix_and_key], axis=1
+        )
+
+
+def _column_prefix(label):
+    return label.replace(" ", "_") if label else ""
 
 
 def _plotly_colorbar_locator(mappable, plot_height):

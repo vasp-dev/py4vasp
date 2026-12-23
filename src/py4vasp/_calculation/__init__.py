@@ -708,6 +708,11 @@ class DefaultCalculationFactory:
     plotly, so the job log stays quiet. A relative filename is relative to the
     directory of the calculation.
 
+    *How do I get the numbers behind a contour or quiver plot?* Use ``to_frame`` or
+    ``to_csv`` of the graph that ``to_contour`` or ``to_quiver`` returns, e.g.
+    ``calculation.density.to_contour(c=0.5).to_csv("density.csv")``. They contain the
+    position in the plane and the value for every grid point.
+
     *VASP wrote this quantity more than once. How do I get a particular version?* Pass
     the source as ``selection``. ``selections`` lists every source a quantity can have,
     ``is_available`` tells you which of them this calculation contains
