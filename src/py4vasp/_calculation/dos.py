@@ -58,8 +58,15 @@ class DosHandler:
             label = "Dos"
         return f"""\
 {label}:
-    energies: [{energies[0]:0.2f}, {energies[-1]:0.2f}] {len(energies)} points
-{str(self._projector())}"""
+    energies: [{energies[0]:0.2f}, {energies[-1]:0.2f}] eV, {len(energies)} points
+{self._fermi_energy_line()}{str(self._projector())}"""
+
+    def _fermi_energy_line(self):
+        fermi_energy = self._raw_dos.fermi_energy
+        if check.is_none(fermi_energy):
+            return ""
+        note = "not subtracted from the energies above"
+        return f"    Fermi energy: {fermi_energy:0.2f} eV ({note})\n"
 
     def to_dict(self, selection=None, fermi_energy=None) -> dict:
         data = self._read_data(selection, fermi_energy)
