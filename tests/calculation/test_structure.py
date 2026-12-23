@@ -1,6 +1,7 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import dataclasses
+import pathlib
 import re
 import types
 
@@ -257,6 +258,23 @@ def test_from_poscar(Sr2TiO4, Assert):
     Assert.allclose(actual["positions"], Sr2TiO4.ref.positions[-1])
     assert actual["elements"] == ["Ba", "Ba", "Zr", "S", "S", "S", "S"]
     assert actual["names"] == ["Ba_1", "Ba_2", "Zr_1", "S_1", "S_2", "S_3", "S_4"]
+
+
+@pytest.mark.parametrize("elements", [None, ["Sr", "Ti", "O"]])
+@pytest.mark.parametrize(
+    "filename", ["POSCAR", "run/CONTCAR\n", pathlib.Path("run") / "POSCAR"]
+)
+def test_from_poscar_with_filename(filename, elements):
+    with pytest.raises(exception.IncorrectUsage) as error:
+        Structure.from_POSCAR(filename, elements=elements)
+    path = pathlib.Path(str(filename).strip())
+    assert f'Path("{path.as_posix()}").read_text()' in str(error.value)
+
+
+@pytest.mark.parametrize("poscar", ["", "\n", "comment\n1.0\n1 0 0"])
+def test_from_poscar_with_incomplete_text(poscar):
+    with pytest.raises(exception.IncorrectUsage, match="ended before"):
+        Structure.from_POSCAR(poscar)
 
 
 def test_from_poscar_without_elements(Sr2TiO4, Assert):
