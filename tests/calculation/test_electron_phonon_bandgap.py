@@ -13,6 +13,9 @@ from py4vasp._calculation.electron_phonon_bandgap import (
     ElectronPhononBandgap,
 )
 
+# the instances read from a closed file
+pytestmark = pytest.mark.data_stays_open
+
 
 @pytest.fixture(params=["nonpolarized", "collinear"])
 def raw_band_gap(request, raw_data):

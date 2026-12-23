@@ -16,6 +16,9 @@ from py4vasp._calculation.electron_phonon_transport import (
     TransportInstance,
 )
 
+# the instances read from a closed file
+pytestmark = pytest.mark.data_stays_open
+
 
 @pytest.fixture
 def raw_transport(raw_data):

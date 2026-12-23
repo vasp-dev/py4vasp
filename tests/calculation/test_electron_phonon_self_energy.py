@@ -16,6 +16,9 @@ from py4vasp._calculation.electron_phonon_self_energy import (
 )
 from py4vasp._util import convert
 
+# the instances read from a closed file
+pytestmark = pytest.mark.data_stays_open
+
 
 @pytest.fixture
 def raw_self_energy(raw_data):
