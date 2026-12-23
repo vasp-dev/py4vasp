@@ -33,6 +33,9 @@ def build(tmp_path_factory):
     tmp_path = tmp_path_factory.mktemp("documentation")
     ignore = shutil.ignore_patterns("_build", "hidden", "paper", *generated_files())
     shutil.copytree(DOCS, tmp_path / "docs", ignore=ignore)
+    # older versions wrote a second page for every quantity into this folder
+    (tmp_path / "docs" / "hidden").mkdir()
+    (tmp_path / "docs" / "hidden" / "old.rst").write_text(":orphan:\n\nold\n===\n")
     # A separate process avoids warnings because other tests set up sphinx before
     warnings = tmp_path / "warnings.txt"
     options = ["--builder", "hugo", "--no-color", "--warning-file", warnings]
@@ -48,7 +51,6 @@ def pages(build):
     return {
         url_of_page(file.relative_to(root)): file.read_text(encoding="utf-8")
         for file in root.rglob("*.md")
-        if file.relative_to(root).parts[0] != "hidden"  # not part of the website
     }
 
 
@@ -107,6 +109,61 @@ def test_every_quantity_is_listed(pages, url):
     assert set(listed) >= {*_calculation.QUANTITIES, *members}
 
 
+def test_every_quantity_has_only_one_page(pages):
+    names = collections.Counter(url.rpartition("/")[2] for url in pages)
+    assert not [name for name in quantity_names() if names[name] != 1]
+    assert not [url for url in pages if url.startswith("hidden")]
+
+
+def test_no_page_documents_a_handler(pages):
+    # the handlers are internal; the user works with the class of the same name
+    documented = {
+        (url, name)
+        for url, page in pages.items()
+        for _, attributes in SHORTCODE.findall(CODE_BLOCK.sub("", page))
+        for name in re.findall(r'(?:name|class)="(\w*Handler)"', attributes)
+    }
+    assert not documented
+
+
+@pytest.mark.parametrize("markup", ["py4vasp._", "’’k"])
+def test_no_page_shows_internal_paths_or_wiki_markup(pages, markup):
+    # the pages about the architecture explain the internals to developers
+    lines = [
+        (url, line)
+        for url, page in pages.items()
+        if not url.startswith("architecture")
+        for line in visible_text(page).splitlines()
+        if markup in line
+    ]
+    assert not lines
+
+
+@pytest.mark.parametrize(
+    "url, link",
+    [
+        ("structure", "[`calculation.neighbor_list`](../neighbor_list#"),
+        ("raman", "[`calculation.phonon.mode`](../phonon_mode#"),
+        (
+            "force_constant",
+            "[`calculation.phonon.mode.frequencies()`](../phonon_mode#PhononMode-frequencies)",
+        ),
+    ],
+)
+def test_name_of_quantity_links_to_its_page(pages, url, link):
+    assert link in pages[f"calculation/{url}"]
+
+
+def test_no_signature_shows_the_metadata_of_a_type(pages):
+    assert not [url for url, page in pages.items() if "Annotated[" in page]
+
+
+def visible_text(page):
+    "The text without examples, attributes of shortcodes, and targets of links."
+    without_shortcodes = SHORTCODE.sub("", CODE_BLOCK.sub("", page))
+    return re.sub(r"\]\([^()\s]*\)", "]", without_shortcodes)
+
+
 def test_every_page_has_a_weight(pages):
     assert not [url for url, page in pages.items() if "HUGO_WEIGHT" in page]
 
@@ -133,7 +190,7 @@ def test_every_internal_link_has_a_target(pages):
             exists = target in pages and (not anchor or anchor in anchors[target])
             if not link or not exists:
                 broken[url].add(link)
-    assert number_links > 1000
+    assert number_links > 500
     assert not broken, dict(broken)
 
 

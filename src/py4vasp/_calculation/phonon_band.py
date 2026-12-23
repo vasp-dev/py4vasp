@@ -150,7 +150,7 @@ class PhononBand(graph.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.phonon_mode.PhononMode :
+    calculation.phonon.mode :
         Animates the modes behind these branches. Select its "dispersion" source to
         watch how the atoms move at a particular **q** point of this path.
     """
@@ -204,7 +204,7 @@ class PhononBand(graph.Mixin):
         VASP reports the branches in THz; py4vasp converts them to an energy so that
         every quantity speaks the same unit. An unstable mode comes back as a negative
         energy, which is how its branch is conventionally drawn. The same modes are
-        available from :py:class:`~py4vasp._calculation.phonon_mode.PhononMode`, which
+        available from :py:class:`calculation.phonon.mode`, which
         reports an unstable mode as an imaginary energy instead.
 
         Examples
@@ -247,7 +247,10 @@ class PhononBand(graph.Mixin):
         ----------
         {selection}
         width : float
-            Specifies the width illustrating the projections.
+            Specifies the width (in meV) of a band whose projection is 1. The projection
+            is the sum of the absolute values of the selected components of the
+            eigenvector. This sum is not a fraction of the mode; it may exceed 1 if you
+            select several atoms or directions, and then the line is wider than *width*.
 
         Returns
         -------

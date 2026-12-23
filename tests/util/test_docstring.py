@@ -250,3 +250,46 @@ _ARRAY_LIKE_MEMBERS = typing.get_args(_ARRAY_LIKE_UNION)
 )
 def test_format_type(annotation, expected):
     assert docstring.format_type(annotation) == expected
+
+
+SOURCE = """Summary of the source.
+
+Parameters
+----------
+x
+    First line.
+
+    Second paragraph.
+
+Returns
+-------
+-
+    Result of the source."""
+
+
+@pytest.mark.parametrize("old", ("", "\n\nParameters\n----------\n*args\n    Any."))
+def test_copy_parameters(old):
+    target = f"Summary.\n\nExplanation.{old}\n\nReturns\n-------\n-\n    Result."
+    expected = """Summary.
+
+Explanation.
+
+Parameters
+----------
+x
+    First line.
+
+    Second paragraph.
+
+Returns
+-------
+-
+    Result."""
+    assert docstring.copy_parameters(SOURCE, target) == expected
+
+
+@pytest.mark.parametrize("source", (None, "", "Only a summary."))
+def test_copy_parameters_without_parameters(source):
+    target = "Summary.\n\nParameters\n----------\n*args\n    Any."
+    assert docstring.copy_parameters(source, target) == "Summary."
+    assert docstring.copy_parameters(source, None) == ""

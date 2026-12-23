@@ -667,9 +667,9 @@ class ReactionPath:
 
     See Also
     --------
-    py4vasp._calculation.structure.Structure :
+    calculation.structure :
         The positions and the cell the distances are derived from.
-    py4vasp._calculation.neighbor_list.NeighborList :
+    calculation.neighbor_list :
         All pairs of atoms within a cutoff for a single step.
     """
 

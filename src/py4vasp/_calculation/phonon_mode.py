@@ -430,9 +430,11 @@ class PhononMode(view.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.phonon_band.PhononBand :
+    calculation.phonon.band :
         Plots the frequencies of these modes along a path through the Brillouin zone,
         where an unstable mode is drawn as a negative energy instead.
+    calculation.force_constant :
+        The force constants that determine the modes at the zone centre.
 
     Examples
     --------
@@ -616,7 +618,7 @@ class PhononMode(view.Mixin):
         These are the frequencies VASP computed with the masses of the POTCAR, so they
         cannot be changed afterwards. To see how another isotope shifts them, recompute
         them from the force constants with
-        :py:meth:`~py4vasp._calculation.force_constant.ForceConstant.frequencies`,
+        :py:meth:`calculation.force_constant.frequencies`,
         which takes the masses, e.g. ``masses={"O": 17.999}`` for ¹⁸O.
 
         Parameters
@@ -636,7 +638,7 @@ class PhononMode(view.Mixin):
             Take ``np.abs`` and not ``np.real`` if you want to drop the complex dtype:
             an unstable mode is *purely* imaginary, so its real part is zero and taking
             it silently turns the mode you were looking for into a mode of zero
-            frequency. :py:class:`~py4vasp._calculation.phonon_band.PhononBand` uses
+            frequency. :py:class:`calculation.phonon.band` uses
             the opposite convention and reports such a mode as a negative real energy.
 
         Examples
@@ -747,7 +749,7 @@ class PhononMode(view.Mixin):
         """Displace the atoms of the structure along one or several phonon modes.
 
         Use this to set up a frozen-phonon calculation: displace the structure, write
-        the result with :py:meth:`~py4vasp._calculation.structure.Structure.to_POSCAR`
+        the result with :py:meth:`calculation.structure.to_POSCAR`
         and run VASP on it. Do not build the displacement from the eigenvectors
         yourself; they are weighted with the square root of the mass of the atom (see
         :py:meth:`read`) and this method undoes that weighting for you.
@@ -775,16 +777,16 @@ class PhononMode(view.Mixin):
             only the fourth atom. A single atom takes precedence over a range and a
             range over an element, whatever the order of the dictionary. By default
             py4vasp uses the standard atomic weight of the element listed in
-            :py:attr:`~py4vasp._calculation.mass.Mass.STANDARD_ATOMIC_WEIGHTS`. Set
+            ``calculation.mass.STANDARD_ATOMIC_WEIGHTS``. Set
             this to the POMASS of your POTCAR if you overwrote it, e.g. ``{"H": 2.014}``
             if you replaced hydrogen by deuterium; it must be the mass VASP used,
             because that is the one the eigenvectors are weighted with. Any other mass
             does not give the modes of another isotope but a pattern that is no normal
             mode at all. To study an isotope without rerunning VASP, recompute the
             modes from the force constants with
-            :py:meth:`~py4vasp._calculation.force_constant.ForceConstant.frequencies`
+            :py:meth:`calculation.force_constant.frequencies`
             and
-            :py:meth:`~py4vasp._calculation.force_constant.ForceConstant.displacements`.
+            :py:meth:`calculation.force_constant.displacements`.
         minimum_frequency : float
             The frequency ħω in eV under which py4vasp considers a mode to translate
             the crystal rather than vibrate it. Such a mode stores no energy, so the
@@ -932,16 +934,16 @@ class PhononMode(view.Mixin):
             only the fourth atom. A single atom takes precedence over a range and a
             range over an element, whatever the order of the dictionary. By default
             py4vasp uses the standard atomic weight of the element listed in
-            :py:attr:`~py4vasp._calculation.mass.Mass.STANDARD_ATOMIC_WEIGHTS`. Set
+            ``calculation.mass.STANDARD_ATOMIC_WEIGHTS``. Set
             this to the POMASS of your POTCAR if you overwrote it, e.g. ``{"H": 2.014}``
             if you replaced hydrogen by deuterium; it must be the mass VASP used,
             because that is the one the eigenvectors are weighted with. Any other mass
             does not give the modes of another isotope but a pattern that is no normal
             mode at all. To study an isotope without rerunning VASP, recompute the
             modes from the force constants with
-            :py:meth:`~py4vasp._calculation.force_constant.ForceConstant.frequencies`
+            :py:meth:`calculation.force_constant.frequencies`
             and
-            :py:meth:`~py4vasp._calculation.force_constant.ForceConstant.displacements`.
+            :py:meth:`calculation.force_constant.displacements`.
 
         Returns
         -------
@@ -1014,7 +1016,7 @@ class PhononMode(view.Mixin):
             self._quantity_name,
             None,
             self._handler_factory,
-            lambda handler: np.shape(handler._raw_phonon_mode.frequencies)[-1],
+            lambda handler: handler.frequencies().shape[-1],
         )
         return [form.index_axis("mode", number_modes)]
 

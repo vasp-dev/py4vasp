@@ -268,9 +268,9 @@ class NeighborList:
 
     See Also
     --------
-    py4vasp._calculation.structure.Structure :
+    calculation.structure :
         The positions and the cell this neighbor list is derived from.
-    py4vasp._calculation.pair_correlation.PairCorrelation :
+    calculation.pair_correlation :
         The same distances as a histogram averaged over a trajectory, rather than pair
         by pair for one step.
     """

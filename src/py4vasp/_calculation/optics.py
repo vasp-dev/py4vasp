@@ -317,7 +317,7 @@ class Optics(graph.Mixin):
 
     See Also
     --------
-    py4vasp._calculation.dielectric_function.DielectricFunction :
+    calculation.dielectric_function :
         The complex ε these coefficients are computed from, with the same choice of
         source and direction.
     """
@@ -477,8 +477,8 @@ class Optics(graph.Mixin):
             ``transmission``, ``absorption``), and the direction(s) to evaluate.
             Defaults to the reflectivity of the isotropic average.
         illuminant : str
-            Standard illuminant used to light the material (default "D65"). Use
-            :func:`py4vasp._calculation._optics_color.list_illuminants` for the options.
+            Standard illuminant used to light the material (default "D65"). The options
+            are "A", "C", "D50", "D55", "D65", "D75", "E", and "FL1" to "FL6".
         cmf : str
             CIE color matching function / standard observer (default "1931_2").
 

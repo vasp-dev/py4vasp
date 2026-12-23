@@ -229,7 +229,7 @@ The interface for the other quantities is very similar. Every quantity provides
 a *read* function to get the raw data into Python and where it makes sense a
 *plot* function visualizes the data. However, note that in particular, all data
 visualized inside the structure require a Jupyter notebook to work.
-All plots can be saved as images with `to_image`, converted to csv files with
+All other plots can be saved as images with `to_image`, converted to csv files with
 `to_csv`, or to pandas dataframes with `to_frame` for further refinement. The same
 methods exist on the graph that *plot* returns, so a figure that combines several
 calculations with ``+`` is saved in the same way. For two calculations ``coarse``
