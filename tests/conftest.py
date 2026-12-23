@@ -11,8 +11,10 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from py4vasp import _demo, exception, raw
+from py4vasp import Calculation, _demo, exception, raw
 from py4vasp._calculation.dispatch import DataSource
+from py4vasp._raw.definition import DEFAULT_FILE
+from py4vasp._raw.write import write
 from py4vasp._util import check, database
 
 # Hypothesis measures how long the first example of a test takes, fails the test if that
@@ -617,6 +619,22 @@ def close_data_after_access(request, monkeypatch):
             closed = True
 
     monkeypatch.setattr(DataSource, "access", access)
+
+
+@pytest.fixture
+def write_calculation(tmp_path):
+    """Write raw data to an HDF5 file and return the calculation reading it.
+
+    The keys are the sources the data is written for."""
+
+    def write_to_file(**raw_data_of_source):
+        with h5py.File(tmp_path / DEFAULT_FILE, "w") as h5f:
+            write(h5f, raw.Version(99, 99, 99))
+            for source, data in raw_data_of_source.items():
+                write(h5f, data, selection=source)
+        return Calculation.from_path(tmp_path)
+
+    return write_to_file
 
 
 @pytest.fixture
