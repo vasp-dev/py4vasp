@@ -9,4 +9,9 @@ Found by a review and by a simulated user who read only the generated pages:
   inside of a cell are garbled.
 - Links with `:ref:` or `:doc:` to another page point to the Markdown file instead of
   the page. No page uses them yet.
+- The signature omits the `*` in front of keyword-only parameters, so following the page
+  of `phonon.mode.degenerate_groups` raises a `TypeError`. It also shows the name of a
+  private constant as default (`_DEGENERACY_TOLERANCE`), and `Mapping[str | float]` in
+  the methods of `force_constant` instead of `Mapping[str, float]`.
+- The attribute `STANDARD_ATOMIC_WEIGHTS` is mentioned in many places but not a link.
 - A type like `list[int | Class]` with a link to the class is split inside the bracket.

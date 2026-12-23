@@ -504,8 +504,10 @@ def _collect_methods(include):
 
 
 def _is_inherited_from_mixin(cls, method_name):
-    owner = next(klass for klass in cls.__mro__ if method_name in vars(klass))
-    return owner.__module__.startswith("py4vasp._third_party")
+    # The class has its own copy of these methods to show the arguments of the method
+    # they are forwarded to, but they are still defined in the module of the mixin.
+    method = getattr(cls, method_name)
+    return method.__module__.startswith("py4vasp._third_party")
 
 
 def _accepts_selection(cls, method_name):
@@ -631,6 +633,8 @@ def test_methods_where_selection_has_effect_take_selection(cls, method_name):
 
 
 def _selection_has_no_effect(cls, method_name):
+    if _is_inherited_from_mixin(cls, method_name):
+        return False  # it takes whatever to_graph or to_view takes, which is tested
     return not _is_legacy(cls, method_name) and not _selection_has_effect(
         cls, method_name
     )

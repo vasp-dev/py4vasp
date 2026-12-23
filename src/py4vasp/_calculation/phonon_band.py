@@ -247,7 +247,10 @@ class PhononBand(graph.Mixin):
         ----------
         {selection}
         width : float
-            Specifies the width illustrating the projections.
+            Specifies the width (in meV) of a band whose projection is 1. The projection
+            is the sum of the absolute values of the selected components of the
+            eigenvector. This sum is not a fraction of the mode; it may exceed 1 if you
+            select several atoms or directions, and then the line is wider than *width*.
 
         Returns
         -------
