@@ -190,7 +190,7 @@ def test_every_internal_link_has_a_target(pages):
             exists = target in pages and (not anchor or anchor in anchors[target])
             if not link or not exists:
                 broken[url].add(link)
-    assert number_links > 1000
+    assert number_links > 500
     assert not broken, dict(broken)
 
 

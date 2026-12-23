@@ -4,6 +4,7 @@ import abc
 from typing import Any
 
 from py4vasp._third_party.view.view import View
+from py4vasp._util.forward import document_arguments
 
 """Use the Mixin for all quantities that define an option to produce a structure view.
 This will automatically implement all the common functionality to visualize this data.turn this graphs into
@@ -11,15 +12,20 @@ different formats."""
 
 
 class Mixin(abc.ABC):
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        names = ("plot", "to_ngl", "to_vasp_viewer")
+        document_arguments(cls, Mixin, names, target="to_view")
+
     @abc.abstractmethod
     def to_view(self, *args, **kwargs) -> View:
         pass
 
     def plot(self, *args: Any, **kwargs: Any) -> View:
-        """Wrapper around :meth:`to_view` method.
+        """Visualize the quantity in the structure.
 
-        This method will visualize the quantity in the structure. Please refer to
-        the :meth:`to_view` method for a documentation of the allowed arguments.
+        This method takes the same arguments as :py:meth:`to_view` and returns the same
+        result.
 
         Returns
         -------
@@ -31,9 +37,8 @@ class Mixin(abc.ABC):
     def to_ngl(self, *args, **kwargs):
         """Convert the view to an NGL widget.
 
-        This method wraps the :meth:`to_view` method and converts the resulting View
-        to an NGL widget. The :meth:`to_view` method documents all the possible
-        arguments of this function.
+        This method takes the same arguments as :py:meth:`to_view` and converts the
+        resulting View to an NGL widget.
 
         Returns
         -------
@@ -45,9 +50,8 @@ class Mixin(abc.ABC):
     def to_vasp_viewer(self, *args, **kwargs):
         """Convert the view to a VASP Viewer widget.
 
-        This method wraps the :meth:`to_view` method and converts the resulting View
-        to a VASP Viewer widget. The :meth:`to_view` method documents all the possible
-        arguments of this function.
+        This method takes the same arguments as :py:meth:`to_view` and converts the
+        resulting View to a VASP Viewer widget.
 
         Returns
         -------
