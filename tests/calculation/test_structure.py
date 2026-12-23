@@ -1542,6 +1542,24 @@ def test_source_passed_as_ion_types_is_rejected(demo_structure, method):
         getattr(demo_structure, method)("exciton")
 
 
+@pytest.mark.parametrize(
+    "ion_types", (["Ba", "Zr"], ["Ba", "Zr", "S", "Se"]), ids=("too few", "too many")
+)
+@pytest.mark.parametrize(
+    "method", ("read", "to_dict", "to_view", "plot", "to_POSCAR", "to_ase", "to_mdtraj")
+)
+def test_wrong_number_of_ion_types(raw_data, method, ion_types):
+    if method == "to_ase":
+        pytest.importorskip("ase")
+    if method == "to_mdtraj":
+        pytest.importorskip("mdtraj")
+    structure = Structure.from_data(raw_data.structure("Sr2TiO4"))
+    if method == "to_mdtraj":
+        structure = structure[:]
+    with pytest.raises(exception.IncorrectUsage, match="3 ion types"):
+        getattr(structure, method)(ion_types=ion_types)
+
+
 def test_step_out_of_range_for_selected_source(demo_structure):
     # the default trajectory has more steps than the exciton one
     assert demo_structure[10].positions().shape == (7, 3)
