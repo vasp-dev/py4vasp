@@ -149,6 +149,8 @@ class DosHandler:
     def _read_energies(self, fermi_energy):
         if fermi_energy is None:
             fermi_energy = self._raw_dos.fermi_energy
+        else:
+            check.raise_error_if_not_fermi_energy(fermi_energy)
         return {"energies": self._raw_dos.energies[:] - fermi_energy}
 
     def _read_total_dos(self):

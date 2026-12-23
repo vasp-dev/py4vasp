@@ -228,6 +228,8 @@ class BandHandler:
     def _shift_array_by_fermi_energy(self, array, fermi_energy):
         if fermi_energy is None:
             fermi_energy = self._raw_band.fermi_energy
+        else:
+            check.raise_error_if_not_fermi_energy(fermi_energy)
         return array - fermi_energy
 
     def _extract_relevant_data(self, selection, fermi_energy):

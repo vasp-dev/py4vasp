@@ -45,3 +45,20 @@ def test_error_if_not_callable():
         check.raise_error_if_not_callable(func, 6, 7, 8)
     with pytest.raises(exception.IncorrectUsage):
         check.raise_error_if_not_callable(func, 9, z=10)
+
+
+@pytest.mark.parametrize(
+    "number", [0, 1.5, np.float64(1.5), np.float32(1.5), np.array(1.5), np.array([1.5])]
+)
+def test_single_number_does_not_raise_error(number):
+    check.raise_error_if_not_single_number(number, "message")
+
+
+@pytest.mark.parametrize(
+    "not_a_number",
+    ["1.5", None, True, 1j, {"energy": 1.5}, [], [1.5, 2.5], np.array([1.5, 2.5])],
+)
+def test_error_if_not_single_number(not_a_number):
+    with pytest.raises(exception.IncorrectUsage, match="message") as error:
+        check.raise_error_if_not_single_number(not_a_number, "message", field="name")
+    assert error.value.field == "name"
