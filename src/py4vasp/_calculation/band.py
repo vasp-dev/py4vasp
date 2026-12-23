@@ -708,6 +708,10 @@ class Band(graph.Mixin):
     def to_frame(self, selection=None, fermi_energy=None):
         """Read the data into a DataFrame.
 
+        Each row describes one band at one **k** point. The rows are ordered by **k**
+        point: first all bands of the first **k** point, then all bands of the second one,
+        and so on.
+
         Parameters
         ----------
         {selection_doc}
@@ -739,6 +743,14 @@ class Band(graph.Mixin):
         >>> calculation.band.to_frame()
            kpoint_distances kpoint_labels  bands  occupations
         0  ...
+
+        The first rows contain the lowest bands at the first **k** point
+
+        >>> calculation.band.to_frame().head(3)
+           kpoint_distances kpoint_labels  bands  occupations
+        0               0.0             Γ  -5.30          1.0
+        1               0.0             Γ  -4.71          1.0
+        2               0.0             Γ  -3.82          1.0
 
         Select the p orbitals of the first atom in the POSCAR file:
 
@@ -1002,7 +1014,7 @@ class Band(graph.Mixin):
 
 
 def _to_series(array):
-    return array.T.flatten()
+    return array.flatten()
 
 
 def _spin_axes_from_selection(selection):

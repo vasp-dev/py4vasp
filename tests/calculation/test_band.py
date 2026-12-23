@@ -448,11 +448,25 @@ def test_single_polarized_to_frame(single_band, Assert):
     Assert.allclose(actual.kpoint_distances, single_band.ref.kpoints.distances())
 
 
+def test_to_frame_rows_match_kpoints(multiple_bands, Assert):
+    pytest.importorskip("pandas")
+    expected = multiple_bands.read()
+    number_kpoints, number_bands = expected["bands"].shape
+    actual = multiple_bands.to_frame()
+    assert len(actual) == number_kpoints * number_bands
+    for kpoint in range(number_kpoints):
+        rows = actual.iloc[kpoint * number_bands : (kpoint + 1) * number_bands]
+        distance = expected["kpoint_distances"][kpoint]
+        Assert.allclose(rows.kpoint_distances, np.full(number_bands, distance))
+        Assert.allclose(rows.bands, expected["bands"][kpoint])
+        Assert.allclose(rows.occupations, expected["occupations"][kpoint])
+
+
 def test_multiple_bands_to_frame(multiple_bands, Assert):
     pytest.importorskip("pandas")
     actual = multiple_bands.to_frame()
-    Assert.allclose(actual.bands, multiple_bands.ref.bands.T.flatten())
-    Assert.allclose(actual.occupations, multiple_bands.ref.occupations.T.flatten())
+    Assert.allclose(actual.bands, multiple_bands.ref.bands.flatten())
+    Assert.allclose(actual.occupations, multiple_bands.ref.occupations.flatten())
     kpoint_distances = np.repeat(multiple_bands.ref.kpoints.distances(), repeats=3)
     Assert.allclose(actual.kpoint_distances, kpoint_distances)
 
@@ -470,27 +484,27 @@ def test_line_with_labels_to_frame(line_with_labels, Assert):
 def test_with_projectors_to_frame(with_projectors, Assert):
     pytest.importorskip("pandas")
     actual = with_projectors.to_frame("Sr p")
-    Assert.allclose(actual.Sr, with_projectors.ref.Sr.T.flatten())
-    Assert.allclose(actual.p, with_projectors.ref.p.T.flatten())
+    Assert.allclose(actual.Sr, with_projectors.ref.Sr.flatten())
+    Assert.allclose(actual.p, with_projectors.ref.p.flatten())
 
 
 def test_spin_polarized_to_frame(spin_polarized, Assert):
     pytest.importorskip("pandas")
     actual = spin_polarized.to_frame()
     ref = spin_polarized.ref
-    Assert.allclose(actual.bands_up, ref.bands_up.T.flatten())
-    Assert.allclose(actual.bands_down, ref.bands_down.T.flatten())
-    Assert.allclose(actual.occupations_up, ref.occupations_up.T.flatten())
-    Assert.allclose(actual.occupations_down, ref.occupations_down.T.flatten())
+    Assert.allclose(actual.bands_up, ref.bands_up.flatten())
+    Assert.allclose(actual.bands_down, ref.bands_down.flatten())
+    Assert.allclose(actual.occupations_up, ref.occupations_up.flatten())
+    Assert.allclose(actual.occupations_down, ref.occupations_down.flatten())
 
 
 def test_spin_projectors_to_frame(spin_projectors, Assert):
     pytest.importorskip("pandas")
     actual = spin_projectors.to_frame(selection="O Fe(d)")
-    Assert.allclose(actual.O_up, spin_projectors.ref.O_up.T.flatten())
-    Assert.allclose(actual.O_down, spin_projectors.ref.O_down.T.flatten())
-    Assert.allclose(actual.Fe_d_up, spin_projectors.ref.Fe_d_up.T.flatten())
-    Assert.allclose(actual.Fe_d_down, spin_projectors.ref.Fe_d_down.T.flatten())
+    Assert.allclose(actual.O_up, spin_projectors.ref.O_up.flatten())
+    Assert.allclose(actual.O_down, spin_projectors.ref.O_down.flatten())
+    Assert.allclose(actual.Fe_d_up, spin_projectors.ref.Fe_d_up.flatten())
+    Assert.allclose(actual.Fe_d_down, spin_projectors.ref.Fe_d_down.flatten())
 
 
 def test_single_band_plot(single_band, Assert):
