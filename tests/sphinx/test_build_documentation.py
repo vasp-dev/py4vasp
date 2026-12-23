@@ -107,6 +107,17 @@ def test_every_quantity_is_listed(pages, url):
     assert set(listed) >= {*_calculation.QUANTITIES, *members}
 
 
+def test_no_page_documents_a_handler(pages):
+    # the handlers are internal; the user works with the class of the same name
+    documented = {
+        (url, name)
+        for url, page in pages.items()
+        for _, attributes in SHORTCODE.findall(CODE_BLOCK.sub("", page))
+        for name in re.findall(r'(?:name|class)="(\w*Handler)"', attributes)
+    }
+    assert not documented
+
+
 def test_every_page_has_a_weight(pages):
     assert not [url for url, page in pages.items() if "HUGO_WEIGHT" in page]
 

@@ -1,5 +1,6 @@
 # Copyright © VASP Software GmbH,
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+import inspect
 import os
 import typing
 from pathlib import Path
@@ -145,6 +146,17 @@ def show_plain_types(app, what, name, obj, options, signature, return_annotation
     return plain_signature, return_annotation
 
 
+def skip_handlers(app, what, name, obj, skip, options):
+    """Leave the handlers that implement a quantity out of its page.
+
+    They have no leading underscore, but only the class that dispatches to them is part
+    of the user interface.
+    """
+    if not inspect.isclass(obj) or not obj.__name__.endswith("Handler"):
+        return None  # leave the decision to other extensions
+    return True if obj.__module__.startswith("py4vasp._calculation") else None
+
+
 def setup(app):
     app.add_builder(HugoBuilder)
     app.add_config_value("py4vasp_testing", False, "env")
@@ -153,4 +165,5 @@ def setup(app):
     app.connect("builder-inited", generate_quantity_docs)
     app.setup_extension("sphinx.ext.autodoc")
     app.connect("autodoc-process-signature", show_plain_types)
+    app.connect("autodoc-skip-member", skip_handlers)
     app.connect("build-finished", on_build_finished)
