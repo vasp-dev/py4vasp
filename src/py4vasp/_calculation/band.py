@@ -1052,7 +1052,7 @@ class _ToQuiverReduction(index.Reduction):
             )
         if not (keys[4]):
             raise exception.IncorrectUsage(
-                "A band must be chosen, but none are given. Please adapt your `selection` argument to include, e.g., `band[1]`. You can combine arguments by `arg1(arg2(arg3(...)))`."
+                "A band must be chosen, but none are given. Please adapt your `selection` argument to include, e.g., `x~y(band=1)`. You can combine arguments by `arg1(arg2(arg3(...)))`."
             )
         super().__init__(keys)
 

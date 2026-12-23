@@ -659,6 +659,15 @@ def test_band_selections(with_projectors):
     assert actual == with_projectors.ref.selections
 
 
+def test_to_quiver_without_band_suggests_valid_selection(spin_texture_xy):
+    suggestion = "x~y(band=1)"
+    with pytest.raises(exception.IncorrectUsage) as error:
+        spin_texture_xy.to_quiver("x~y")
+    assert f"`{suggestion}`" in str(error.value)
+    assert "band[" not in str(error.value)
+    assert len(spin_texture_xy.to_quiver(suggestion)) == 1
+
+
 def test_to_quiver_with_incorrect_selection_raises_error(spin_texture_xy):
     with pytest.raises(exception.IncorrectUsage):
         spin_texture_xy.to_quiver("x")
