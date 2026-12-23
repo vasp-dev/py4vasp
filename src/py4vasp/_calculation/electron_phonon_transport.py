@@ -354,41 +354,39 @@ class TransportInstance(ElectronPhononInstance, graph.Mixin):
             raise exception.IncorrectUsage(message)
 
     def _select_data(self, quantity, selection):
-        tree = select.Tree.from_selection(selection)
-        selections = list(tree.selections())
-        spin_selected = any(
-            select.contains(sel, spin) for sel in selections for spin in SPINS
-        )
-        if spin_selected:
-            try:
-                data = self._get_data(quantity, selection="spin")
-            except exception.IncorrectUsage:
-                # from_data does not support source switching; the spin data may
-                # already be present in the default source (e.g. in tests).
-                data = self._get_data(quantity)
-        else:
+        result = {}
+        for part in select.Tree.from_selection(selection).selections():
+            # every part has its own source: the coefficients without spin are not the sum
+            # of the spin-resolved ones, so "up, xx" needs both sources
+            selector = self._make_selector(quantity, part)
+            result[selector.label(part)] = selector[part]
+        return result if len(result) > 1 else next(iter(result.values()))
+
+    def _make_selector(self, quantity, selection):
+        spin_selected = any(select.contains(selection, spin) for spin in SPINS)
+        data = self._get_spin_data(quantity) if spin_selected else None
+        if data is None:
             data = self._get_data(quantity)
-        # VASP writes the spin source only for spin-resolved calculations, otherwise the
-        # data is None
-        has_spin = data is not None and data.ndim == 4  # (ntemps, nspin, 3, 3)
+        has_spin = data.ndim == 4  # (ntemps, nspin, 3, 3) vs (ntemps, 3, 3)
         if spin_selected and not has_spin:
             raise exception.IncorrectUsage(
                 "Spin selection is not available for data without spin resolution."
             )
         if has_spin:
             data = data.reshape(data.shape[0], data.shape[1], 9)
-            spin_map = {None: slice(None), **SPINS}
-            maps = {1: spin_map, 2: DIRECTIONS}
-            reduction = _SpinDirectionReduction
-        else:
-            data = data.reshape(-1, 9)
-            maps = {1: DIRECTIONS}
-            reduction = np.average
-        selector = index.Selector(maps, data, reduction=reduction)
-        result = {
-            selector.label(selection): selector[selection] for selection in selections
-        }
-        return result if len(result) > 1 else next(iter(result.values()))
+            maps = {1: {None: slice(None), **SPINS}, 2: DIRECTIONS}
+            return index.Selector(maps, data, reduction=_SpinDirectionReduction)
+        data = data.reshape(-1, 9)
+        return index.Selector({1: DIRECTIONS}, data, reduction=np.average)
+
+    def _get_spin_data(self, quantity):
+        "The data is None if VASP did not write the spin source."
+        try:
+            return self._get_data(quantity, selection="spin")
+        except exception.IncorrectUsage:
+            # from_data does not support source switching; the spin data may
+            # already be present in the default source (e.g. in tests).
+            return None
 
     def _has_spin(self):
         """Check if this instance has spin-resolved data."""

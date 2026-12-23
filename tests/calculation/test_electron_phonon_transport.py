@@ -671,6 +671,17 @@ def test_spin_instance_from_file(
     Assert.allclose(instance.read()["mobility"], raw_transport.mobility[1])
 
 
+def test_spin_selection_does_not_change_other_selections(
+    raw_transport, raw_transport_spin, write_calculation, Assert
+):
+    # the sum of the Seebeck coefficients of both spins is not the total coefficient
+    calculation = write_calculation(default=raw_transport, spin=raw_transport_spin)
+    instance = calculation.electron_phonon.transport[0]
+    actual = instance.seebeck("up, xx")
+    Assert.allclose(actual["up"], instance.seebeck("up"))
+    Assert.allclose(actual["xx"], instance.seebeck("xx"))
+
+
 def test_spin_selection_without_spin_data_from_file(raw_transport, write_calculation):
     calculation = write_calculation(default=raw_transport)
     instance = calculation.electron_phonon.transport[0]
