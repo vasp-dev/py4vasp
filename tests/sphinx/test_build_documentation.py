@@ -33,6 +33,9 @@ def build(tmp_path_factory):
     tmp_path = tmp_path_factory.mktemp("documentation")
     ignore = shutil.ignore_patterns("_build", "hidden", "paper", *generated_files())
     shutil.copytree(DOCS, tmp_path / "docs", ignore=ignore)
+    # older versions wrote a second page for every quantity into this folder
+    (tmp_path / "docs" / "hidden").mkdir()
+    (tmp_path / "docs" / "hidden" / "old.rst").write_text(":orphan:\n\nold\n===\n")
     # A separate process avoids warnings because other tests set up sphinx before
     warnings = tmp_path / "warnings.txt"
     options = ["--builder", "hugo", "--no-color", "--warning-file", warnings]
@@ -48,7 +51,6 @@ def pages(build):
     return {
         url_of_page(file.relative_to(root)): file.read_text(encoding="utf-8")
         for file in root.rglob("*.md")
-        if file.relative_to(root).parts[0] != "hidden"  # not part of the website
     }
 
 
@@ -105,6 +107,12 @@ def test_every_quantity_is_listed(pages, url):
     groups = _calculation.GROUPS.items()
     members = [f"{group}.{member}" for group, members in groups for member in members]
     assert set(listed) >= {*_calculation.QUANTITIES, *members}
+
+
+def test_every_quantity_has_only_one_page(pages):
+    names = collections.Counter(url.rpartition("/")[2] for url in pages)
+    assert not [name for name in quantity_names() if names[name] != 1]
+    assert not [url for url in pages if url.startswith("hidden")]
 
 
 def test_no_page_documents_a_handler(pages):

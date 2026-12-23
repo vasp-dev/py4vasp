@@ -13,7 +13,6 @@ from sphinx.util.typing import stringify_annotation
 
 from py4vasp import _calculation, exception
 from py4vasp._sphinx.builder import HugoBuilder
-from py4vasp._util import convert
 
 
 class JinjaDirective(Directive):
@@ -42,13 +41,10 @@ def generate_quantity_docs(app):
         return
     included_folder = app.srcdir / "calculation"
     included_folder.mkdir(exist_ok=True, parents=True)
-    hidden_folder = app.srcdir / "hidden" / "calculation"
-    hidden_folder.mkdir(exist_ok=True, parents=True)
     for quantity in _calculation.QUANTITIES:
         if not should_write(app, included_folder, quantity):
             continue
         write_docstring(included_folder, quantity)
-        write_hidden_docstring(hidden_folder, quantity)
     for group, members in _calculation.GROUPS.items():
         for member in members:
             quantity = f"{group}_{member}"
@@ -83,17 +79,6 @@ def write_docstring(folder, quantity, title=None):
         file.write(f".. automodule:: py4vasp._calculation.{quantity}\n")
         file.write("   :members:\n")
         file.write("   :inherited-members:\n")
-
-
-def write_hidden_docstring(folder, quantity):
-    outfile = folder / f"{quantity}.rst"
-    class_name = convert.to_camelcase(quantity)
-    with open(outfile, "w", encoding="utf-8") as file:
-        file.write(":orphan:\n\n")
-        file.write(f"{quantity}\n")
-        file.write("=" * len(quantity) + "\n\n")
-        file.write(f".. autoclass:: py4vasp._calculation.{quantity}.{class_name}\n")
-        file.write("   :no-index:\n")
 
 
 def on_build_finished(app, exception):
