@@ -2,6 +2,8 @@
 # Licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 import inspect
 import os
+import sys
+import types
 import typing
 from pathlib import Path
 
@@ -118,21 +120,35 @@ def show_plain_types(app, what, name, obj, options, signature, return_annotation
     """
     if not signature:
         return None
-    try:
-        hints = typing.get_type_hints(obj, include_extras=True)
-        plain_hints = typing.get_type_hints(obj)  # without Annotated at any depth
-    except (NameError, TypeError, exception.ModuleNotInstalled):
-        return None
     short = app.config.autodoc_typehints_format == "short"
     mode = "smart" if short else "fully-qualified"  # as Sphinx writes the signature
     plain_signature = signature
-    for name, hint in hints.items():
+    for hint, plain_hint in _resolve_annotations(obj):
         annotated = stringify_annotation(hint, mode)
-        plain = stringify_annotation(plain_hints[name], mode)
+        plain = stringify_annotation(plain_hint, mode)
         plain_signature = plain_signature.replace(annotated, plain)
     if plain_signature == signature:
         return None  # leave the signature to other extensions
     return plain_signature, return_annotation
+
+
+def _resolve_annotations(obj):
+    """Generate every annotation of the object with and without its metadata.
+
+    They are resolved one by one to skip only the ones that Python cannot resolve, e.g.,
+    because they name an optional package that is not installed.
+    """
+    namespace = getattr(inspect.unwrap(obj), "__globals__", None)
+    if namespace is None:
+        namespace = vars(sys.modules.get(getattr(obj, "__module__", None), typing))
+    for name, annotation in getattr(obj, "__annotations__", {}).items():
+        holder = types.SimpleNamespace(__annotations__={name: annotation})
+        try:
+            hint = typing.get_type_hints(holder, namespace, include_extras=True)
+            plain_hint = typing.get_type_hints(holder, namespace)
+        except (NameError, TypeError, exception.ModuleNotInstalled):
+            continue
+        yield hint[name], plain_hint[name]
 
 
 def skip_handlers(app, what, name, obj, skip, options):

@@ -14,6 +14,7 @@ from py4vasp._third_party.graph.graph import (
     resolve_output_path,
 )
 from py4vasp._util import convert
+from py4vasp._util.forward import document_arguments
 
 """Use the Mixin for all quantities that define an option to produce an x-y graph. This
 will automatically implement all the common functionality to turn this graphs into
@@ -21,6 +22,11 @@ different formats."""
 
 
 class Mixin(abc.ABC):
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        names = ("plot", "to_plotly", "to_matplotlib", "to_frame")
+        document_arguments(cls, Mixin, names, target="to_graph")
+
     @abc.abstractmethod
     def to_graph(self, *args, **kwargs):
         pass

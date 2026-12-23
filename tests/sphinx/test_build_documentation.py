@@ -154,6 +154,10 @@ def test_name_of_quantity_links_to_its_page(pages, url, link):
     assert link in pages[f"calculation/{url}"]
 
 
+def test_no_signature_shows_the_metadata_of_a_type(pages):
+    assert not [url for url, page in pages.items() if "Annotated[" in page]
+
+
 def visible_text(page):
     "The text without examples, attributes of shortcodes, and targets of links."
     without_shortcodes = SHORTCODE.sub("", CODE_BLOCK.sub("", page))

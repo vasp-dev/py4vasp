@@ -1561,6 +1561,21 @@ def test_signature_leaves_out_the_metadata_in_either_format(typehints):
     assert "list[int]" in plain
 
 
+def test_annotation_that_cannot_be_resolved_does_not_affect_the_others():
+    from sphinx.util.inspect import signature, stringify_signature
+
+    from py4vasp._sphinx import show_plain_types
+
+    def routine(a: typing.Annotated[int, "for a tool"]) -> "NotDefinedAnywhere":
+        pass
+
+    config = types.SimpleNamespace(autodoc_typehints_format="short")
+    app = types.SimpleNamespace(config=config)
+    text = stringify_signature(signature(routine), unqualified_typehints=True)
+    plain, _ = show_plain_types(app, "function", "routine", routine, {}, text, "")
+    assert plain.startswith("(a: int)")
+
+
 _missing = import_.optional("a_package_that_is_not_installed")
 
 
@@ -1573,5 +1588,6 @@ def test_signature_with_annotations_that_cannot_be_resolved_is_left_alone(annota
 
     routine.__annotations__["a"] = annotation
 
-    app = types.SimpleNamespace(config=types.SimpleNamespace())
+    config = types.SimpleNamespace(autodoc_typehints_format="short")
+    app = types.SimpleNamespace(config=config)
     assert show_plain_types(app, "function", "routine", routine, {}, "(a)", "") is None
